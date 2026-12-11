@@ -103,6 +103,35 @@ OriginOS 上，磁贴在后台读不到剪贴板时会短暂取得窗口焦点�
 
 部署细节、TLS、systemd、升级和状态检查见 [部署手册](docs/deploy.md)。提交问题和参与开发见 [协作指南](CONTRIBUTING.md)。
 
+## 扫码加入与管理房间
+
+新版中转启用房间管理后，在 Android「设置 → 房间与设备」创建房间。
+服务器把第一位成员设为管理员。管理员可生成十分钟内有效的一次性邀请，
+其他 Android 设备通过「扫码加入」加入。页面显示设备、角色和在线状态。
+管理员可以移除成员，每位成员也可以主动退出。
+
+Mac 可在终端运行 `cliprelay room join`，把收到的邀请链接通过标准输入交给 CLI，
+输入完成后按 Return 和 Ctrl+D。请通过可信渠道传递邀请，避免使用受同步监控的剪贴板。
+菜单栏「房间与设备」可查看成员，「退出房间」可撤销本机成员身份。
+桌面管理员也可使用 `cliprelay room invite` 和 `cliprelay room kick <成员 ID>`。
+如果 agent 没有自动重启，按 CLI 提示重启以应用配置。
+
+普通断线使用原身份自动重连。同一设备已在房间时会继续使用原身份。
+主动退出或被移除后，需要管理员发出新邀请。管理员主动退出后，
+最早加入的剩余成员自动接任。旧版共享令牌房间可继续同步，
+需要成员控制时，请创建新版房间并逐台邀请。新版房间独立配对。
+[中转配置](docs/deploy.md#managed-rooms) · [协议细节](docs/protocol.md#managed-rooms-v2-membership)
+
+## 故障日志
+
+Android 的「设置 → 故障日志」可切换本机和当前房间，也可以导出 JSONL。
+Mac 菜单栏有对应入口，CLI 可运行 `cliprelay diagnostics` 查看本机，
+或运行 `cliprelay diagnostics --remote` 查看当前房间。
+
+故障码会在联网后自动上报到你配置的中转。房间成员可以查阅同一房间的记录。
+日志包含时间、版本、故障码和状态码，剪贴板内容、口令和邀请不会上报。
+服务端的本机读取接口和部署设置见 [故障日志](docs/deploy.md#fault-logs)。
+
 ## 本机控制面（agent + CLI + 菜单栏）
 
 后台 agent 在 127.0.0.1 上开一个随机端口的控制接口，把
@@ -201,6 +230,6 @@ AGPL-3.0-or-later。想拿去做收费 SaaS，请把改动同样开源。
 
 ## 版本
 
-当前版本为 **0.1.4**。发布时同步更新 Cargo workspace 版本、Android
+当前版本为 **0.2.2**。发布时同步更新 Cargo workspace 版本、Android
 `versionName` 和递增的 `versionCode`，以及 macOS 应用打包版本。
 Android 测试包由 `./gradlew :app:assembleDeviceTest` 构建。

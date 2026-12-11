@@ -96,6 +96,7 @@ class RelayService : Service() {
         val notify = store.notifyEnabled()
         if (notify) {
             if (!Permissions.hasNotifications(this)) {
+                FaultJournal.record("notification_permission_denied")
                 LogBus.log("通知权限未授予，按约定不启用前台服务")
                 running.value = false
                 stopSelf()
@@ -150,8 +151,8 @@ class RelayService : Service() {
     private suspend fun boot(config: AppConfig) {
         try {
             LogBus.log("派生密钥（Argon2id, 64 MiB, t=3）…")
-            cryptoKey = kotlinx.coroutines.withContext(Dispatchers.IO) { ClipCrypto.deriveKey(config.passphrase, config.token) }
-            LogBus.log("密钥就绪，salt=" + ClipCrypto.tokenSalt(config.token).take(8) + "…")
+            cryptoKey = kotlinx.coroutines.withContext(Dispatchers.IO) { ClipCrypto.deriveKey(config.passphrase, config.managedRoomId ?: config.token) }
+            LogBus.log("密钥就绪")
 
             clipboard = ClipboardIO(this)
             overlay = OverlayReader(this, clipboard)
@@ -165,13 +166,21 @@ class RelayService : Service() {
                 scope,
                 { status, reason -> onConnection(status, reason) },
                 { blob, id -> onRemoteBlob(blob, id) },
-                { message -> onServerError(message) }
+                { message -> onServerError(message) },
+                { scope.launch(Dispatchers.Main.immediate) {
+                    if (this@RelayService.config.token == config.token) {
+                        shutdown()
+                        FaultJournal.record("membership_revoked")
+                        LogBus.log("房间成员身份已失效，请向管理员获取新邀请。")
+                    }
+                } }
             )
             client = c
             c.connect(config.wsUrl(), config.token)
             updateNotification("连接中…", paused)
         } catch (t: Throwable) {
             if (t is kotlinx.coroutines.CancellationException) throw t
+            FaultJournal.record("service_start_failed")
             LogBus.log("启动失败：" + t.javaClass.simpleName)
             shutdown()
         }
@@ -188,6 +197,7 @@ class RelayService : Service() {
     }
 
     private fun onServerError(message: String) {
+        FaultJournal.record("relay_rejected_frame")
         LogBus.log("服务端错误：" + message)
     }
 
@@ -248,6 +258,7 @@ class RelayService : Service() {
                 }
             }
         } catch (t: Throwable) {
+            FaultJournal.record("encrypt_failed")
             LogBus.log("加密或发送失败：" + t.javaClass.simpleName + " " + (t.message ?: ""))
             if (forced) keepAliveLog(forceLabel + "：失败（" + t.javaClass.simpleName + "）")
         }
@@ -261,6 +272,7 @@ class RelayService : Service() {
         }
         val plain = ClipCrypto.open(key, Blob(blob.n, blob.c))
         if (plain == null) {
+            FaultJournal.record("decrypt_failed")
             LogBus.log("解密失败：口令不一致或密文损坏（id=" + (id ?: "?").take(8) + "）")
             return false
         }

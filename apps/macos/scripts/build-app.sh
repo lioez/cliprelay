@@ -11,7 +11,7 @@ cd "$SCRIPT_DIR/.."
 APP_NAME="ClipRelayMenuBar"
 DISPLAY_NAME="剪贴桥"
 BUNDLE_ID="com.loez.cliprelay.menubar"
-VERSION="0.1.4"
+VERSION="0.2.2"
 APP_DIR="build/$DISPLAY_NAME.app"
 
 echo "==> swift build -c release"

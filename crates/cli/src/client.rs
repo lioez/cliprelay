@@ -44,6 +44,16 @@ pub enum Command {
         #[command(subcommand)]
         cmd: ConfigCmd,
     },
+    /// Create, join or manage a v2 room
+    Room {
+        #[command(subcommand)]
+        cmd: crate::managed::RoomCommand,
+    },
+    /// Read local or current-room fault records as JSON
+    Diagnostics {
+        #[arg(long)]
+        remote: bool,
+    },
     /// Restart the launchd agent
     Restart,
 }
@@ -178,6 +188,15 @@ pub fn run(cmd: Command) -> i32 {
                 max_bytes,
             } => config_set(device, images, max_bytes),
         },
+        Command::Room { cmd } => crate::managed::run(cmd).map_err(Failure::Other),
+        Command::Diagnostics { remote } => {
+            let value = if remote {
+                crate::diagnostics::remote().map_err(Failure::Other)
+            } else {
+                Ok(crate::diagnostics::local())
+            };
+            value.map(|events| println!("{events}"))
+        }
         Command::Restart => restart(),
     };
     match result {
@@ -364,6 +383,19 @@ fn config_set(
     println!("saved {}", path.display());
     println!("run 'cliprelay restart' so the agent picks this up on next start");
     Ok(())
+}
+
+pub(crate) fn reload_managed_config() -> Result<(), String> {
+    if Agent::discover().is_err() {
+        return Ok(());
+    }
+    if cfg!(target_os = "macos") {
+        restart().map_err(|e| format!("room configuration saved; {}", e.message()))
+    } else {
+        pause().map_err(|e| format!("room configuration saved; {}", e.message()))?;
+        eprintln!("Room configuration saved. Restart the clipboard agent to apply it.");
+        Ok(())
+    }
 }
 
 fn restart() -> Result<(), Failure> {

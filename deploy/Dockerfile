@@ -10,6 +10,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && useradd -r -u 10001 -m relay
+    && install -d -m 700 -o relay -g relay /var/lib/cliprelay
 COPY --from=build /src/target/release/cliprelay-server /usr/local/bin/cliprelay-server
 USER relay
 EXPOSE 8080

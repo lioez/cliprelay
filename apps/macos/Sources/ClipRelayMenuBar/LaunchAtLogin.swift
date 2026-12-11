@@ -36,6 +36,7 @@ enum LaunchAtLogin {
             AppLog.app.info("launch at login -> \(enabled, privacy: .public), status=\(detail, privacy: .public)")
         } catch {
             // 不弹模态错误：失败只写 os_log，菜单勾选状态保持系统真值。
+            AppLog.fault("launch_at_login_failed")
             AppLog.app.error("launch at login \(enabled ? "register" : "unregister") failed: \(String(describing: error), privacy: .public)")
         }
     }

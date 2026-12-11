@@ -66,6 +66,7 @@ class OverlayReader(private val context: Context, private val clipboard: Clipboa
         try {
             windowManager.addView(view, params)
         } catch (t: Throwable) {
+            FaultJournal.record("overlay_failed")
             LogBus.log("悬浮窗创建失败：" + t.javaClass.simpleName)
             busy = false
             onDone(null)

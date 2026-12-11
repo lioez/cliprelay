@@ -60,6 +60,10 @@ Wants=network-online.target
 
 [Service]
 User=cliprelay
+StateDirectory=cliprelay
+StateDirectoryMode=0700
+Environment=CLIPRELAY_ROOM_STATE=/var/lib/cliprelay/rooms.json
+Environment=CLIPRELAY_DIAGNOSTICS_DIR=/var/lib/cliprelay/diagnostics
 Environment=CLIPRELAY_PORT=8080
 Environment=CLIPRELAY_BIND=127.0.0.1
 Environment=CLIPRELAY_MAX_BLOB_BYTES=8388608
@@ -91,6 +95,39 @@ and expects a reverse proxy to terminate TLS.
 | CLIPRELAY_PORT | 8080 | listen port |
 | CLIPRELAY_MAX_BLOB_BYTES | 8388608 | reject larger sealed blobs |
 | RUST_LOG | cliprelay_server=info | log filter; **debug** logs room ids, never content |
+
+### Managed rooms
+
+Compose enables managed rooms and stores their membership metadata in the
+`relay_rooms` volume. For a standalone relay, set `CLIPRELAY_ROOM_STATE` to
+a JSON file inside a private directory writable by the relay account. Start
+only one relay process per state file. Preserve the volume or back up the
+state file when upgrading. Losing that file requires users to pair again.
+The state file contains member names, administrator order, invite expiry
+and credential hashes. Clipboard contents and encryption keys are excluded.
+Leave the variable unset for a relay that only serves legacy rooms.
+
+### Fault logs
+
+The relay rotates local fault records and room reports in
+`CLIPRELAY_DIAGNOSTICS_DIR` (defaults to the relay user's XDG state directory).
+Each stream keeps the current and previous file, capped at 256 KiB each.
+Compose persists the directory in `relay_rooms`.
+
+The operator endpoint listens on the relay host's loopback separately from
+the public relay listener. Run `curl http://127.0.0.1:8081/diagnostics` on
+the relay host. Set `CLIPRELAY_DIAGNOSTICS_PORT` to change the port, or to
+`0` to disable the local listener. In Compose, this endpoint is inside the
+relay container's network namespace. The operator can also read the JSONL
+files under `/var/lib/cliprelay/diagnostics` via `docker compose exec cliprelay`.
+
+Clients automatically submit fault records over HTTPS to their configured
+relay after reconnecting. `GET /v2/diagnostics` on the public relay requires
+the current room's bearer credential. It returns up to 100 recent entries
+for that room. A removed member loses access. Server-wide errors stay on
+the operator interface. Records contain fault codes and limited metadata.
+Clipboard values, addresses, credentials, and raw exception messages are
+excluded from shared reports.
 
 ## 4. Generating secrets
 

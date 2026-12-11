@@ -109,6 +109,9 @@ object ConfigParser {
         } else if (!config.server.startsWith("ws://") && !config.server.startsWith("wss://")) {
             errors.add("服务器地址须以 ws:// 或 wss:// 开头")
         }
+        if (config.managedRoomId != null && runCatching { ManagedRooms.endpoint(config) }.isFailure) {
+            errors.add("房间须使用安全的服务器地址")
+        }
         if (config.token.isBlank()) {
             errors.add("请输入房间令牌")
         } else if (config.token.length < 16) {

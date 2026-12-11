@@ -12,8 +12,8 @@ android {
         applicationId = "com.loez.cliprelay"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.1.4"
+        versionCode = 10
+        versionName = "0.2.2"
     }
 
     signingConfigs {
@@ -78,6 +78,7 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     implementation("org.bouncycastle:bcprov-jdk18on:1.78")
 
     testImplementation("junit:junit:4.13.2")

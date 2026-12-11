@@ -10,6 +10,7 @@ name = "cliprelay-server"
 path = "src/main.rs"
 
 [dependencies]
+cliprelay-diagnostics = { path = "../diagnostics" }
 cliprelay-protocol = { path = "../protocol" }
 axum = { version = "0.8", features = ["ws"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }

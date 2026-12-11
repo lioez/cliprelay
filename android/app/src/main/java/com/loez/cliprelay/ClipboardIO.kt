@@ -44,6 +44,7 @@ class ClipboardIO(private val context: Context) {
         val clip = try {
             clipboard.primaryClip
         } catch (t: Throwable) {
+            FaultJournal.record("clipboard_read_failed")
             LogBus.log("读取剪贴板异常：" + t.javaClass.simpleName)
             null
         } ?: return null
@@ -83,6 +84,7 @@ class ClipboardIO(private val context: Context) {
             toast("图片太大，已跳过")
             return null
         } catch (t: Throwable) {
+            FaultJournal.record("clipboard_read_failed")
             LogBus.log("读取图片失败：" + t.javaClass.simpleName)
             return null
         }
@@ -143,6 +145,7 @@ class ClipboardIO(private val context: Context) {
             markWritten(hashText(text))
             true
         } catch (t: Throwable) {
+            FaultJournal.record("clipboard_write_failed")
             LogBus.log("写入文本失败：" + t.javaClass.simpleName)
             false
         }
@@ -157,6 +160,7 @@ class ClipboardIO(private val context: Context) {
             markWritten(hashBytes("image", png))
             true
         } catch (t: Throwable) {
+            FaultJournal.record("clipboard_write_failed")
             LogBus.log("写入图片失败：" + t.javaClass.simpleName)
             false
         }

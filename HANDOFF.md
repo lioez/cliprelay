@@ -2,31 +2,37 @@
 
 > **维护规则**：每次切换工具（DSh / Codex / Antigravity）前**覆盖更新**本文件，总长度保持在 **50 行以内**。只写当前有效状态，不写历史流水账。
 
-- **最后更新**：2026-12-11
-- **更新工具**：Antigravity
-- **基线提交**：`af97d78` (`main`)
+- **最后更新**：2026-12-12
+- **更新工具**：Antigravity（接力 Codex 完成 0.2.2 验收）
+- **基线提交**：`f3475d2` (`main`)
 
 ## 1. 当前目标与状态
 
-- **阶段**：工作区已有 `0.1.4` 版本准备 + Android UI 调整（**未提交**）；已补充多工具接力协议与 `make verify` 门禁。
+- **阶段**：`0.2.2`（房间管理 + 相机权限提示 + 全端持久化故障日志与房间内互查）代码完成，单测、集成测试与 vivo 真机故障日志持久化验收均通过；**尚未 commit，尚未升级线上公网中转与本机 Mac 已安装的 CLI/菜单栏，尚未发布 Release**。
 
 ## 2. 当前未提交改动（请勿误回滚）
 
-- 版本号 `0.1.3` → `0.1.4`：`Cargo.toml`、`Cargo.lock`、`android/app/build.gradle.kts`（`versionCode` 4 → 5）、`apps/macos/scripts/build-app.sh`。
-- Android 界面优化：`android/app/src/main/java/com/loez/cliprelay/MainActivity.kt`（Material3 配色/圆角、中文文案、「后台权限」补悬浮窗权限行、简化权限行按钮）。
+- **房间管理（v2）**：`crates/server/src/managed.rs`、`crates/cli/src/managed.rs`、`android/.../ManagedRooms.kt`、`scripts/e2e_managed_rooms.py`、`MainActivity.kt`、`MenuController.swift`、`docs/protocol.md`、`docs/decisions.md`、`docs/deploy.md`。
+- **持久化故障日志与跨端互查（0.2.2）**：`crates/diagnostics/`、`crates/server/src/diagnostics.rs`、`crates/cli/src/diagnostics.rs`、`android/.../FaultJournal.kt`、`apps/macos/.../AppLog.swift`、`MenuController.swift`、`MainActivity.kt`（版本已升至 `0.2.2` / Android `versionCode=10`）。
 
 ## 3. 验证状态
 
-- **已通过**：`make verify` 全绿（Rust fmt/clippy + 28 tests、macOS Swift 34 tests、Android `:app:testDebugUnitTest`）。
-- **未验证**：`0.1.4` Android UI 真机检查、M1 独立双端互测、M2 vivo 强杀恢复边界。
+- **已通过**：
+  - `make verify` 全绿（Rust fmt/clippy + 29 tests、macOS Swift 34 tests、Android `:app:testDebugUnitTest`）。
+  - `python3 scripts/e2e_managed_rooms.py` 通过（含 `/v2/diagnostics` 跨设备上报、房间隔离、敏感字段脱敏、重启持久化、踢出撤销访问）。
+  - `python3 scripts/e2e_ws.py --oversize` 与 `cliprelay diagnostics` 本机 CLI 落盘读取通过。
+  - **vivo 真机（0.2.2）**：触发 `camera_permission_denied` → 在「设置 → 故障日志 → 本机」可见 → `am force-stop` 强杀进程重开后仍保留；「当前房间」在旧中转下优雅提示升级；服务已恢复「已连接」。
+- **未验证 / 待办**：
+  - 线上公网中转尚未升级至 0.2.2（需配置 `CLIPRELAY_ROOM_STATE` 与 `CLIPRELAY_DIAGNOSTICS_DIR`），因此尚未在公网中转实测手机 ↔ Mac 跨端上传并拉取房间故障日志。
+  - 本机 Mac 已安装的 `~/.local/bin/cliprelay`（仍为 0.1.0）与菜单栏 `.app` 尚未重装到 0.2.2。
+  - 第二台 Android 设备扫码入房、脱离 USB 长待机保活与整机重启待实测。
 
 ## 4. 不要碰 / 已踩坑红线
 
-- 严禁擅自回滚上述 5 个已存在的未提交业务改动。
-- 磁贴长按走声明式 `QS_TILE_PREFERENCES`，悬浮窗读完剪贴板即关（见 `e31070e`），勿"优化"回退。
-- 不可违反约束与设计取舍以 `docs/decisions.md` 为准；协议变动先改 `docs/protocol.md`。
+- 严禁回滚当前 0.2.0~0.2.2 未提交改动；日志只记固定故障码/版本/HTTP 状态，绝不落盘剪贴板明文、凭据或原始异常文本。
+- 磁贴长按走声明式 `QS_TILE_PREFERENCES`，透明取焦点页读完即关（≤400ms）；剪贴板密文只留内存不落盘。
 
 ## 5. 下一步建议
 
-1. 确认 `0.1.4` 的未提交改动是否完成，跑 `make verify`（及真机确认 Android UI）。
-2. 验证无误后提交 `0.1.4` 改动（或先打 `wip:` checkpoint commit），保持工作区干净后再切下一工具。
+1. 先将当前 0.2.2 改动做一次 git commit 检查点。
+2. 按需决定下一步：① 升级本机 Mac CLI/菜单栏 + 升级公网中转并实测跨端房间故障日志互查，或 ② 打 `v0.2.2` 发布包。

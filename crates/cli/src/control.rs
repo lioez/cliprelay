@@ -471,6 +471,7 @@ fn route(request: &http1::Request, state: &Arc<Mutex<ControlState>>) -> (u16, St
     }
 
     match (request.method.as_str(), request.path.as_str()) {
+        ("GET", "/diagnostics") => (200, crate::diagnostics::local().to_string()),
         ("GET", "/state") => {
             let guard = lock(state);
             match serde_json::to_string(&guard.view()) {

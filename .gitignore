@@ -20,3 +20,4 @@ android/docs/real-device-*.png
 apps/macos/docs/menu-live.png
 apps/macos/docs/menu-preview.png
 AGENTS.local.md
+__pycache__/

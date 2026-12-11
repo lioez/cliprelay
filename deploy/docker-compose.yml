@@ -16,10 +16,14 @@ services:
     environment:
       CLIPRELAY_PORT: "8080"
       CLIPRELAY_BIND: "0.0.0.0"
+      CLIPRELAY_ROOM_STATE: "/var/lib/cliprelay/rooms.json"
+      CLIPRELAY_DIAGNOSTICS_DIR: "/var/lib/cliprelay/diagnostics"
       # Upper bound for one sealed blob. A 2 MiB PNG becomes ~2.8 MiB after
       # base64 + AEAD tag, so 8 MiB leaves headroom for bigger screenshots.
       CLIPRELAY_MAX_BLOB_BYTES: "${CLIPRELAY_MAX_BLOB_BYTES:-8388608}"
       RUST_LOG: "${RUST_LOG:-cliprelay_server=info}"
+    volumes:
+      - relay_rooms:/var/lib/cliprelay
     expose:
       - "8080"
 
@@ -40,5 +44,6 @@ services:
       - caddy_config:/config
 
 volumes:
+  relay_rooms:
   caddy_data:
   caddy_config:

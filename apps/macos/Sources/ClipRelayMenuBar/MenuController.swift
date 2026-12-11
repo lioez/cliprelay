@@ -113,7 +113,11 @@ final class MenuController: NSObject, NSMenuDelegate {
         menu.addItem(configItem)
 
         menu.addItem(NSMenuItem.separator())
+        menu.addItem(makeItem("房间与设备", #selector(showManagedRoom)))
+        menu.addItem(makeItem("退出房间", #selector(leaveManagedRoom)))
         menu.addItem(makeItem("打开日志", #selector(openLog)))
+        menu.addItem(makeItem("本机故障日志", #selector(openLocalFaults)))
+        menu.addItem(makeItem("当前房间故障日志", #selector(openRoomFaults)))
         menu.addItem(makeItem("重启后台服务", #selector(restartService)))
         menu.addItem(NSMenuItem.separator())
         menu.addItem(makeItem("退出", #selector(quit)))
@@ -193,11 +197,13 @@ final class MenuController: NSObject, NSMenuDelegate {
                     self.status = try StatusDecoder.decode(data)
                     self.statusFailed = false
                 } catch {
+                    AppLog.fault("cli_response_invalid")
                     AppLog.cli.error("status decode failed: \(String(describing: error), privacy: .public)")
                     self.status = nil
                     self.statusFailed = true
                 }
             case .failure(let error):
+                AppLog.fault("cli_request_failed")
                 AppLog.cli.error("status failed: \(String(describing: error), privacy: .public)")
                 self.status = nil
                 self.statusFailed = true
@@ -221,6 +227,7 @@ final class MenuController: NSObject, NSMenuDelegate {
                 self.config = ConfigOutputParser.parse(String(decoding: data, as: UTF8.self))
                 self.applyConfigItems()
             case .failure(let error):
+                AppLog.fault("cli_request_failed")
                 AppLog.cli.error("config show failed: \(String(describing: error), privacy: .public)")
             }
         }
@@ -241,10 +248,12 @@ final class MenuController: NSObject, NSMenuDelegate {
                     let events = try HistoryDecoder.decode(data)
                     self.applyHistory(events)
                 } catch {
+                    AppLog.fault("cli_response_invalid")
                     AppLog.cli.error("history decode failed: \(String(describing: error), privacy: .public)")
                     self.applyHistory(nil)
                 }
             case .failure(let error):
+                AppLog.fault("cli_request_failed")
                 AppLog.cli.error("history failed: \(String(describing: error), privacy: .public)")
                 self.applyHistory(nil)
             }
@@ -257,6 +266,7 @@ final class MenuController: NSObject, NSMenuDelegate {
         Task { @MainActor [weak self] in
             let outcome = await cli.run(arguments)
             if let error = outcome.error {
+                AppLog.fault("cli_request_failed")
                 AppLog.cli.error("\(arguments.joined(separator: " ")) failed: \(String(describing: error), privacy: .public)")
             }
             try? await Task.sleep(nanoseconds: 250_000_000)
@@ -413,6 +423,100 @@ final class MenuController: NSObject, NSMenuDelegate {
             fileManager.createFile(atPath: logPath, contents: Data(), attributes: nil)
         }
         NSWorkspace.shared.open(URL(fileURLWithPath: logPath))
+    }
+
+    @objc private func openLocalFaults() {
+        try? AppLog.makeJournalDirectory()
+        NSWorkspace.shared.open(AppLog.journalDirectory)
+    }
+
+    @objc private func openRoomFaults() {
+        Task { @MainActor in
+            let result = await CLIClient.makeDefault(timeout: 10).run(["diagnostics", "--remote"])
+            let alert = NSAlert()
+            alert.messageText = "当前房间故障日志"
+            switch result {
+            case .success(let data):
+                let response = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+                let rows = response?["events"] as? [[String: Any]] ?? []
+                let lines = rows.map { item in
+                    let milliseconds = item["time_ms"] as? Double ?? 0
+                    let time = Date(timeIntervalSince1970: milliseconds / 1000).formatted(
+                        date: .abbreviated, time: .standard)
+                    let detail = [item["source"], item["version"], item["fault"]].compactMap { $0 as? String }
+                    return ([time] + detail).joined(separator: "  ")
+                }
+                let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 510, height: 240))
+                let text = NSTextView(frame: scroll.bounds)
+                text.isEditable = false
+                text.string = lines.isEmpty ? "暂无故障记录" : lines.joined(separator: "\n")
+                scroll.hasVerticalScroller = true
+                scroll.documentView = text
+                alert.accessoryView = scroll
+            case .failure:
+                alert.informativeText = "无法读取房间故障日志。请检查连接和中转版本。"
+            }
+            NSApp.activate(ignoringOtherApps: true)
+            alert.addButton(withTitle: "关闭")
+            alert.runModal()
+        }
+    }
+
+    @objc private func showManagedRoom() {
+        Task { @MainActor in
+            let result = await CLIClient.makeDefault(timeout: 12).run(["room", "info", "--json"])
+            let message: String
+            switch result {
+            case .success(let data):
+                if let room = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let members = room["members"] as? [[String: Any]] {
+                    let deviceLines = members.map { member in
+                        let name = member["device"] as? String ?? "设备"
+                        let role = member["admin"] as? Bool == true ? "管理员" : "成员"
+                        let presence = member["online"] as? Bool == true ? "在线" : "离线"
+                        let isSelf = (member["id"] as? String) == (room["self"] as? String)
+                        return [name, isSelf ? "本机" : nil, role, presence].compactMap { $0 }.joined(separator: " · ")
+                    }
+                    message = ([room["name"] as? String ?? "房间"] + deviceLines).joined(separator: "\n")
+                } else {
+                    message = "无法读取成员列表。"
+                }
+            case .failure(let error):
+                message = "无法读取房间。可在终端使用 cliprelay room join 加入。\n\(error)"
+            }
+            NSApp.activate(ignoringOtherApps: true)
+            let alert = NSAlert()
+            alert.messageText = "房间与设备"
+            alert.informativeText = message
+            alert.addButton(withTitle: "好")
+            alert.runModal()
+        }
+    }
+
+    @objc private func leaveManagedRoom() {
+        NSApp.activate(ignoringOtherApps: true)
+        let confirmation = NSAlert()
+        confirmation.messageText = "退出房间？"
+        confirmation.informativeText = "重新加入需要管理员发出新邀请。"
+        confirmation.addButton(withTitle: "取消")
+        confirmation.addButton(withTitle: "退出房间")
+        guard confirmation.runModal() == .alertSecondButtonReturn else { return }
+        Task { @MainActor in
+            let result = await CLIClient.makeDefault(timeout: 12).run(["room", "leave"])
+            if let error = result.error {
+                self.showRoomError(String(describing: error))
+            } else {
+                self.refreshStatus()
+            }
+        }
+    }
+
+    private func showRoomError(_ message: String) {
+        let alert = NSAlert()
+        alert.messageText = "无法退出房间"
+        alert.informativeText = message
+        alert.addButton(withTitle: "好")
+        alert.runModal()
     }
 
     @objc private func restartService() {

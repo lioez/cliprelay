@@ -8,17 +8,20 @@
 //! in memory so a device that reconnects (phone killed in background) still
 //! receives the most recent clipboard value.
 
+mod diagnostics;
+mod managed;
+
 use std::{collections::HashMap, net::SocketAddr, sync::Arc, time::Duration};
 
 use axum::{
     extract::{
-        ws::{Message, WebSocket, WebSocketUpgrade},
-        Query, Request, State,
+        ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade},
+        DefaultBodyLimit, Query, Request, State,
     },
     http::{HeaderMap, StatusCode},
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
     Router,
 };
 use cliprelay_protocol::{now_ms, room_id, Frame, FrameType, PROTOCOL_VERSION};
@@ -53,6 +56,8 @@ const PRUNE_INTERVAL: Duration = Duration::from_secs(10 * 60);
 
 struct App {
     rooms: Mutex<HashMap<String, Room>>,
+    managed: managed::Managed,
+    diagnostics: diagnostics::Reports,
     max_blob_bytes: usize,
     /// Process start, for the read-only /status card.
     started: std::time::Instant,
@@ -75,7 +80,7 @@ async fn main() {
             }
             "--help" | "-h" => {
                 println!(
-                    "cliprelay-server {}\n\nEnv: CLIPRELAY_BIND, CLIPRELAY_PORT, CLIPRELAY_MAX_BLOB_BYTES, RUST_LOG\nServes GET /healthz, GET /ws?device=NAME",
+                    "cliprelay-server {}\n\nEnv: CLIPRELAY_BIND, CLIPRELAY_PORT, CLIPRELAY_MAX_BLOB_BYTES, CLIPRELAY_ROOM_STATE, RUST_LOG\nServes GET /healthz, GET /ws?device=NAME",
                     env!("CARGO_PKG_VERSION")
                 );
                 return;
@@ -84,12 +89,16 @@ async fn main() {
         }
     }
 
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "cliprelay_server=info".into()),
-        )
+    use tracing_subscriber::{prelude::*, EnvFilter};
+    let journal = cliprelay_diagnostics::directory("cliprelay-server");
+    let console = tracing_subscriber::fmt::layer().with_filter(
+        EnvFilter::try_from_default_env().unwrap_or_else(|_| "cliprelay_server=info".into()),
+    );
+    tracing_subscriber::registry()
+        .with(console)
+        .with(cliprelay_diagnostics::Journal::new(journal.clone()))
         .init();
+    cliprelay_diagnostics::install_panic_hook();
 
     let port = std::env::var("CLIPRELAY_PORT")
         .ok()
@@ -104,6 +113,9 @@ async fn main() {
 
     let app = Arc::new(App {
         rooms: Mutex::new(HashMap::new()),
+        diagnostics: diagnostics::Reports::new(journal),
+        managed: managed::Managed::load(std::env::var_os("CLIPRELAY_ROOM_STATE").map(Into::into))
+            .expect("cannot load room management state"),
         max_blob_bytes,
         started: std::time::Instant::now(),
         last_fanout_ms: std::sync::atomic::AtomicI64::new(0),
@@ -117,6 +129,14 @@ async fn main() {
         .route_layer(middleware::from_fn(require_token));
 
     let router = Router::new()
+        .route("/v2/rooms", post(managed::manage))
+        .route("/v2/ws", get(managed_ws))
+        .route(
+            "/v2/diagnostics",
+            post(diagnostics::ingest)
+                .get(diagnostics::room_reports)
+                .layer(DefaultBodyLimit::max(24 * 1024)),
+        )
         .route("/healthz", get(|| async { "ok" }))
         .route("/status", get(status))
         .route("/", get(root))
@@ -134,6 +154,13 @@ async fn main() {
     );
 
     tokio::spawn(prune_rooms(Arc::clone(&app)));
+    let diagnostics_port = std::env::var("CLIPRELAY_DIAGNOSTICS_PORT")
+        .ok()
+        .and_then(|value| value.parse::<u16>().ok())
+        .unwrap_or(8081);
+    if diagnostics_port > 0 {
+        tokio::spawn(diagnostics::serve_local(Arc::clone(&app), diagnostics_port));
+    }
 
     let listener = tokio::net::TcpListener::bind(addr)
         .await
@@ -233,6 +260,9 @@ async fn ws_handler(
     let Some(token) = bearer(&headers) else {
         return (StatusCode::UNAUTHORIZED, "missing bearer token").into_response();
     };
+    if token.starts_with("m2.") {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
     if token.len() < 16 {
         return (StatusCode::BAD_REQUEST, "token must be at least 16 chars").into_response();
     }
@@ -244,16 +274,55 @@ async fn ws_handler(
 
     let room = room_id(&token);
     ws.max_message_size(app.max_blob_bytes.saturating_add(64 * 1024))
-        .on_upgrade(move |socket| handle_socket(socket, app, room, device))
+        .on_upgrade(move |socket| handle_socket(socket, app, room, device, None))
         .into_response()
 }
 
-async fn handle_socket(socket: WebSocket, app: Arc<App>, room: String, device: String) {
+async fn managed_ws(
+    ws: WebSocketUpgrade,
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+) -> Response {
+    let Some(token) = bearer(&headers) else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    let Ok((room, member)) = app.managed.admit(&token).await else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    ws.max_message_size(app.max_blob_bytes.saturating_add(64 * 1024))
+        .on_upgrade(move |socket| {
+            handle_socket(
+                socket,
+                app,
+                managed::relay_key(&room),
+                member.device,
+                Some((member.id, token)),
+            )
+        })
+        .into_response()
+}
+
+async fn handle_socket(
+    socket: WebSocket,
+    app: Arc<App>,
+    room: String,
+    device: String,
+    membership: Option<(String, String)>,
+) {
     let (mut sink, mut stream) = socket.split();
     let (tx, mut rx) = watch::channel(None);
-    let peer_id = format!("{device}#{}", cliprelay_protocol::random_id());
+    let peer_owner = membership.as_ref().map_or(device.as_str(), |(id, _)| id);
+    let peer_id = format!("{peer_owner}#{}", cliprelay_protocol::random_id());
 
     let (welcome, peers) = {
+        let _admission = if let Some((_, token)) = &membership {
+            let Some(guard) = managed::admission_guard(&app, token).await else {
+                return;
+            };
+            Some(guard)
+        } else {
+            None
+        };
         let mut rooms = app.rooms.lock().await;
         if rooms.values().map(|room| room.peers.len()).sum::<usize>() >= 64 {
             return;
@@ -271,7 +340,7 @@ async fn handle_socket(socket: WebSocket, app: Arc<App>, room: String, device: S
             }
         }
         let entry = rooms.entry(room.clone()).or_default();
-        entry.peers.insert(peer_id.clone(), tx.clone());
+        entry.peers.insert(peer_id.clone(), tx);
         entry.last_activity = now_ms();
         (entry.welcome(), entry.peers.len())
     };
@@ -296,10 +365,14 @@ async fn handle_socket(socket: WebSocket, app: Arc<App>, room: String, device: S
                         match serde_json::from_str::<Frame>(text.as_str()) {
                             Ok(frame) => {
                                 if let Err(reason) = dispatch(&app, &room, &device, &peer_id, frame).await {
+                                    tracing::warn!(fault = "clipboard_frame_rejected", "clipboard frame rejected");
+                                    app.diagnostics.room_fault(&room, "clipboard_frame_rejected").await;
                                     let _ = send_frame(&mut sink, &Frame::error(reason)).await;
                                 }
                             }
                             Err(e) => {
+                                tracing::warn!(fault = "invalid_clipboard_frame", "invalid clipboard frame");
+                                app.diagnostics.room_fault(&room, "invalid_clipboard_frame").await;
                                 let _ = send_frame(&mut sink, &Frame::error(format!("bad json: {e}"))).await;
                             }
                         }
@@ -313,7 +386,15 @@ async fn handle_socket(socket: WebSocket, app: Arc<App>, room: String, device: S
                 }
             }
             outbound = rx.changed() => {
-                if outbound.is_err() { break; }
+                if outbound.is_err() || rx.has_changed().is_err() {
+                    if membership.is_some() {
+                        let _ = send_message(&mut sink, Message::Close(Some(CloseFrame {
+                            code: 4003,
+                            reason: "membership revoked".into(),
+                        }))).await;
+                    }
+                    break;
+                }
                 let Some(frame) = rx.borrow_and_update().clone() else { continue };
                 if send_frame(&mut sink, &frame).await.is_err() {
                     break;
@@ -380,6 +461,9 @@ async fn dispatch(
                 }
             }
             let entry = rooms.get_mut(room).ok_or("room closed")?;
+            if !entry.peers.contains_key(peer_id) {
+                return Err("connection removed".into());
+            }
             entry.seq += 1;
             let seq = entry.seq;
             frame.seq = Some(seq);

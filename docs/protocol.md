@@ -205,3 +205,52 @@ applied id, it is skipped.
 8. Never send plaintext, never log plaintext, never put the passphrase in argv.
 
 On desktop reconnect, a pending local change takes priority over the welcome snapshot. Pausing invalidates previously queued changes.
+
+## Managed rooms (v2 membership)
+
+Managed rooms use `POST /v2/rooms` with JSON and `GET /v2/ws` for the
+existing v1 clipboard frame layout. The legacy `/ws` is a separate namespace.
+Clients generate 128-bit lowercase hex room/member IDs and 256-bit lowercase
+hex secrets. A member authenticates with `Authorization: Bearer m2.ROOM.MEMBER.SECRET`.
+The managed Room ID is the token input to the existing KDF, with a fresh
+client-generated passphrase that the server never receives.
+
+The JSON request field `op` selects an operation:
+- `create`: `room`, `member`, `secret`, `name` (room name), `device`.
+- `join`: `room`, `member`, `secret`, `code` (invite), `device`.
+- `info`, `leave`: member authentication only.
+- `invite`: administrator authentication only.
+- `kick`: administrator authentication and `member` (target ID).
+
+Create, join and info return `{room,name,self,members:[{id,device,admin,online}]}`.
+Invite returns `{code,expires_at}` (Unix ms). Leave and kick return an empty
+JSON object. Failed authentication returns 401, role violations return 403,
+invalid or consumed invitations return 409. Repeating a successful create
+or join with the same credentials returns the existing membership. A fresh
+invitation never authorizes a different credential for an existing member ID.
+
+Invitation QR/text format is `cliprelay://join#BASE64URL`, without padding.
+The fragment decodes to UTF-8 JSON `{v:2,server,room,code,key}`.
+The server address is an HTTPS origin. Only the code and member registration
+are sent to the server. Invites are single-use and expire after ten minutes.
+A device reconnects with its stored member credential. A kicked or departed
+device needs a fresh invite and fresh credential, even on the same device.
+
+A persistent server stores only membership metadata and hashes of secrets.
+The room administrator is the first member. On administrator departure,
+the remaining member with the oldest join order succeeds them. The last
+departure removes the room. A fresh server without a management state path
+continues serving v1 only. Clipboard snapshots and connection presence are
+in-memory. A kicked client is disconnected and can no longer send or receive
+through the relay. Previously authorized devices may retain plaintext and key
+material already received.
+
+## Room diagnostics
+
+`POST /v2/diagnostics` accepts `{events:[{time_ms,component,level,version,fault,http_status?}]}`
+in batches of up to 32 events and returns HTTP 204. `GET /v2/diagnostics` returns
+`{events:[...]}` in reverse storage order, scoped to the current room, capped
+at 100 entries. Both use the normal room Authorization header. A legacy room
+must still have a connected peer. A managed room requires a current member
+credential. Client events are validated and mapped to fixed levels,
+components and fault codes before storage. Older relays can return 404.

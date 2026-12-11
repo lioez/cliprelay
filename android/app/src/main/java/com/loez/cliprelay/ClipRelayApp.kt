@@ -7,6 +7,7 @@ class ClipRelayApp : Application() {
     override fun onCreate() {
         super.onCreate()
         AppContext.install(this)
+        FaultJournal.install(this)
         NotificationHelper.createChannel(this)
         AccessibilityHealer.checkAndHeal(this, "app_oncreate")
         val store = ConfigStore(this)

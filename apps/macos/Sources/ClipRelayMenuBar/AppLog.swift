@@ -6,3 +6,62 @@ enum AppLog {
     static let cli = Logger(subsystem: "com.loez.cliprelay.menubar", category: "cli")
     static let ui = Logger(subsystem: "com.loez.cliprelay.menubar", category: "ui")
 }
+
+extension AppLog {
+    static let journalQueue = DispatchQueue(label: "com.loez.cliprelay.fault-journal")
+
+    static var journalDirectory: URL {
+        let environment = ProcessInfo.processInfo.environment
+        if let path = environment["CLIPRELAY_DIAGNOSTICS_DIR"], !path.isEmpty {
+            return URL(fileURLWithPath: path, isDirectory: true)
+        }
+        let base: URL
+        if let state = environment["XDG_STATE_HOME"], !state.isEmpty {
+            base = URL(fileURLWithPath: state, isDirectory: true)
+        } else {
+            base = URL(fileURLWithPath: environment["HOME"] ?? NSHomeDirectory(), isDirectory: true)
+                .appendingPathComponent(".local/state", isDirectory: true)
+        }
+        return base.appendingPathComponent("cliprelay/diagnostics", isDirectory: true)
+    }
+
+    static func makeJournalDirectory() throws {
+        try FileManager.default.createDirectory(at: journalDirectory, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+    }
+
+    static func fault(_ code: String) {
+        journalQueue.async {
+            do {
+                try makeJournalDirectory()
+                let files = FileManager.default
+                let current = journalDirectory.appendingPathComponent("menubar.jsonl")
+                let previous = journalDirectory.appendingPathComponent("menubar.previous.jsonl")
+                let row: [String: Any] = [
+                    "time_ms": Int64(Date().timeIntervalSince1970 * 1000),
+                    "component": "macos_menubar",
+                    "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0",
+                    "level": "WARN",
+                    "fault": code
+                ]
+                var line = try JSONSerialization.data(withJSONObject: row)
+                line.append(10)
+                let size = (try? files.attributesOfItem(atPath: current.path)[.size] as? Int) ?? 0
+                if size + line.count > 256 * 1024 {
+                    if files.fileExists(atPath: previous.path) { try files.removeItem(at: previous) }
+                    try files.moveItem(at: current, to: previous)
+                }
+                if !files.fileExists(atPath: current.path) {
+                    guard files.createFile(atPath: current.path, contents: nil,
+                                           attributes: [.posixPermissions: 0o600]) else { return }
+                }
+                let handle = try FileHandle(forWritingTo: current)
+                defer { try? handle.close() }
+                try handle.seekToEnd()
+                try handle.write(contentsOf: line)
+            } catch {
+                app.error("cannot save local fault journal")
+            }
+        }
+    }
+}

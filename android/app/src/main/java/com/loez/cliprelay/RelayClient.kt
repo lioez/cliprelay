@@ -19,9 +19,11 @@ class RelayClient(
     private val scope: CoroutineScope,
     private val onStatus: (ConnStatus, String) -> Unit,
     private val onRemoteBlob: (WireBlob, String?) -> Boolean,
-    private val onServerError: (String) -> Unit
+    private val onServerError: (String) -> Unit,
+    private val onRevoked: () -> Unit = {}
 ) {
     private val http = OkHttpClient.Builder()
+        .followRedirects(false)
         .pingInterval(25, TimeUnit.SECONDS)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.MILLISECONDS)
@@ -105,13 +107,21 @@ class RelayClient(
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                if (code != 1000) FaultJournal.record("relay_closed")
                 LogBus.log("WebSocket 关闭 code=" + code + " " + reason)
-                if (gen == generation) scheduleReconnect("连接关闭")
+                if (gen == generation) {
+                    if (code == 4003 && token.startsWith("m2.")) onRevoked()
+                    else scheduleReconnect("连接关闭")
+                }
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                FaultJournal.record("relay_connect_failed", response?.code)
                 LogBus.log("WebSocket 失败：" + t.javaClass.simpleName + " " + (t.message ?: ""))
-                if (gen == generation) scheduleReconnect(t.javaClass.simpleName)
+                if (gen == generation) {
+                    if (response?.code == 401 && token.startsWith("m2.")) onRevoked()
+                    else scheduleReconnect(t.javaClass.simpleName)
+                }
             }
         }
         socket = http.newWebSocket(request, listener)
@@ -120,6 +130,7 @@ class RelayClient(
     private fun handleFrame(text: String) {
         val frame = Wire.parse(text)
         if (frame == null) {
+            FaultJournal.record("invalid_clipboard_frame")
             LogBus.log("忽略无法解析的帧")
             return
         }

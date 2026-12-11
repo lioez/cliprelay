@@ -8,8 +8,10 @@
 
 mod client;
 mod control;
+mod diagnostics;
 mod envfile;
 mod http1;
+mod managed;
 
 use std::{
     sync::{mpsc as std_mpsc, Arc, Mutex},
@@ -87,11 +89,15 @@ impl Agent {
     fn from_args(args: AgentArgs) -> Result<(Self, Crypto), String> {
         let token = args
             .token
+            .filter(|token| !token.is_empty())
             .ok_or_else(|| "missing --token or CLIPRELAY_TOKEN".to_string())?;
         let passphrase = args
             .passphrase
             .ok_or_else(|| "missing --passphrase or CLIPRELAY_PASSPHRASE".to_string())?;
-        let crypto = Crypto::derive(&passphrase, &token)
+        if managed::room_id(&token).is_some() && managed::socket_url(&args.server).is_none() {
+            return Err("Managed rooms require a secure /v2/ws address".to_string());
+        }
+        let crypto = Crypto::derive(&passphrase, managed::room_id(&token).unwrap_or(&token))
             .map_err(|e| format!("failed to derive key: {e}"))?;
         let device = args
             .device
@@ -115,12 +121,16 @@ impl Agent {
 }
 
 fn main() {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "cliprelay=info".into()),
-        )
+    use tracing_subscriber::{prelude::*, EnvFilter};
+    let journal = cliprelay_diagnostics::directory("cliprelay");
+    let console = tracing_subscriber::fmt::layer()
+        .with_writer(std::io::stderr)
+        .with_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "cliprelay=info".into()));
+    tracing_subscriber::registry()
+        .with(console)
+        .with(cliprelay_diagnostics::Journal::new(journal))
         .init();
+    cliprelay_diagnostics::install_panic_hook();
 
     // ~/.config/cliprelay/env supplies CLIPRELAY_* for launchd, which has no
     // shell to source it. Must happen before clap reads the environment.
@@ -143,6 +153,10 @@ fn main() {
     let (agent, crypto) = match Agent::from_args(args.agent) {
         Ok(resolved) => resolved,
         Err(message) => {
+            tracing::warn!(
+                fault = "incomplete_configuration",
+                "agent configuration rejected"
+            );
             eprintln!("{message}");
             std::process::exit(2);
         }
@@ -154,6 +168,7 @@ fn main() {
     {
         Ok(rt) => rt,
         Err(e) => {
+            tracing::error!(fault = "runtime_start_failed", "cannot start runtime");
             eprintln!("cannot start runtime: {e}");
             std::process::exit(1);
         }
@@ -215,6 +230,10 @@ async fn agent_loop(agent: Agent, crypto: Crypto) -> i32 {
     tracing::info!(port, "control plane listening");
 
     let server = tokio::spawn(control::serve(listener, state.clone()));
+    let reporter = tokio::spawn(diagnostics::upload_loop(
+        agent.server.clone(),
+        agent.token.clone(),
+    ));
 
     let (out_tx, mut out_rx) = watch::channel(None);
     let (cmd_tx, cmd_rx) = std_mpsc::channel::<Cmd>();
@@ -238,10 +257,21 @@ async fn agent_loop(agent: Agent, crypto: Crypto) -> i32 {
         };
         match result {
             Ok(()) => {
-                tracing::warn!("connection closed by server");
+                tracing::warn!(fault = "relay_closed", "connection closed by server");
                 backoff = Duration::from_millis(500);
             }
-            Err(e) => tracing::warn!(error = %e, "connection failed"),
+            Err(e) if e.is::<MembershipRevoked>() => {
+                tracing::warn!(
+                    fault = "membership_revoked",
+                    "managed room membership revoked"
+                );
+                control::lock(&state).set_link(Link::Stopped);
+                shutdown.as_mut().await;
+                break;
+            }
+            Err(e) => {
+                tracing::warn!(fault = "relay_connect_failed", error = %e, "connection failed")
+            }
         }
         control::lock(&state).set_link(Link::Reconnecting);
         tokio::select! {
@@ -253,6 +283,7 @@ async fn agent_loop(agent: Agent, crypto: Crypto) -> i32 {
 
     control::lock(&state).set_link(Link::Stopped);
     server.abort();
+    reporter.abort();
     0
 }
 
@@ -294,6 +325,17 @@ async fn shutdown_signal() {
     }
 }
 
+#[derive(Debug)]
+struct MembershipRevoked;
+
+impl std::fmt::Display for MembershipRevoked {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("managed room membership revoked")
+    }
+}
+
+impl std::error::Error for MembershipRevoked {}
+
 async fn session(
     agent: &Agent,
     crypto: &Crypto,
@@ -311,7 +353,14 @@ async fn session(
         HeaderValue::from_str(&format!("Bearer {}", agent.token))?,
     );
 
-    let (stream, _resp) = tokio_tungstenite::connect_async(request).await?;
+    let (stream, _resp) = match tokio_tungstenite::connect_async(request).await {
+        Err(tokio_tungstenite::tungstenite::Error::Http(response))
+            if managed::room_id(&agent.token).is_some() && response.status().as_u16() == 401 =>
+        {
+            return Err(Box::new(MembershipRevoked));
+        }
+        result => result?,
+    };
     tracing::info!(server = %agent.server, device = %agent.device, "connected");
     control::lock(state).set_link(Link::Connected);
     let (mut sink, mut incoming) = stream.split();
@@ -332,14 +381,14 @@ async fn session(
                     guard.atoms.max_bytes()
                 };
                 if serde_json::to_vec(&payload)?.len() > limit {
-                    tracing::warn!("serialized payload exceeds plaintext limit");
+                    tracing::warn!(fault = "payload_too_large", "serialized payload exceeds plaintext limit");
                     continue;
                 }
                 let blob = match crypto.seal(&payload) {
                     Ok(blob) => blob,
-                    Err(e) => { tracing::warn!(error = %e, "seal failed"); continue }
+                    Err(e) => { tracing::warn!(fault = "encrypt_failed", error = %e, "seal failed"); continue }
                 };
-                if blob.wire_len() > 8 * 1024 * 1024 { tracing::warn!("sealed payload exceeds limit"); continue; }
+                if blob.wire_len() > 8 * 1024 * 1024 { tracing::warn!(fault = "sealed_payload_too_large", "sealed payload exceeds limit"); continue; }
                 let frame = Frame::push(&agent.device, blob);
                 let text = serde_json::to_string(&frame)?;
                 sink.send(Message::Text(text)).await?;
@@ -381,6 +430,7 @@ async fn session(
                                         let (ack, result) = oneshot::channel();
                                         cmd_tx.send(Cmd::Set(frame.id, payload.clone(), ack)).map_err(|_| "clipboard worker stopped")?;
                                         let Some(delivered) = result.await? else { continue };
+                                        if !delivered { tracing::warn!(fault = "clipboard_write_failed", "clipboard write failed"); }
                                         let error = if delivered {
                                             None
                                         } else {
@@ -392,7 +442,7 @@ async fn session(
                                         guard.record(event);
                                     }
                                     Err(e) => {
-                                        tracing::warn!(error = %e, "decrypt failed (wrong passphrase?)");
+                                        tracing::warn!(fault = "decrypt_failed", error = %e, "decrypt failed (wrong passphrase?)");
                                         let mut guard = control::lock(state);
                                         guard.record(Event {
                                             ts: control::now_ms(),
@@ -408,11 +458,14 @@ async fn session(
                             }
                             FrameType::Pong => {}
                             FrameType::Error => {
-                                tracing::warn!(error = ?frame.error, "server rejected frame");
+                                tracing::warn!(fault = "relay_rejected_frame", error = ?frame.error, "server rejected frame");
                             }
                         }
                     }
                     Message::Ping(payload) => { sink.send(Message::Pong(payload)).await?; }
+                    Message::Close(Some(frame)) if u16::from(frame.code) == 4003 && managed::room_id(&agent.token).is_some() => {
+                        return Err(Box::new(MembershipRevoked));
+                    }
                     Message::Close(_) => return Ok(()),
                     _ => {}
                 }
@@ -473,7 +526,7 @@ fn clipboard_loop(
         match Clipboard::new() {
             Ok(c) => break c,
             Err(e) => {
-                tracing::warn!(error=%e, "clipboard unavailable");
+                tracing::warn!(fault = "clipboard_unavailable", error=%e, "clipboard unavailable");
                 std::thread::sleep(Duration::from_secs(2));
             }
         }

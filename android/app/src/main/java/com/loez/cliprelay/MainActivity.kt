@@ -1,6 +1,19 @@
 package com.loez.cliprelay
 
 import android.Manifest
+import android.graphics.Bitmap
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.app.ActivityCompat
+import androidx.core.content.PermissionChecker
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
+import org.json.JSONObject
 import android.app.ActivityManager
 import android.content.BroadcastReceiver
 import android.content.ClipData
@@ -13,6 +26,16 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.draw.clipToBounds
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -33,6 +56,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -228,34 +252,49 @@ private fun ClipRelayRoot() {
     BackHandler(enabled = page == "home" && tab != "控制") { tab = "控制" }
     BackHandler(enabled = page != "home") { page = "home" }
 
-    when (page) {
-        "connection" -> ConnectionPage(store, running, onBack = { page = "home" })
-        "sync" -> SyncSettingsPage(store, onBack = { page = "home" })
-        "keepalive" -> KeepAlivePage(
-            permissions = permissions,
-            accessibilityBound = remember(a11yTick, permTick) { RelayA11yService.connected },
-            accessibilityEnabled = remember(a11yTick, permTick) {
-                AccessibilityHealer.isEnabledInSettings(context)
-            },
-            store = store,
-            onBack = { page = "home" },
-            onRefresh = { permTick++ },
-            onCopy = { copyToClipboard(context, it) }
-        )
-        "qs" -> QuickSettingsPage(onBack = { page = "home" })
-        "logs" -> LogsPage(logs, onBack = { page = "home" })
-        "about" -> AboutPage(onBack = { page = "home" })
-        else -> HomePage(
-            tab = tab,
-            onTab = { tab = it },
-            state = state,
-            running = running,
-            configured = store.load().ready(),
-            onSync = { ClipboardWatcher.forceSync("manual") },
-            onStart = { RelayService.start(context) },
-            onStop = { RelayService.stop(context) },
-            onNavigate = { page = it }
-        )
+    AnimatedContent(
+        targetState = page,
+        modifier = Modifier.fillMaxSize().clipToBounds(),
+        transitionSpec = {
+            val direction = if (targetState == "home") -1 else 1
+            (slideInHorizontally(tween(230)) { direction * it / 6 } + fadeIn(tween(190)))
+                .togetherWith(slideOutHorizontally(tween(200)) { -direction * it / 9 } + fadeOut(tween(150)))
+                .using(SizeTransform(clip = false))
+        },
+        label = "Settings navigation"
+    ) { visiblePage ->
+        when (visiblePage) {
+            "connection" -> if (store.load().managedRoomId == null) ConnectionPage(store, running, onBack = { page = "home" })
+                else RoomPage(store, onBack = { page = "home" })
+            "room" -> RoomPage(store, onBack = { page = "home" })
+            "sync" -> SyncSettingsPage(store, onBack = { page = "home" })
+            "keepalive" -> KeepAlivePage(
+                permissions = permissions,
+                accessibilityBound = remember(a11yTick, permTick) { RelayA11yService.connected },
+                accessibilityEnabled = remember(a11yTick, permTick) {
+                    AccessibilityHealer.isEnabledInSettings(context)
+                },
+                store = store,
+                onBack = { page = "home" },
+                onRefresh = { permTick++ },
+                onCopy = { copyToClipboard(context, it) }
+            )
+            "qs" -> QuickSettingsPage(onBack = { page = "home" })
+            "logs" -> LogsPage(logs, onBack = { page = "home" })
+            "faults" -> FaultLogPage(store, onBack = { page = "home" })
+            "about" -> AboutPage(onBack = { page = "home" })
+            else -> HomePage(
+                tab = tab,
+                onTab = { tab = it },
+                state = state,
+                running = running,
+                configured = store.load().ready(),
+                onSync = { ClipboardWatcher.forceSync("manual") },
+                onStart = { RelayService.start(context) },
+                onStop = { RelayService.stop(context) },
+                onNavigate = { page = it }
+            )
+        }
     }
 }
 
@@ -310,30 +349,38 @@ private fun HomePage(
             }
         }
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .padding(padding)
-                .fillMaxSize()
-                .verticalScroll(androidx.compose.runtime.key(tab) { rememberScrollState() })
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            when (tab) {
-                "控制" -> {
-                    StatusCard(state, running, configured, onSync, onStart, onStop) { onNavigate("connection") }
-                    SettingsCard {
-                        NavRow("后台权限", "管理自动同步所需的系统权限") { onNavigate("keepalive") }
-                        SettingsDivider()
-                        NavRow("控制中心磁贴", "添加后可从控制中心立即同步") { onNavigate("qs") }
+        AnimatedContent(
+            targetState = tab,
+            modifier = Modifier.padding(padding).fillMaxSize(),
+            transitionSpec = {
+                fadeIn(tween(180)).togetherWith(fadeOut(tween(110)))
+            },
+            label = "Home tab"
+        ) { visibleTab ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                when (visibleTab) {
+                    "控制" -> {
+                        StatusCard(state, running, configured, onSync, onStart, onStop) { onNavigate("connection") }
+                        SettingsCard {
+                            NavRow("后台权限", "管理自动同步所需的系统权限") { onNavigate("keepalive") }
+                            SettingsDivider()
+                            NavRow("控制中心磁贴", "添加后可从控制中心立即同步") { onNavigate("qs") }
+                        }
                     }
+                    "记录" -> {
+                        RecentSyncCard(state.recent)
+                        NavRow("运行日志", "查看连接、权限与服务事件") { onNavigate("logs") }
+                    }
+                    "设置" -> SettingsGroup(onNavigate)
                 }
-                "记录" -> {
-                    RecentSyncCard(state.recent)
-                    NavRow("运行日志", "查看连接、权限与服务事件") { onNavigate("logs") }
-                }
-                "设置" -> SettingsGroup(onNavigate, state)
+                Spacer(Modifier.height(8.dp))
             }
-            Spacer(Modifier.height(8.dp))
         }
     }
 }
@@ -348,6 +395,7 @@ private fun StatusCard(
     onStop: () -> Unit,
     onConfigure: () -> Unit
 ) {
+    var confirmStop by remember { mutableStateOf(false) }
     SettingsCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val title = when {
@@ -366,16 +414,25 @@ private fun StatusCard(
             when {
                 !configured -> Button(onClick = onConfigure, modifier = Modifier.fillMaxWidth()) { Text("设置连接") }
                 !running -> Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text("启动服务") }
-                else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = onSync,
-                        enabled = state.status == ConnStatus.CONNECTED && !state.paused,
-                        modifier = Modifier.weight(1f)
-                    ) { Text("立即同步") }
-                    OutlinedButton(onClick = onStop) { Text("停止服务") }
-                }
+                else -> Button(
+                    onClick = onSync,
+                    enabled = state.status == ConnStatus.CONNECTED && !state.paused,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
+                ) { Text("立即同步") }
+            }
+            if (running) {
+                TextButton(onClick = { confirmStop = true }) { Text("停止服务") }
             }
         }
+    }
+    if (confirmStop) {
+        ConfirmAction(
+            title = "停止同步服务？",
+            message = "停止后，这台手机将暂停收发剪贴板，直到你再次启动服务。",
+            action = "停止服务",
+            onDismiss = { confirmStop = false },
+            onConfirm = onStop
+        )
     }
 }
 
@@ -405,20 +462,24 @@ private fun RecentSyncCard(recent: List<SyncEvent>) {
 
 @Composable
 private fun SettingsGroup(
-    onNavigate: (String) -> Unit,
-    state: UiState
+    onNavigate: (String) -> Unit
 ) {
-    SettingsCard {
-        Column {
-            NavRow("连接设置", state.server.ifBlank { "服务地址、token、口令、设备名" }) { onNavigate("connection") }
+    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        SettingsCard {
+            NavRow("房间与设备", "扫码加入、查看成员或创建房间") { onNavigate("room") }
             SettingsDivider()
-            NavRow("同步设置", "图片同步、单条上限、后台轮询") { onNavigate("sync") }
+            NavRow("连接设置", "服务器与配对信息") { onNavigate("connection") }
+            SettingsDivider()
+            NavRow("同步设置", "图片和剪贴板读取方式") { onNavigate("sync") }
             SettingsDivider()
             NavRow("后台权限", "权限、常驻通知与开机启动") { onNavigate("keepalive") }
             SettingsDivider()
-            NavRow("控制中心磁贴", "添加到控制中心，点一下立即同步") { onNavigate("qs") }
+            NavRow("控制中心磁贴", "管理快捷入口") { onNavigate("qs") }
+        }
+        SettingsCard {
+            NavRow("运行日志", "查看本次运行的记录") { onNavigate("logs") }
             SettingsDivider()
-            NavRow("运行日志", "排查连接与同步问题") { onNavigate("logs") }
+            NavRow("故障日志", "查看本机和当前房间的错误") { onNavigate("faults") }
             SettingsDivider()
             NavRow("关于", "版本 " + BuildConfig.VERSION_NAME) { onNavigate("about") }
         }
@@ -436,7 +497,8 @@ private fun NavRow(title: String, subtitle: String, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() }
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .heightIn(min = 64.dp)
+            .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
@@ -671,7 +733,7 @@ private fun KeepAlivePage(
     var notifyEnabled by remember { mutableStateOf(store.notifyEnabled()) }
     var bootEnabled by remember { mutableStateOf(store.bootEnabled()) }
     var showA11yHelp by remember { mutableStateOf(false) }
-    var showHealerHelp by remember { mutableStateOf(false) }
+    var showAdvanced by rememberSaveable { mutableStateOf(false) }
 
     PageScaffold("后台权限", onBack) { modifier ->
         Column(
@@ -692,76 +754,6 @@ private fun KeepAlivePage(
                         checked = accessibilityEnabled,
                         onChange = { openAccessibilitySettings(context) }
                     )
-                    TextButton(onClick = { showA11yHelp = !showA11yHelp }) {
-                        Text(if (showA11yHelp) "收起受限制设置说明" else "开关点开又自己关掉？")
-                    }
-                    if (showA11yHelp) {
-                        Text(
-                            "设置 → 应用 → 剪贴桥 → 右上角 ⋮ → 允许受限制的设置，再回来开启。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        OutlinedButton(
-                            onClick = { openAppDetails(context) },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("打开应用详情页（允许受限制的设置）") }
-                    }
-                    val healerLabel = if (permissions.writeSecureSettings) {
-                        AccessibilityHealer.statusLabel(context)
-                    } else {
-                        "需要授权"
-                    }
-                    Text(
-                        "无障碍守护：" + healerLabel,
-                        color = if (permissions.writeSecureSettings) MaterialTheme.colorScheme.secondary
-                        else MaterialTheme.colorScheme.error,
-                        fontWeight = FontWeight.Medium
-                    )
-                    if (permissions.writeSecureSettings) {
-                        val healerDetail = AccessibilityHealer.statusDetail(context)
-                        if (healerDetail.isNotBlank()) {
-                            Text(
-                                healerDetail,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    if (!permissions.writeSecureSettings) {
-                        Text(
-                            "执行一次下面的命令，vivo 抹掉无障碍后可自动写回：",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                "adb shell pm grant com.loez.cliprelay android.permission.WRITE_SECURE_SETTINGS",
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp,
-                                modifier = Modifier.weight(1f)
-                            )
-                            TextButton(onClick = {
-                                onCopy("adb shell pm grant com.loez.cliprelay android.permission.WRITE_SECURE_SETTINGS")
-                            }) { Text("复制") }
-                        }
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            AccessibilityHealer.checkAndHeal(context, "manual", force = true)
-                            Toast.makeText(context, "已发起无障碍修复，查看日志", Toast.LENGTH_SHORT).show()
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("立即修复无障碍") }
-                    TextButton(onClick = { showHealerHelp = !showHealerHelp }) {
-                        Text(if (showHealerHelp) "收起守护说明" else "无障碍守护是什么？")
-                    }
-                    if (showHealerHelp) {
-                        Text(
-                            "守护会读取并写回系统无障碍设置，抵抗 vivo 退出设置页后的抹除；需要 WRITE_SECURE_SETTINGS。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
                 }
             }
 
@@ -775,7 +767,7 @@ private fun KeepAlivePage(
                     )
                     PermissionRow(
                         title = "通知使用权",
-                        subtitle = if (permissions.notificationListener) "已授权，可协助后台运行" else "未授权：建议开启",
+                        subtitle = "协助系统恢复后台服务",
                         checked = permissions.notificationListener,
                         onChange = { openNotificationListenerSettings(context) }
                     )
@@ -787,8 +779,8 @@ private fun KeepAlivePage(
                     )
                     HorizontalDivider()
                     SwitchRow(
-                        title = "常驻通知（前台服务）",
-                        subtitle = if (notifyEnabled) "已开启：通知栏显示停止动作" else "关闭后隐藏常驻通知",
+                        title = "常驻通知",
+                        subtitle = "在通知栏显示同步服务状态",
                         checked = notifyEnabled,
                         onChange = {
                             notifyEnabled = it
@@ -802,7 +794,7 @@ private fun KeepAlivePage(
                     )
                     SwitchRow(
                         title = "开机自启",
-                        subtitle = if (bootEnabled) "开机后自动恢复服务" else "开机后不自动启动",
+                        subtitle = "重启手机后恢复之前开启的同步",
                         checked = bootEnabled,
                         onChange = {
                             bootEnabled = it
@@ -813,24 +805,80 @@ private fun KeepAlivePage(
             }
 
             SettingsCard {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("最近任务加锁", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        "1. 打开系统最近任务（多任务）界面。\n" +
-                            "2. 找到剪贴桥的卡片，长按或下拉。\n" +
-                            "3. 选择「锁定」/「加锁」，防止一键清理时被杀。\n" +
-                            "4. 不要把它从最近任务里划掉。",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Text(
-                        "注意：锁定的卡片在部分系统上无法直接划掉；需要测试划卡时可先解锁。",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                NavRow(
+                    if (showAdvanced) "收起故障排查" else "故障排查",
+                    "无障碍修复与权限状态"
+                ) { showAdvanced = !showAdvanced }
             }
-            OutlinedButton(onClick = onRefresh, modifier = Modifier.fillMaxWidth()) {
-                Text("刷新权限状态")
+            AnimatedVisibility(showAdvanced) {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    SettingsCard {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            TextButton(onClick = { showA11yHelp = !showA11yHelp }) {
+                                Text(if (showA11yHelp) "收起受限制设置说明" else "开关点开又自己关掉？")
+                            }
+                            if (showA11yHelp) {
+                                Text(
+                                    "设置 → 应用 → 剪贴桥 → 右上角 ⋮ → 允许受限制的设置，再回来开启。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                OutlinedButton(
+                                    onClick = { openAppDetails(context) },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("打开应用详情页（允许受限制的设置）") }
+                            }
+                            val healerLabel = if (permissions.writeSecureSettings) {
+                                AccessibilityHealer.statusLabel(context)
+                            } else {
+                                "需要授权"
+                            }
+                            Text(
+                                "无障碍守护：" + healerLabel,
+                                color = if (permissions.writeSecureSettings) MaterialTheme.colorScheme.secondary
+                                else MaterialTheme.colorScheme.error,
+                                fontWeight = FontWeight.Medium
+                            )
+                            if (permissions.writeSecureSettings) {
+                                val healerDetail = AccessibilityHealer.statusDetail(context)
+                                if (healerDetail.isNotBlank()) {
+                                    Text(
+                                        healerDetail,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            if (!permissions.writeSecureSettings) {
+                                Text(
+                                    "执行一次下面的命令，vivo 抹掉无障碍后可自动写回：",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        "adb shell pm grant com.loez.cliprelay android.permission.WRITE_SECURE_SETTINGS",
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 10.sp,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    TextButton(onClick = {
+                                        onCopy("adb shell pm grant com.loez.cliprelay android.permission.WRITE_SECURE_SETTINGS")
+                                    }) { Text("复制") }
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    AccessibilityHealer.checkAndHeal(context, "manual", force = true)
+                                    Toast.makeText(context, "已发起无障碍修复，查看日志", Toast.LENGTH_SHORT).show()
+                                },
+                                enabled = permissions.writeSecureSettings,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("立即修复无障碍") }
+                        }
+                    }
+                    TextButton(onClick = onRefresh) { Text("刷新权限状态") }
+                }
             }
         }
     }
@@ -853,16 +901,6 @@ private fun QuickSettingsPage(onBack: () -> Unit) {
             SettingsCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "剪贴桥 · 点击立即同步",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        "下拉控制中心后点一下，强制把当前剪贴板发出去",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
                         "状态：" + QsTileHelper.statusLabel(status),
                         color = when (status) {
                             QsTileHelper.Status.ADDED -> MaterialTheme.colorScheme.secondary
@@ -871,7 +909,7 @@ private fun QuickSettingsPage(onBack: () -> Unit) {
                         },
                         fontWeight = FontWeight.Medium
                     )
-                    Button(
+                    if (status != QsTileHelper.Status.ADDED) Button(
                         onClick = {
                             if (!QsTileHelper.canRequest(context)) {
                                 Toast.makeText(
@@ -905,9 +943,7 @@ private fun QuickSettingsPage(onBack: () -> Unit) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("说明", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "• 长按磁贴可打开剪贴桥。\n" +
-                            "• 磁贴点击与 App 首页「立即同步」等价：即使内容和上次相同也会发送一次。\n" +
-                            "• 如果系统没有弹出添加确认框，请到控制中心编辑页手动添加「剪贴桥」。",
+                        "点按立即同步，长按打开剪贴桥。也可以在控制中心的编辑页管理磁贴。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -923,6 +959,7 @@ private fun QuickSettingsPage(onBack: () -> Unit) {
 private fun LogsPage(logs: List<String>, onBack: () -> Unit) {
     val context = LocalContext.current
     var tick by remember { mutableIntStateOf(0) }
+    var confirmClear by remember { mutableStateOf(false) }
     val scroll = rememberScrollState()
     LaunchedEffect(logs.size, tick) {
         scroll.animateScrollTo(scroll.maxValue)
@@ -970,11 +1007,21 @@ private fun LogsPage(logs: List<String>, onBack: () -> Unit) {
                     modifier = Modifier.weight(1f)
                 ) { Text("复制全部") }
                 OutlinedButton(
-                    onClick = { LogBus.clear() },
+                    onClick = { confirmClear = true },
+                    enabled = logs.isNotEmpty(),
                     modifier = Modifier.weight(1f)
-                ) { Text("清空") }
+                ) { Text("清空日志") }
             }
         }
+    }
+    if (confirmClear) {
+        ConfirmAction(
+            title = "清空运行日志？",
+            message = "当前这批诊断记录将被清除。",
+            action = "清空日志",
+            onDismiss = { confirmClear = false },
+            onConfirm = LogBus::clear
+        )
     }
 }
 
@@ -1031,6 +1078,28 @@ private fun AboutPage(onBack: () -> Unit) {
             message?.let { Text(it, Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
+}
+
+@Composable
+private fun ConfirmAction(
+    title: String,
+    message: String,
+    action: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(message) },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        confirmButton = {
+            TextButton(onClick = {
+                onDismiss()
+                onConfirm()
+            }) { Text(action, color = MaterialTheme.colorScheme.error) }
+        }
+    )
 }
 
 @Composable
@@ -1092,9 +1161,9 @@ private fun statusColor(status: ConnStatus): Color = when (status) {
 private fun orDash(value: String): String = if (value.isBlank()) "—" else value
 
 private fun lastSyncText(last: SyncEvent?): String {
-    if (last == null) return "最近同步：—"
-    val formatter = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
-    return "最近同步：" + formatter.format(Date(last.at)) + " " + last.direction + " · " + last.preview
+    if (last == null) return "暂无同步记录"
+    val formatter = SimpleDateFormat("HH:mm", Locale.getDefault())
+    return "最近同步：" + formatter.format(Date(last.at)) + " " + last.direction
 }
 
 private fun copyToClipboard(context: Context, text: String) {
@@ -1176,6 +1245,376 @@ private fun requestIgnoreBattery(context: Context) {
             )
         } catch (t2: Throwable) {
             Toast.makeText(context, "无法打开电池优化设置", Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
+@Composable
+private fun RoomPage(store: ConfigStore, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var config by remember { mutableStateOf(store.load()) }
+    var info by remember { mutableStateOf<JSONObject?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var invitation by remember { mutableStateOf<String?>(null) }
+    var candidate by remember { mutableStateOf<ManagedRooms.Invitation?>(null) }
+    var showingCreate by remember { mutableStateOf(false) }
+    var revoked by remember { mutableStateOf(false) }
+    var confirmRemoval by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var server by remember { mutableStateOf(config.server.replace("wss://", "https://").substringBefore("/v2/ws").removeSuffix("/ws")) }
+    var roomName by remember { mutableStateOf("") }
+    var device by remember { mutableStateOf(config.device) }
+    // Retain the generated material for a retry after a lost response.
+    var pendingCreate by remember { mutableStateOf<AppConfig?>(null) }
+
+    suspend fun refresh(active: AppConfig) {
+        if (active.managedRoomId == null) return
+        try {
+            info = ManagedRooms.request(ManagedRooms.endpoint(active), "info", active.token)
+            revoked = false
+        } catch (e: ManagedRooms.Rejected) {
+            if (e.status != 401) throw e
+            info = null
+            revoked = true
+            message = "此设备已不在房间内。请让管理员发出新邀请。"
+            if (RelayService.running.value) RelayService.stop(context)
+        }
+    }
+
+    fun runRoomAction(block: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        message = null
+        scope.launch {
+            try {
+                block()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: ManagedRooms.Rejected) {
+                FaultJournal.record("room_request_failed", e.status)
+                message = when (e.status) {
+                    401 -> "房间成员身份已失效。"
+                    403 -> "只有管理员可以执行这个操作。"
+                    409 -> "邀请不可用。请让管理员生成新邀请。"
+                    503 -> "服务器未启用房间管理，或房间已满。"
+                    else -> "房间操作未完成，请检查输入后重试。"
+                }
+            } catch (_: Exception) {
+                message = "房间操作未完成，请检查服务器和网络后重试。"
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun activate(next: AppConfig) {
+        store.save(next)
+        config = next
+        info = null
+        invitation = null
+        revoked = false
+        if (RelayService.running.value) RelayService.reload(context) else RelayService.start(context)
+    }
+
+    val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
+        result.contents?.let { scanned ->
+            candidate = runCatching { ManagedRooms.decode(scanned) }.getOrNull()
+            if (candidate == null) message = "这不是有效的剪贴桥邀请二维码。"
+        }
+    }
+
+    val activity = LocalActivity.current
+    val cameraPrefs = remember(context) {
+        context.getSharedPreferences("room_scanner", Context.MODE_PRIVATE)
+    }
+    var showCameraHelp by rememberSaveable { mutableStateOf(false) }
+    var cameraNeedsSettings by rememberSaveable { mutableStateOf(false) }
+
+    fun hasCameraPermission() = PermissionChecker.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+        PermissionChecker.PERMISSION_GRANTED
+
+    fun launchScanner() {
+        scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+            .setPrompt("扫描剪贴桥邀请二维码").setBeepEnabled(false))
+    }
+
+    val requestCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted && hasCameraPermission()) {
+            message = null
+            launchScanner()
+        } else {
+            FaultJournal.record("camera_permission_denied")
+            message = "相机权限未开启。再次点击「扫码加入」可授权或前往系统设置。"
+        }
+    }
+
+    fun scanInvite() {
+        if (hasCameraPermission()) {
+            launchScanner()
+        } else {
+            val mayRequestAgain = activity?.let {
+                ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.CAMERA)
+            } == true
+            cameraNeedsSettings = cameraPrefs.getBoolean("requested", false) && !mayRequestAgain
+            showCameraHelp = true
+        }
+    }
+
+    if (showCameraHelp) {
+        AlertDialog(
+            onDismissRequest = { showCameraHelp = false },
+            title = { Text("扫码需要相机权限") },
+            text = { Text(
+                if (cameraNeedsSettings) "请在系统的应用权限中允许剪贴桥使用相机，再回来扫码。"
+                else "允许剪贴桥在使用时访问相机，即可扫描房间邀请二维码。日常剪贴板同步无需相机。"
+            ) },
+            dismissButton = { TextButton(onClick = { showCameraHelp = false }) { Text("取消") } },
+            confirmButton = {
+                TextButton(onClick = {
+                    showCameraHelp = false
+                    if (cameraNeedsSettings) {
+                        openAppDetails(context)
+                    } else {
+                        cameraPrefs.edit().putBoolean("requested", true).apply()
+                        requestCamera.launch(Manifest.permission.CAMERA)
+                    }
+                }) { Text(if (cameraNeedsSettings) "去设置" else "授权相机") }
+            }
+        )
+    }
+
+    LaunchedEffect(config, revoked) {
+        while (config.managedRoomId != null && !revoked) {
+            if (!busy) runRoomAction { refresh(config) }
+            kotlinx.coroutines.delay(5000)
+        }
+    }
+
+    PageScaffold("房间与设备", onBack) { modifier ->
+        Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            val current = info
+            if (current != null) {
+                val members = current.getJSONArray("members")
+                val self = current.getString("self")
+                val rows = (0 until members.length()).map(members::getJSONObject)
+                val admin = rows.any { it.getString("id") == self && it.getBoolean("admin") }
+                SettingsCard {
+                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(current.getString("name"), style = MaterialTheme.typography.headlineSmall)
+                        Text("成员 ${rows.size}")
+                        for (member in rows) {
+                            val id = member.getString("id")
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(member.getString("device"))
+                                    Text(listOfNotNull(
+                                        if (id == self) "本机" else null,
+                                        if (member.getBoolean("admin")) "管理员" else null,
+                                        if (member.getBoolean("online")) "在线" else "离线"
+                                    ).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                                }
+                                if (admin && id != self) TextButton(onClick = { confirmRemoval = id to member.getString("device") }) { Text("移除") }
+                            }
+                        }
+                        if (admin) Button(enabled = !busy, onClick = {
+                            runRoomAction {
+                                val base = ManagedRooms.endpoint(config)
+                                val result = ManagedRooms.request(base, "invite", config.token)
+                                invitation = ManagedRooms.encode(ManagedRooms.Invitation(
+                                    base, checkNotNull(config.managedRoomId), result.getString("code"), config.passphrase
+                                ))
+                            }
+                        }) { Text("生成邀请二维码") }
+                        TextButton(onClick = { scanInvite() }) { Text("扫描邀请") }
+                        TextButton(onClick = { confirmRemoval = self to "" }) { Text("退出房间") }
+                    }
+                }
+            } else if (config.managedRoomId == null || revoked) {
+                SettingsCard {
+                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("加入或创建房间", style = MaterialTheme.typography.titleLarge)
+                        Button(onClick = { scanInvite() }) { Text("扫码加入") }
+                        TextButton(onClick = { showingCreate = !showingCreate }) { Text("创建房间") }
+                        if (revoked) TextButton(onClick = {
+                            val standalone = AppConfig(device = config.device)
+                            store.save(standalone)
+                            config = standalone
+                            revoked = false
+                            message = null
+                        }) { Text("清除失效配对") }
+                    }
+                }
+            }
+            if (showingCreate) {
+                SettingsCard {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(server, { server = it; pendingCreate = null }, label = { Text("HTTPS 服务器地址") }, singleLine = true)
+                        OutlinedTextField(roomName, { roomName = it; pendingCreate = null }, label = { Text("房间名称") }, singleLine = true)
+                        OutlinedTextField(device, { device = it; pendingCreate = null }, label = { Text("设备名称") }, singleLine = true)
+                        Text("创建成功后，这台设备会切换到新房间。")
+                        Button(enabled = !busy && roomName.isNotBlank() && device.isNotBlank(), onClick = {
+                            runRoomAction {
+                                val base = ManagedRooms.origin(server)
+                                val next = pendingCreate ?: ManagedRooms.config(base,
+                                    ManagedRooms.randomHex(16), ManagedRooms.randomHex(16),
+                                    ManagedRooms.randomHex(32), ManagedRooms.randomHex(32), device.trim()
+                                ).also { pendingCreate = it }
+                                val parts = next.token.split('.')
+                                ManagedRooms.request(base, "create", fields = JSONObject()
+                                    .put("room", parts[1]).put("member", parts[2]).put("secret", parts[3])
+                                    .put("name", roomName.trim()).put("device", next.device))
+                                showingCreate = false
+                                pendingCreate = null
+                                activate(next)
+                            }
+                        }) { Text("创建并加入") }
+                    }
+                }
+            }
+            if (busy && current == null) Text("正在查询房间…")
+            message?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+    }
+
+    candidate?.let { invite ->
+        ConfirmAction("加入房间？", "中转服务器：${invite.server}。加入后会切换本机的同步房间。",
+            "加入", onDismiss = { candidate = null }, onConfirm = {
+                runRoomAction {
+                    if (config.managedRoomId == invite.room && ManagedRooms.endpoint(config) == invite.server && !revoked) {
+                        message = "此设备已在房间内。"
+                        return@runRoomAction
+                    }
+                    if (config.managedRoomId != null && !revoked) {
+                        message = "请先退出当前房间，再扫描新房间的邀请。"
+                        return@runRoomAction
+                    }
+                    val (member, secret) = ManagedRooms.registration(ManagedRooms.installationSecret(context), invite)
+                    val displayName = config.device
+                    ManagedRooms.request(invite.server, "join", fields = JSONObject()
+                        .put("room", invite.room).put("member", member).put("secret", secret)
+                        .put("code", invite.code).put("device", displayName))
+                    activate(ManagedRooms.config(invite.server, invite.room, member, secret, invite.key, displayName))
+                }
+            })
+    }
+    confirmRemoval?.let { (id, name) ->
+        val leaving = name.isEmpty()
+        ConfirmAction(if (leaving) "退出房间？" else "移除 $name？",
+            if (leaving) "重新加入需要管理员发出新邀请。" else "此设备将断开，重新加入需要新邀请。",
+            if (leaving) "退出" else "移除",
+            onDismiss = { confirmRemoval = null }, onConfirm = {
+                runRoomAction {
+                    val base = ManagedRooms.endpoint(config)
+                    if (leaving) {
+                        ManagedRooms.request(base, "leave", config.token)
+                        RelayService.stop(context)
+                        config = AppConfig(device = config.device)
+                        store.save(config)
+                        info = null
+                    } else {
+                        ManagedRooms.request(base, "kick", config.token, JSONObject().put("member", id))
+                        refresh(config)
+                    }
+                }
+            })
+    }
+    invitation?.let { text ->
+        val code = remember(text) {
+            val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 512, 512)
+            val pixels = IntArray(512 * 512) { if (matrix[it % 512, it / 512]) android.graphics.Color.BLACK else android.graphics.Color.WHITE }
+            Bitmap.createBitmap(pixels, 512, 512, Bitmap.Config.ARGB_8888).asImageBitmap()
+        }
+        AlertDialog(onDismissRequest = { invitation = null }, title = { Text("扫码加入房间") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Image(code, contentDescription = "房间邀请二维码", modifier = Modifier.fillMaxWidth())
+                    Text("仅可使用一次，十分钟后失效。请只分享给要加入的人。")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+                    context.startActivity(Intent.createChooser(send, "分享房间邀请"))
+                }) { Text("分享邀请") }
+            },
+            confirmButton = { TextButton(onClick = { invitation = null }) { Text("关闭") } })
+    }
+}
+
+
+@Composable
+private fun FaultLogPage(store: ConfigStore, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var room by rememberSaveable { mutableStateOf(false) }
+    var refreshed by remember { mutableIntStateOf(0) }
+    var lines by remember { mutableStateOf(emptyList<String>()) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/x-ndjson")) { uri ->
+        if (uri != null) {
+            val records = lines.joinToString("\n", postfix = "\n")
+            scope.launch {
+                val saved = withContext(Dispatchers.IO) {
+                    runCatching {
+                        checkNotNull(context.contentResolver.openOutputStream(uri)).use {
+                            it.write(records.encodeToByteArray())
+                        }
+                    }.isSuccess
+                }
+                message = if (saved) "故障日志已导出。" else "无法保存故障日志。"
+            }
+        }
+    }
+
+    LaunchedEffect(room, refreshed) {
+        busy = true
+        message = null
+        lines = emptyList()
+        try {
+            lines = if (room) FaultJournal.roomLines(store.load())
+                else withContext(Dispatchers.IO) { FaultJournal.localLines().takeLast(100).reversed() }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            message = "无法读取房间故障日志。请检查连接和中转版本。"
+        } finally {
+            busy = false
+        }
+    }
+    PageScaffold("故障日志", onBack) { modifier ->
+        Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !room, onClick = { room = false }, label = { Text("本机") })
+                FilterChip(selected = room, onClick = { room = true }, label = { Text("当前房间") })
+            }
+            Text("已联网时会上报故障码和版本。房间成员可以查看。", style = MaterialTheme.typography.bodySmall)
+            if (busy) Text("正在读取…")
+            message?.let { Text(it) }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!busy && message == null && lines.isEmpty()) Text("暂无故障")
+                val formatter = remember { SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()) }
+                for (line in lines) {
+                    val event = JSONObject(line)
+                    val time = formatter.format(Date(event.optLong("time_ms")))
+                    val source = event.optString("source", event.optString("component"))
+                    val status = event.optInt("http_status", 0)
+                    SettingsCard {
+                        Column(Modifier.padding(12.dp)) {
+                            Text(event.optString("fault") + if (status > 0) " · HTTP $status" else "")
+                            Text("$time · $source · ${event.optString("version")}", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { refreshed++ }, enabled = !busy) { Text("刷新") }
+                Button(onClick = { export.launch("cliprelay-faults.jsonl") }, enabled = lines.isNotEmpty()) {
+                    Text("导出故障日志")
+                }
+            }
         }
     }
 }
