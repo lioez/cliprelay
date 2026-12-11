@@ -1,5 +1,6 @@
 package com.loez.cliprelay
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -9,7 +10,108 @@ class AppUpdatesTest {
     fun comparesStableTagsNumerically() {
         assertTrue(AppUpdates.isNewer("v0.1.10", "0.1.4"))
         assertTrue(AppUpdates.isNewer("v1.0.0", "0.9.9"))
+        assertTrue(AppUpdates.isNewer("0.2.5+13", "0.2.4"))
+        assertTrue(AppUpdates.isNewer("0.2.4+13", "0.2.4+12"))
         assertFalse(AppUpdates.isNewer("v0.1.4", "0.1.4"))
         assertFalse(AppUpdates.isNewer("v0.1.3", "0.1.4"))
+        assertFalse(AppUpdates.isNewer("0.2.4+12", "0.2.4"))
+    }
+
+    @Test
+    fun parsesHubUpdateAvailableAndDirectDownloadUrl() {
+        val body = """
+            {
+              "updateAvailable": true,
+              "latest": {
+                "version": "0.2.5+13",
+                "buildNumber": 13,
+                "channel": "debug",
+                "notes": ["双源更新检查"],
+                "pageUrl": "https://apps.lioez.top/?app=cliprelay",
+                "file": {
+                  "platform": "android",
+                  "arch": "universal",
+                  "url": "https://apps.lioez.top/downloads/cliprelay/0.2.5-13/cliprelay-android-universal-abc.apk"
+                }
+              }
+            }
+        """.trimIndent()
+        val result = AppUpdates.parseHubResponse(body, "0.2.4", 12)
+        assertTrue(result is SourceCheck.Available)
+        val update = (result as SourceCheck.Available).update
+        assertEquals(UpdateSource.HUB, update.source)
+        assertEquals("0.2.5+13", update.version)
+        assertEquals(
+            "https://apps.lioez.top/downloads/cliprelay/0.2.5-13/cliprelay-android-universal-abc.apk",
+            update.url
+        )
+        assertEquals(listOf("双源更新检查"), update.notes)
+    }
+
+    @Test
+    fun parsesHubUpToDateAndNullLatest() {
+        val upToDate = AppUpdates.parseHubResponse(
+            """{"updateAvailable":false,"latest":{"version":"0.2.4+12","buildNumber":12}}""",
+            "0.2.4",
+            12
+        )
+        assertEquals(SourceCheck.UpToDate("0.2.4+12"), upToDate)
+
+        val empty = AppUpdates.parseHubResponse("""{"updateAvailable":false,"latest":null}""", "0.2.4", 12)
+        assertEquals(SourceCheck.UpToDate(null), empty)
+    }
+
+    @Test
+    fun parsesGitHubRelease() {
+        val avail = AppUpdates.parseGitHubResponse(
+            """{"tag_name":"v0.2.5","html_url":"https://github.com/lioez/cliprelay/releases/tag/v0.2.5"}""",
+            "0.2.4"
+        )
+        assertTrue(avail is SourceCheck.Available)
+        assertEquals("v0.2.5", (avail as SourceCheck.Available).update.version)
+
+        val same = AppUpdates.parseGitHubResponse(
+            """{"tag_name":"v0.2.4"}""",
+            "0.2.4"
+        )
+        assertEquals(SourceCheck.UpToDate("v0.2.4"), same)
+    }
+
+    @Test
+    fun reportSummarizesMixedAndFailureStates() {
+        val hubAvail = SourceCheck.Available(
+            SourceUpdate(UpdateSource.HUB, "0.2.5+13", "https://apps.lioez.top/dl.apk", AppUpdates.HUB_PAGE)
+        )
+        val ghAvail = SourceCheck.Available(
+            SourceUpdate(UpdateSource.GITHUB, "v0.2.5", "https://github.com/lioez/cliprelay/releases/tag/v0.2.5", AppUpdates.GITHUB_RELEASES)
+        )
+
+        val both = UpdateCheckReport(hubAvail, ghAvail)
+        assertTrue(both.hasUpdate)
+        assertTrue(both.summaryLine().contains("下载站 0.2.5+13"))
+        assertTrue(both.summaryLine().contains("GitHub v0.2.5"))
+
+        val hubOnly = UpdateCheckReport(hubAvail, SourceCheck.Failed("timeout"))
+        assertTrue(hubOnly.hasUpdate)
+        assertTrue(hubOnly.summaryLine().contains("GitHub 暂不可达"))
+
+        val okPartial = UpdateCheckReport(SourceCheck.UpToDate("0.2.4+12"), SourceCheck.Failed("timeout"))
+        assertFalse(okPartial.hasUpdate)
+        assertFalse(okPartial.allFailed)
+        assertTrue(okPartial.summaryLine().contains("下载站已确认"))
+
+        val failed = UpdateCheckReport(SourceCheck.Failed("err"), SourceCheck.Failed("err"))
+        assertTrue(failed.allFailed)
+    }
+
+    @Test
+    fun buildsHubUrlAndMapsAbi() {
+        assertEquals("arm64", AppUpdates.detectArch(arrayOf("arm64-v8a", "armeabi-v7a")))
+        assertEquals("x86_64", AppUpdates.detectArch(arrayOf("x86_64")))
+        assertEquals("universal", AppUpdates.detectArch(emptyArray()))
+        assertEquals(
+            "https://apps.lioez.top/api/updates?software=cliprelay&platform=android&arch=arm64&channel=debug&build=12",
+            AppUpdates.hubUpdateUrl("arm64", "debug", 12)
+        )
     }
 }

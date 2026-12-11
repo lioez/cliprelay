@@ -57,6 +57,9 @@ final class AppStore: ObservableObject {
 
     @Published var busyBanner: String?
     @Published var actionMessage: String?
+    @Published var updateChecking = false
+    @Published var updateReport: UpdateCheckReport?
+    @Published var updateMessage: String?
     @Published var launchAtLogin = LaunchAtLogin.isEnabled
     @Published var autoLightweightMinutes: Int {
         didSet {
@@ -378,6 +381,39 @@ final class AppStore: ObservableObject {
                 ? "无法读取当前房间故障日志（\(friendlyError(error))）。"
                 : friendlyError(error)
         }
+    }
+
+    // MARK: - 更新检查
+
+    var appVersion: String {
+        if let info = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String, !info.isEmpty {
+            return info
+        }
+        return status?.version ?? "0.0.0"
+    }
+
+    var appBuildNumber: Int {
+        if let raw = Bundle.main.infoDictionary?["CFBundleVersion"] as? String, let parsed = Int(raw) {
+            return parsed
+        }
+        return 0
+    }
+
+    func checkForUpdates() async {
+        guard !updateChecking else { return }
+        updateChecking = true
+        updateMessage = "正在同时连接下载站与 GitHub…"
+        defer { updateChecking = false }
+        let report = await UpdateChecker.checkAll(
+            currentVersion: appVersion,
+            currentBuild: appBuildNumber
+        )
+        updateReport = report
+        updateMessage = report.summaryLine()
+    }
+
+    func openExternalURL(_ url: URL) {
+        NSWorkspace.shared.open(url)
     }
 
     // MARK: - 工具

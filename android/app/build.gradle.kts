@@ -12,8 +12,9 @@ android {
         applicationId = "com.loez.cliprelay"
         minSdk = 26
         targetSdk = 36
-        versionCode = 11
-        versionName = "0.2.3"
+        versionCode = 12
+        versionName = "0.2.4"
+        buildConfigField("String", "UPDATE_CHANNEL", "\"stable\"")
     }
 
     signingConfigs {
@@ -28,12 +29,16 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField("String", "UPDATE_CHANNEL", "\"debug\"")
+        }
         release {
             signingConfig = signingConfigs.findByName("distribution")
         }
         create("deviceTest") {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")
+            buildConfigField("String", "UPDATE_CHANNEL", "\"debug\"")
             matchingFallbacks += "release"
         }
     }

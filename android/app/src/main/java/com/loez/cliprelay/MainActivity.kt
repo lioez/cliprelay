@@ -1031,13 +1031,14 @@ private fun AboutPage(onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var checking by remember { mutableStateOf(false) }
+    var report by remember { mutableStateOf<UpdateCheckReport?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
 
-    fun openReleases(url: String) {
+    fun openExternal(url: String) {
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (_: android.content.ActivityNotFoundException) {
-            message = "无法打开浏览器，请访问 GitHub 上的剪贴桥项目。"
+            message = "无法打开浏览器，请手动访问 $url"
         }
     }
 
@@ -1049,19 +1050,27 @@ private fun AboutPage(onBack: () -> Unit) {
             SettingsCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("剪贴桥", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Text("版本 " + BuildConfig.VERSION_NAME)
+                    Text("版本 ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
                     Text("剪贴板内容在设备上加密后才发往你配置的中转服务。")
                 }
             }
             SettingsCard(Modifier.fillMaxWidth()) {
-                NavRow("检查更新", if (checking) "正在连接 GitHub…" else "检查 GitHub 上的最新稳定版本") {
+                NavRow(
+                    "检查更新",
+                    if (checking) "正在同时连接下载站与 GitHub…" else "同时检查下载站与 GitHub 最新版本"
+                ) {
                     if (!checking) {
                         checking = true
                         message = null
                         scope.launch {
                             try {
-                                val url = AppUpdates.latestDownload(BuildConfig.VERSION_NAME)
-                                if (url == null) message = "已是最新版本" else openReleases(url)
+                                val next = AppUpdates.checkAll(
+                                    currentVersion = BuildConfig.VERSION_NAME,
+                                    currentBuild = BuildConfig.VERSION_CODE,
+                                    channel = BuildConfig.UPDATE_CHANNEL,
+                                )
+                                report = next
+                                message = next.summaryLine()
                             } catch (e: kotlinx.coroutines.CancellationException) {
                                 throw e
                             } catch (_: Exception) {
@@ -1073,7 +1082,52 @@ private fun AboutPage(onBack: () -> Unit) {
                     }
                 }
                 SettingsDivider()
-                NavRow("版本下载", "在 GitHub 查看发布说明和安装包") { openReleases(AppUpdates.RELEASES) }
+                NavRow("从下载站下载", "打开 apps.lioez.top 下载安装包与查看校验值") {
+                    openExternal(AppUpdates.HUB_PAGE)
+                }
+                SettingsDivider()
+                NavRow("在 GitHub 查看", "在 GitHub Releases 查看发布说明和安装包") {
+                    openExternal(AppUpdates.GITHUB_RELEASES)
+                }
+            }
+            val currentReport = report
+            if (currentReport != null && currentReport.hasUpdate) {
+                SettingsCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("发现可用更新", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        val notes = currentReport.hubUpdate?.notes.orEmpty()
+                        if (notes.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                notes.forEach { note ->
+                                    Text("• $note", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            val hubUpdate = currentReport.hubUpdate
+                            val githubUpdate = currentReport.githubUpdate
+                            if (hubUpdate != null) {
+                                Button(
+                                    onClick = { openExternal(hubUpdate.url) },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("下载站 ${hubUpdate.version}")
+                                }
+                            }
+                            if (githubUpdate != null) {
+                                OutlinedButton(
+                                    onClick = { openExternal(githubUpdate.url) },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("GitHub ${githubUpdate.version}")
+                                }
+                            }
+                        }
+                    }
+                }
             }
             message?.let { Text(it, Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }

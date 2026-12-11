@@ -11,7 +11,8 @@ cd "$SCRIPT_DIR/.."
 APP_NAME="ClipRelayMenuBar"
 DISPLAY_NAME="剪贴桥"
 BUNDLE_ID="com.loez.cliprelay.menubar"
-VERSION="0.2.3"
+VERSION="0.2.4"
+BUILD_NUMBER="12"
 APP_DIR="build/$DISPLAY_NAME.app"
 
 CLI_BIN="${CLIPRELAY_CLI_BIN:-$REPO_ROOT/target/release/cliprelay}"
@@ -68,7 +69,7 @@ cat > "$APP_DIR/Contents/Info.plist" <<PLIST
 	<key>CFBundleShortVersionString</key>
 	<string>$VERSION</string>
 	<key>CFBundleVersion</key>
-	<string>$VERSION</string>
+	<string>$BUILD_NUMBER</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>13.0</string>
 	<key>LSUIElement</key>

@@ -553,6 +553,72 @@ private struct SettingsTab: View {
                     Button("打开故障日志目录") { store.openFaultDirectory() }
                 }
             }
+
+            Section("关于与更新") {
+                LabeledContent("当前版本") {
+                    Text(store.appBuildNumber > 0 ? "v\(store.appVersion) (\(store.appBuildNumber))" : "v\(store.appVersion)")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+
+                HStack(spacing: 10) {
+                    Button {
+                        Task { await store.checkForUpdates() }
+                    } label: {
+                        HStack(spacing: 6) {
+                            if store.updateChecking {
+                                ProgressView().controlSize(.small)
+                            }
+                            Text(store.updateChecking ? "正在检查…" : "检查更新")
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(store.updateChecking)
+
+                    Button("从下载站下载") {
+                        store.openExternalURL(UpdateChecker.hubPageURL)
+                    }
+                    .buttonStyle(.bordered)
+
+                    Button("在 GitHub 查看") {
+                        store.openExternalURL(UpdateChecker.githubReleasesURL)
+                    }
+                    .buttonStyle(.bordered)
+                }
+
+                if let msg = store.updateMessage {
+                    Text(msg)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+
+                if let report = store.updateReport, report.hasUpdate {
+                    VStack(alignment: .leading, spacing: 8) {
+                        if let notes = report.hubUpdate?.notes, !notes.isEmpty {
+                            ForEach(notes, id: \.self) { note in
+                                Text("• \(note)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        HStack(spacing: 10) {
+                            if let hub = report.hubUpdate {
+                                Button("从下载站下载 \(hub.version)") {
+                                    store.openExternalURL(hub.url)
+                                }
+                                .buttonStyle(.borderedProminent)
+                            }
+                            if let gh = report.githubUpdate {
+                                Button("在 GitHub 查看 \(gh.version)") {
+                                    store.openExternalURL(gh.url)
+                                }
+                                .buttonStyle(.bordered)
+                            }
+                        }
+                    }
+                    .padding(.top, 4)
+                }
+            }
         }
         .formStyle(.grouped)
         .onAppear {

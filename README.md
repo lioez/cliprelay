@@ -16,7 +16,7 @@
 
 ## 下载与安装
 
-在 [GitHub Releases](https://github.com/lioez/cliprelay/releases) 下载当前版本。Android 可在「设置 → 关于 → 检查更新」查看是否有新版。
+在 [软件下载站](https://apps.lioez.top/?app=cliprelay) 或 [GitHub Releases](https://github.com/lioez/cliprelay/releases) 下载当前版本。Android（「设置 → 关于 → 检查更新」）和 macOS（「设置 → 关于与更新 → 检查更新」）均支持同时检查下载站与 GitHub 的最新版本，并可任选任一渠道查看或下载。
 
 | 平台 | 文件 | 使用方法 |
 | --- | --- | --- |
@@ -229,6 +229,6 @@ AGPL-3.0-or-later。想拿去做收费 SaaS，请把改动同样开源。
 
 ## 版本
 
-当前版本为 **0.2.2**。发布时同步更新 Cargo workspace 版本、Android
-`versionName` 和递增的 `versionCode`，以及 macOS 应用打包版本。
+当前版本为 **0.2.4**。发布时同步更新 Cargo workspace 版本、Android
+`versionName` 和递增的 `versionCode`，以及 macOS 应用打包版本与构建号。
 Android 测试包由 `./gradlew :app:assembleDeviceTest` 构建。
