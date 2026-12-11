@@ -1,14 +1,17 @@
 import Foundation
 
-/// CLI 路径解析：$HOME/.local/bin → /usr/local/bin → /opt/homebrew/bin。
+/// CLI 路径解析：App 包内置内核 → $HOME/.local/bin → /usr/local/bin → /opt/homebrew/bin。
 public enum CLILocator {
     public static let systemPaths = [
         "/usr/local/bin/cliprelay",
         "/opt/homebrew/bin/cliprelay",
     ]
 
-    public static func candidates(home: String?) -> [String] {
+    public static func candidates(bundleExecutableDir: String? = nil, home: String?) -> [String] {
         var paths: [String] = []
+        if let dir = bundleExecutableDir, !dir.isEmpty {
+            paths.append((dir as NSString).appendingPathComponent("cliprelay"))
+        }
         if let home, !home.isEmpty {
             paths.append(home + "/.local/bin/cliprelay")
         }
@@ -16,13 +19,20 @@ public enum CLILocator {
         return paths
     }
 
-    public static func resolve(home: String?, isExecutable: (String) -> Bool) -> String? {
-        candidates(home: home).first(where: isExecutable)
+    public static func resolve(
+        bundleExecutableDir: String? = nil,
+        home: String?,
+        isExecutable: (String) -> Bool
+    ) -> String? {
+        candidates(bundleExecutableDir: bundleExecutableDir, home: home).first(where: isExecutable)
     }
 
     public static func resolveDefault() -> String? {
+        let bundleDir = Bundle.main.executableURL?.deletingLastPathComponent().path
         let home = ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory()
-        return resolve(home: home) { FileManager.default.isExecutableFile(atPath: $0) }
+        return resolve(bundleExecutableDir: bundleDir, home: home) {
+            FileManager.default.isExecutableFile(atPath: $0)
+        }
     }
 }
 
@@ -71,7 +81,7 @@ public final class CLIClient: @unchecked Sendable {
         CLIClient(executablePath: CLILocator.resolveDefault(), timeout: timeout)
     }
 
-    public func run(_ arguments: [String]) async -> CLIOutcome {
+    public func run(_ arguments: [String], stdin: Data? = nil) async -> CLIOutcome {
         guard let path = executablePath else {
             return .failure(.notInstalled)
         }
@@ -84,9 +94,10 @@ public final class CLIClient: @unchecked Sendable {
 
             let stdoutPipe = Pipe()
             let stderrPipe = Pipe()
+            let stdinPipe = stdin.map { _ in Pipe() }
             process.standardOutput = stdoutPipe
             process.standardError = stderrPipe
-            process.standardInput = FileHandle.nullDevice
+            process.standardInput = stdinPipe ?? FileHandle.nullDevice
 
             let gate = CompletionGate()
             let timeout = self.timeout
@@ -111,12 +122,21 @@ public final class CLIClient: @unchecked Sendable {
                 guard gate.claim() else { return }
                 try? stdoutPipe.fileHandleForWriting.close()
                 try? stderrPipe.fileHandleForWriting.close()
+                try? stdinPipe?.fileHandleForReading.close()
+                try? stdinPipe?.fileHandleForWriting.close()
                 continuation.resume(returning: .failure(.launchFailed(String(describing: error))))
                 return
             }
 
             try? stdoutPipe.fileHandleForWriting.close()
             try? stderrPipe.fileHandleForWriting.close()
+            if let stdinPipe, let stdin {
+                try? stdinPipe.fileHandleForReading.close()
+                DispatchQueue.global(qos: .userInitiated).async {
+                    try? stdinPipe.fileHandleForWriting.write(contentsOf: stdin)
+                    try? stdinPipe.fileHandleForWriting.close()
+                }
+            }
 
             DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout) {
                 guard process.isRunning else { return }

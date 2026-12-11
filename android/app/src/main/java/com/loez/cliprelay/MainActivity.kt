@@ -1335,8 +1335,13 @@ private fun RoomPage(store: ConfigStore, onBack: () -> Unit) {
         PermissionChecker.PERMISSION_GRANTED
 
     fun launchScanner() {
-        scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-            .setPrompt("扫描剪贴桥邀请二维码").setBeepEnabled(false))
+        scanner.launch(
+            ScanOptions()
+                .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                .setOrientationLocked(false)
+                .setPrompt("扫描剪贴桥邀请二维码")
+                .setBeepEnabled(false)
+        )
     }
 
     val requestCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -1479,25 +1484,51 @@ private fun RoomPage(store: ConfigStore, onBack: () -> Unit) {
     }
 
     candidate?.let { invite ->
-        ConfirmAction("加入房间？", "中转服务器：${invite.server}。加入后会切换本机的同步房间。",
-            "加入", onDismiss = { candidate = null }, onConfirm = {
-                runRoomAction {
-                    if (config.managedRoomId == invite.room && ManagedRooms.endpoint(config) == invite.server && !revoked) {
-                        message = "此设备已在房间内。"
-                        return@runRoomAction
-                    }
-                    if (config.managedRoomId != null && !revoked) {
-                        message = "请先退出当前房间，再扫描新房间的邀请。"
-                        return@runRoomAction
-                    }
-                    val (member, secret) = ManagedRooms.registration(ManagedRooms.installationSecret(context), invite)
-                    val displayName = config.device
-                    ManagedRooms.request(invite.server, "join", fields = JSONObject()
-                        .put("room", invite.room).put("member", member).put("secret", secret)
-                        .put("code", invite.code).put("device", displayName))
-                    activate(ManagedRooms.config(invite.server, invite.room, member, secret, invite.key, displayName))
+        var joinDevice by remember(invite) { mutableStateOf(config.device) }
+        AlertDialog(
+            onDismissRequest = { candidate = null },
+            title = { Text("加入房间？") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("中转服务器：${invite.server}。加入后会切换本机的同步房间。")
+                    OutlinedTextField(
+                        value = joinDevice,
+                        onValueChange = { joinDevice = it },
+                        label = { Text("设备名称") },
+                        placeholder = { Text("例如：我的手机") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
-            })
+            },
+            dismissButton = {
+                TextButton(onClick = { candidate = null }) { Text("取消") }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !busy && joinDevice.trim().isNotEmpty(),
+                    onClick = {
+                        val displayName = joinDevice.trim()
+                        candidate = null
+                        runRoomAction {
+                            if (config.managedRoomId == invite.room && ManagedRooms.endpoint(config) == invite.server && !revoked) {
+                                message = "此设备已在房间内。"
+                                return@runRoomAction
+                            }
+                            if (config.managedRoomId != null && !revoked) {
+                                message = "请先退出当前房间，再扫描新房间的邀请。"
+                                return@runRoomAction
+                            }
+                            val (member, secret) = ManagedRooms.registration(ManagedRooms.installationSecret(context), invite)
+                            ManagedRooms.request(invite.server, "join", fields = JSONObject()
+                                .put("room", invite.room).put("member", member).put("secret", secret)
+                                .put("code", invite.code).put("device", displayName))
+                            activate(ManagedRooms.config(invite.server, invite.room, member, secret, invite.key, displayName))
+                        }
+                    }
+                ) { Text("加入") }
+            }
+        )
     }
     confirmRemoval?.let { (id, name) ->
         val leaving = name.isEmpty()

@@ -1,18 +1,28 @@
 #!/usr/bin/env bash
-# 打出 build/剪贴桥.app（LSUIElement 菜单栏 App，ad-hoc 签名）。
+# 打出独立一体化 build/剪贴桥.app（内置 Rust cliprelay 内核 + SwiftUI 主界面 + 菜单栏 + 轻量模式）。
 # 可执行文件名仍是 ClipRelayMenuBar（ASCII，便于脚本与 pgrep），
-# 对外显示名走 Info.plist 的 CFBundleDisplayName = 剪贴桥。
+# 内置内核放在 Contents/MacOS/cliprelay，对外显示名走 Info.plist 的 CFBundleDisplayName = 剪贴桥。
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 cd "$SCRIPT_DIR/.."
 
-# 可执行文件保持 ASCII（脚本/进程名稳定），对外显示名用中文。
 APP_NAME="ClipRelayMenuBar"
 DISPLAY_NAME="剪贴桥"
 BUNDLE_ID="com.loez.cliprelay.menubar"
-VERSION="0.2.2"
+VERSION="0.2.3"
 APP_DIR="build/$DISPLAY_NAME.app"
+
+CLI_BIN="${CLIPRELAY_CLI_BIN:-$REPO_ROOT/target/release/cliprelay}"
+if [ ! -x "$CLI_BIN" ]; then
+  echo "==> cargo build --release -p cliprelay-cli"
+  (
+    cd "$REPO_ROOT"
+    RUSTFLAGS="${RUSTFLAGS:---remap-path-prefix=$HOME=/build --remap-path-prefix=$PWD=/src}" \
+      cargo build --release -p cliprelay-cli
+  )
+fi
 
 echo "==> swift build -c release"
 swift build -c release --product "$APP_NAME"
@@ -24,11 +34,15 @@ if [ ! -x "$BIN" ]; then
   exit 1
 fi
 
-echo "==> 组装 $APP_DIR"
+echo "==> 组装独立一体化 $APP_DIR"
 rm -rf "$APP_DIR"
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
 cp "$BIN" "$APP_DIR/Contents/MacOS/$APP_NAME"
 strip -S "$APP_DIR/Contents/MacOS/$APP_NAME"
+
+cp "$CLI_BIN" "$APP_DIR/Contents/MacOS/cliprelay"
+chmod 0755 "$APP_DIR/Contents/MacOS/cliprelay"
+strip -S "$APP_DIR/Contents/MacOS/cliprelay" || true
 
 cat > "$APP_DIR/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

@@ -4,34 +4,29 @@
 
 - **最后更新**：2026-12-12
 - **更新工具**：Antigravity
-- **基线提交**：`0.2.2` 发布态 (`main`)
+- **基线提交**：`v0.2.3` 发布态 (`main`)
 
 ## 1. 当前目标与状态
 
-- **阶段**：`v0.2.2`（房间管理 + 相机权限提示 + 全端持久化故障日志与房间内互查）已完成提交、本机 macOS 升级、线上中转升级、跨设备故障日志验证与 GitHub Release 发布。
+- **阶段**：`v0.2.3` 已完成全端验证、本机 Mac/vivo 真机验收、敏感信息扫描、代码提交与 GitHub Release 发布。
 
-## 2. 最近改动
+## 2. 最近改动（v0.2.3）
 
-- **房间管理（v2）**：`crates/server/src/managed.rs`、`crates/cli/src/managed.rs`、`android/.../ManagedRooms.kt`、`scripts/e2e_managed_rooms.py`、`MainActivity.kt`、`MenuController.swift`、`docs/protocol.md`、`docs/decisions.md`、`docs/deploy.md`。
-- **持久化故障日志与跨端互查（0.2.2）**：`crates/diagnostics/`、`crates/server/src/diagnostics.rs`、`crates/cli/src/diagnostics.rs`、`android/.../FaultJournal.kt`、`apps/macos/.../AppLog.swift`、`MenuController.swift`、`MainActivity.kt`。
+- **macOS 独立一体化客户端**：`build-app.sh` 将 Rust `cliprelay` 内核打包进 `剪贴桥.app/Contents/MacOS/cliprelay`；新增 `127.0.0.1` HTTP 直连（消除菜单卡顿）、原生 4 标签 SwiftUI 主面板（概览 / 房间与内嵌高清二维码 / 设置 / 故障日志）及 Clash 式「轻量模式」（退出 UI 释放内存，仅留 Rust 后台内核静默同步，支持关窗后定时自动进入）。
+- **Android 体验与图片管线**：竖屏扫码（覆盖 ZXing `CaptureActivity` 为 `portrait`）；扫码加入可自定义设备名；无障碍新增 Toast（排除普通通知）与系统剪贴板提示窗触发；接入系统分享菜单（`Theme.NoDisplay` 无小窗，`ACTION_SEND` `image/*` + `text/plain`）；复制与分享统一走 `ImageDecoder`（自动纠 EXIF 方向，支持最大 512 MiB 原图）+ 智能 WebP 无损/近无损（q=92）压缩。
+- **桌面 CLI & 协议**：`docs/protocol.md` 扩展支持 `image/webp` 与 `image/jpeg`；CLI 补齐终端字符二维码（`room invite` / `room create --invite`）、交互单行回车加入、按设备名/前缀踢人；桌面端发送大图支持 PNG → 无损 WebP → JPEG q=92/86 → 等比缩放；macOS 写入剪贴板直写 `NSPasteboardTypePNG`。
 
 ## 3. 验证状态
 
-- **已通过**：
-  - `make verify` 全绿（Rust fmt/clippy + 29 tests、macOS Swift 34 tests、Android `:app:testDebugUnitTest`）。
-  - `scripts/e2e_managed_rooms.py`、`scripts/e2e_ws.py --oversize` 通过。
-  - **本机 Mac + 线上中转 + vivo 真机（均 0.2.2）**：vivo 本地故障日志 `am force-stop` 重开后保留；两端均已自动上报故障日志到线上中转，`cliprelay diagnostics --remote` 已拉取到 `android` 与 `desktop` 双方记录。
-- **未验证 / 待办**：
-  - 第二台 Android 设备扫码入房、脱离 USB 长待机保活与整机重启待实测。
-  - M3 Windows 托盘与安装包、M4 文件同步尚未开始。
+- **已通过**：`make verify` 全绿（Rust 35 tests + clippy、macOS Swift 41 tests、Android 单测）；`scripts/e2e_managed_rooms.py` 通过；vivo 真机已验收小黑盒复制触发、相册 100 MB 大图无小窗分享与竖屏扫码；Mac 已验收独立 App、WebP/PNG 接收与对称压缩。
+- **待办**：M3 Windows 托盘与安装包、M4 文件同步尚未开始；脱离 USB 长待机保活与整机重启待长测。
 
 ## 4. 不要碰 / 已踩坑红线
 
-- 故障日志只记固定故障码/版本/HTTP 状态，绝不落盘剪贴板明文、凭据或原始异常文本。
-- 磁贴长按走声明式 `QS_TILE_PREFERENCES`，透明取焦点页读完即关（≤400ms）；剪贴板密文只留内存不落盘。
+- 电脑端主流程是「创建房间 + 展示二维码给手机扫」，不放电脑端扫码识图入口。
+- `apps/macos` 只走 `127.0.0.1` 控制面或内置 CLI（邀请走 stdin），严禁直接读取 `~/.config/cliprelay/env` 密钥文件。
 - 公开仓库严禁写入个人域名、IP、凭据或本机路径（部署细节放 gitignore 的 `AGENTS.local.md`）。
 
 ## 5. 下一步建议
 
-1. 在第二台 Android 设备上验证扫码加入新版房间与跨端故障日志查看。
-2. 如需开启新功能（M3 Windows 托盘或 M4 文件同步），先核对 `docs/decisions.md` 与 `docs/protocol.md`。
+1. 如需开启新里程碑（Windows 托盘或文件同步），先核对 `docs/decisions.md` 与 `docs/protocol.md`。

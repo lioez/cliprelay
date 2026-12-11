@@ -605,35 +605,39 @@ fn poll(
 
     let image = clipboard.get_image().ok();
     #[cfg(target_os = "macos")]
-    let image = image.or_else(|| macos_png(max_bytes));
+    let image = image.or_else(macos_png);
     let image = image?;
     let hash = pixel_hash(image.width, image.height, image.bytes.as_ref());
     if hash == *last_hash {
         return None;
     }
     *last_hash = hash;
-    let (png, w, h) = encode_png(&image)?;
-    if png.len() > max_bytes {
-        tracing::warn!(bytes = png.len(), "image over limit, skipped");
+    let Some((mime, bytes, w, h)) = encode_image_for_wire(&image, max_bytes) else {
+        tracing::warn!(
+            width = image.width,
+            height = image.height,
+            "image over limit after compression, skipped"
+        );
         return None;
-    }
+    };
     Some(ClipPayload::Image {
-        mime: "image/png".into(),
+        mime: mime.into(),
         w,
         h,
-        b64: B64.encode(png),
+        b64: B64.encode(bytes),
     })
 }
 
 // Some macOS producers publish only public.png. Arboard requests TIFF.
 #[cfg(target_os = "macos")]
-fn macos_png(limit: usize) -> Option<ImageData<'static>> {
+fn macos_png() -> Option<ImageData<'static>> {
     use objc2_app_kit::{NSPasteboard, NSPasteboardTypePNG};
+    const MAX_SOURCE_PNG_BYTES: usize = 64 * 1024 * 1024;
     objc2::rc::autoreleasepool(|_| {
         let board = NSPasteboard::generalPasteboard();
         // The immutable AppKit pasteboard type constant is available on supported macOS versions.
         let data = board.dataForType(unsafe { NSPasteboardTypePNG })?;
-        if data.length() > limit {
+        if data.length() > MAX_SOURCE_PNG_BYTES {
             return None;
         }
         let pixels = image::load_from_memory_with_format(&data.to_vec(), image::ImageFormat::Png)
@@ -647,6 +651,19 @@ fn macos_png(limit: usize) -> Option<ImageData<'static>> {
     })
 }
 
+#[cfg(target_os = "macos")]
+fn macos_set_png(png: &[u8]) -> bool {
+    use objc2_app_kit::{NSPasteboard, NSPasteboardTypePNG};
+    use objc2_foundation::NSData;
+    objc2::rc::autoreleasepool(|_| {
+        let board = NSPasteboard::generalPasteboard();
+        board.clearContents();
+        let data = NSData::with_bytes(png);
+        // The immutable AppKit pasteboard type constant is available on supported macOS versions.
+        board.setData_forType(Some(&data), unsafe { NSPasteboardTypePNG })
+    })
+}
+
 fn apply(clipboard: &mut Clipboard, payload: ClipPayload) -> Option<String> {
     match payload {
         ClipPayload::Text { t } => {
@@ -654,24 +671,47 @@ fn apply(clipboard: &mut Clipboard, payload: ClipPayload) -> Option<String> {
             clipboard.set_text(t).ok()?;
             Some(hash)
         }
-        ClipPayload::Image { b64, .. } => {
-            let png = B64.decode(b64.as_bytes()).ok()?;
-            let decoded = image::load_from_memory(&png).ok()?;
+        ClipPayload::Image { b64, mime, .. } => {
+            let raw = B64.decode(b64.as_bytes()).ok()?;
+            let decoded = image::load_from_memory(&raw).ok()?;
             let rgba = decoded.to_rgba8();
             let (w, h) = rgba.dimensions();
             let hash = pixel_hash(w as usize, h as usize, rgba.as_raw());
-            clipboard
-                .set_image(ImageData {
-                    width: w as usize,
-                    height: h as usize,
-                    bytes: rgba.into_raw().into(),
-                })
-                .ok()?;
-            Some(hash)
+            #[cfg(target_os = "macos")]
+            {
+                let png_owned;
+                let png_bytes: &[u8] = if mime.eq_ignore_ascii_case("image/png") {
+                    &raw
+                } else {
+                    let mut out = Vec::new();
+                    image::DynamicImage::ImageRgba8(rgba)
+                        .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+                        .ok()?;
+                    png_owned = out;
+                    &png_owned
+                };
+                if !macos_set_png(png_bytes) {
+                    return None;
+                }
+                Some(hash)
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                let _ = mime;
+                clipboard
+                    .set_image(ImageData {
+                        width: w as usize,
+                        height: h as usize,
+                        bytes: rgba.into_raw().into(),
+                    })
+                    .ok()?;
+                Some(hash)
+            }
         }
     }
 }
 
+#[cfg(test)]
 fn encode_png(image: &ImageData<'_>) -> Option<(Vec<u8>, u32, u32)> {
     let w = u32::try_from(image.width).ok()?;
     let h = u32::try_from(image.height).ok()?;
@@ -681,6 +721,103 @@ fn encode_png(image: &ImageData<'_>) -> Option<(Vec<u8>, u32, u32)> {
         .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
         .ok()?;
     Some((out, w, h))
+}
+
+fn flatten_alpha_on_white(rgba: &image::RgbaImage) -> image::RgbImage {
+    let (w, h) = rgba.dimensions();
+    let mut rgb = image::RgbImage::new(w, h);
+    for (dst, src) in rgb.pixels_mut().zip(rgba.pixels()) {
+        let a = u16::from(src[3]);
+        let inv = 255 - a;
+        dst[0] = ((u16::from(src[0]) * a + 255 * inv) / 255) as u8;
+        dst[1] = ((u16::from(src[1]) * a + 255 * inv) / 255) as u8;
+        dst[2] = ((u16::from(src[2]) * a + 255 * inv) / 255) as u8;
+    }
+    rgb
+}
+
+fn encode_jpeg(rgba: &image::RgbaImage, quality: u8) -> Option<Vec<u8>> {
+    let rgb = flatten_alpha_on_white(rgba);
+    let mut out = Vec::new();
+    let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality);
+    encoder.encode_image(&rgb).ok()?;
+    Some(out)
+}
+
+/// Compresses desktop clipboard images to fit the JSON plaintext budget (after base64 expansion):
+/// 1) lossless PNG, 2) lossless WebP, 3) high-quality JPEG (q=92 -> q=86), 4) aspect-ratio resize.
+fn encode_image_for_wire(
+    image: &ImageData<'_>,
+    max_plaintext_bytes: usize,
+) -> Option<(&'static str, Vec<u8>, u32, u32)> {
+    let w = u32::try_from(image.width).ok()?;
+    let h = u32::try_from(image.height).ok()?;
+    if w == 0 || h == 0 {
+        return None;
+    }
+    let max_image_bytes = max_plaintext_bytes.saturating_sub(512).max(1024) * 3 / 4;
+    let buffer = image::RgbaImage::from_raw(w, h, image.bytes.to_vec())?;
+    let pixels = u64::from(w) * u64::from(h);
+
+    if pixels <= 4_000_000 {
+        let dynamic = image::DynamicImage::ImageRgba8(buffer.clone());
+        let mut png = Vec::new();
+        if dynamic
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .is_ok()
+            && png.len() <= max_image_bytes
+        {
+            return Some(("image/png", png, w, h));
+        }
+        let mut webp = Vec::new();
+        if dynamic
+            .write_to(
+                &mut std::io::Cursor::new(&mut webp),
+                image::ImageFormat::WebP,
+            )
+            .is_ok()
+            && webp.len() <= max_image_bytes
+        {
+            return Some(("image/webp", webp, w, h));
+        }
+    }
+
+    let mut current = if w.max(h) > 2560 {
+        let ratio = 2560.0 / f64::from(w.max(h));
+        let nw = (f64::from(w) * ratio).round().max(1.0) as u32;
+        let nh = (f64::from(h) * ratio).round().max(1.0) as u32;
+        image::imageops::resize(&buffer, nw, nh, image::imageops::FilterType::Triangle)
+    } else {
+        buffer
+    };
+
+    for quality in [92u8, 86u8] {
+        if let Some(jpeg) = encode_jpeg(&current, quality) {
+            if jpeg.len() <= max_image_bytes {
+                let (cw, ch) = current.dimensions();
+                return Some(("image/jpeg", jpeg, cw, ch));
+            }
+        }
+    }
+
+    loop {
+        let (cw, ch) = current.dimensions();
+        let jpeg = encode_jpeg(&current, 88)?;
+        if jpeg.len() <= max_image_bytes {
+            return Some(("image/jpeg", jpeg, cw, ch));
+        }
+        if cw <= 240 && ch <= 240 {
+            return None;
+        }
+        let ratio = ((max_image_bytes as f64 / jpeg.len() as f64).sqrt()).clamp(0.45, 0.85) * 0.92;
+        let nw = ((f64::from(cw) * ratio) as u32)
+            .max(1)
+            .min(cw.saturating_sub(1).max(1));
+        let nh = ((f64::from(ch) * ratio) as u32)
+            .max(1)
+            .min(ch.saturating_sub(1).max(1));
+        current = image::imageops::resize(&current, nw, nh, image::imageops::FilterType::Triangle);
+    }
 }
 
 fn hash_text(text: &str) -> String {
@@ -753,6 +890,68 @@ mod tests {
             bytes: rgba.into_raw().into(),
         };
         assert_eq!(back.bytes.len(), (w * h * 4) as usize);
+    }
+
+    #[test]
+    fn decodes_webp_image_payload_bytes() {
+        let pixels = checkerboard(8, 6);
+        let buffer = image::RgbaImage::from_raw(8, 6, pixels.clone()).unwrap();
+        let mut encoded = Vec::new();
+        image::DynamicImage::ImageRgba8(buffer)
+            .write_to(
+                &mut std::io::Cursor::new(&mut encoded),
+                image::ImageFormat::WebP,
+            )
+            .unwrap();
+        let decoded = image::load_from_memory(&encoded).unwrap().to_rgba8();
+        assert_eq!(decoded.dimensions(), (8, 6));
+        assert_eq!(decoded.into_raw(), pixels);
+    }
+
+    #[test]
+    fn encode_image_for_wire_keeps_small_png_and_compresses_large_images() {
+        let small = ImageData {
+            width: 8,
+            height: 6,
+            bytes: checkerboard(8, 6).into(),
+        };
+        let (mime, bytes, w, h) = encode_image_for_wire(&small, 2 * 1024 * 1024).unwrap();
+        assert_eq!(mime, "image/png");
+        assert_eq!((w, h), (8, 6));
+        assert!(!bytes.is_empty());
+
+        // High-entropy image that exceeds a tight 24 KiB budget as lossless PNG/WebP,
+        // verifying automatic JPEG/resize fallback fits cleanly under budget.
+        let (lw, lh) = (320u32, 240u32);
+        let mut noisy = Vec::with_capacity((lw * lh * 4) as usize);
+        let mut state: u32 = 0x1234_5678;
+        for _ in 0..(lw * lh) {
+            state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+            noisy.push((state >> 24) as u8);
+            state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+            noisy.push((state >> 24) as u8);
+            state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+            noisy.push((state >> 24) as u8);
+            noisy.push(255);
+        }
+        let large = ImageData {
+            width: lw as usize,
+            height: lh as usize,
+            bytes: noisy.into(),
+        };
+        let budget = 64 * 1024;
+        let (mime, bytes, ow, oh) = encode_image_for_wire(&large, budget).unwrap();
+        assert_eq!(mime, "image/jpeg");
+        assert!(ow <= lw && oh <= lh);
+        let payload = ClipPayload::Image {
+            mime: mime.into(),
+            w: ow,
+            h: oh,
+            b64: B64.encode(&bytes),
+        };
+        assert!(serde_json::to_vec(&payload).unwrap().len() <= budget);
+        let decoded = image::load_from_memory(&bytes).unwrap().to_rgba8();
+        assert_eq!(decoded.dimensions(), (ow, oh));
     }
 
     #[test]

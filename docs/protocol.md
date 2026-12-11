@@ -131,8 +131,9 @@ Inside **blob**, before encryption:
 ~~~
 
 Text is JSON-escaped UTF-8, so newlines, emoji and CJK round-trip exactly.
-Images are always **PNG** on the wire, whatever the platform clipboard held, so
-every receiver can decode without platform-specific codecs.
+Images are **PNG** (`image/png`), **WebP** (`image/webp`), or **JPEG** (`image/jpeg`)
+on the wire (lossless for screenshots, high-quality lossy for large photos) so
+every receiver can decode them cross-platform without native platform codecs.
 
 ## 6. Cryptography
 

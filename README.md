@@ -21,7 +21,7 @@
 | 平台 | 文件 | 使用方法 |
 | --- | --- | --- |
 | Android | `ClipRelay-android-deviceTest.apk` | 在手机上打开 APK，按系统提示允许安装。已有同签名版本可覆盖升级。使用测试签名。 |
-| macOS | `ClipRelay-macOS.zip` | 解压后把剪贴桥拖到「应用程序」。菜单栏 App 需要另行安装并启动 CLI。 |
+| macOS | `ClipRelay-macOS.zip` | 解压后把 `剪贴桥.app` 拖到「应用程序」直接打开（已内置 Rust 后台内核，支持原生主窗口、菜单栏与轻量模式）。 |
 | macOS Apple Silicon | `cliprelay-macos-arm64` | 安装到 `~/.local/bin/cliprelay`，然后配置并启动 agent。 |
 | Linux x86-64 | `cliprelay-server-linux-x86_64-musl` | 静态中转服务，可配合 systemd 和 Caddy 使用。 |
 | 校验 | `SHA256SUMS.txt` | 下载后用 `shasum -a 256 -c SHA256SUMS.txt` 校验已下载文件。 |
@@ -105,16 +105,15 @@ OriginOS 上，磁贴在后台读不到剪贴板时会短暂取得窗口焦点�
 
 ## 扫码加入与管理房间
 
-新版中转启用房间管理后，在 Android「设置 → 房间与设备」创建房间。
-服务器把第一位成员设为管理员。管理员可生成十分钟内有效的一次性邀请，
-其他 Android 设备通过「扫码加入」加入。页面显示设备、角色和在线状态。
-管理员可以移除成员，每位成员也可以主动退出。
+新版中转启用房间管理后，支持以电脑或手机任一端作为管理员创建房间，生成 10 分钟内有效的一次性邀请二维码给手机扫码加入：
 
-Mac 可在终端运行 `cliprelay room join`，把收到的邀请链接通过标准输入交给 CLI，
-输入完成后按 Return 和 Ctrl+D。请通过可信渠道传递邀请，避免使用受同步监控的剪贴板。
-菜单栏「房间与设备」可查看成员，「退出房间」可撤销本机成员身份。
-桌面管理员也可使用 `cliprelay room invite` 和 `cliprelay room kick <成员 ID>`。
-如果 agent 没有自动重启，按 CLI 提示重启以应用配置。
+- **macOS 客户端（推荐图形界面）**：独立一体化 `剪贴桥.app` 已内置 Rust 后台内核，打开主界面即可在「房间与设备」创建房间并直接显示高清二维码给手机扫码加入、管理/移除成员、查看同步记录与故障日志；不需要界面时点击**「进入轻量模式」**（或开启关闭窗口后定时自动进入），界面进程完全退出释放内存，仅保留几 MB 的后台内核持续同步。
+- **Android**：在「设置 → 房间与设备」可创建房间、生成二维码或直接「扫码加入」，页面显示设备、角色与在线状态，支持管理员移除成员和成员主动退出。
+- **命令行（Linux / Windows / 无界面环境）**：
+  - `cliprelay room create "房间名" [--server https://你的域名] [--invite]`（省略 `--server` 时复用已配置的中转地址；加 `--invite` 建完直接输出终端二维码）
+  - `cliprelay room invite`（默认在终端渲染可扫字符二维码与链接；加 `--plain` 只输出纯链接）
+  - `cliprelay room join`（交互提示粘贴邀请链接按回车加入，也支持标准输入管道）
+  - `cliprelay room info` / `cliprelay room kick <设备名或成员ID>` / `cliprelay room leave`
 
 普通断线使用原身份自动重连。同一设备已在房间时会继续使用原身份。
 主动退出或被移除后，需要管理员发出新邀请。管理员主动退出后，

@@ -5,7 +5,9 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
@@ -19,7 +21,8 @@ data class ClipSnapshot(
     val png: ByteArray?,
     val width: Int,
     val height: Int,
-    val hash: String
+    val hash: String,
+    val mime: String = "image/png"
 ) {
     enum class Kind { TEXT, IMAGE }
 
@@ -75,59 +78,183 @@ class ClipboardIO(private val context: Context) {
         return ClipSnapshot(ClipSnapshot.Kind.TEXT, text, null, 0, 0, hashText(text))
     }
 
-    private fun readImage(uri: Uri): ClipSnapshot? {
+    fun readSharedImageFile(file: File, sourceMime: String): ClipSnapshot? {
         val limit = store.maxPayloadBytes()
-        val raw = try {
-            readUriBytes(uri, limit)
-        } catch (oversize: OversizeImage) {
-            LogBus.log("图片超过上限 " + (limit / 1024 / 1024) + " MiB，已跳过")
-            toast("图片太大，已跳过")
+        val maxImageBytes = ShareImageSizing.maxPngBytes(limit)
+        val bitmap = decodeScaledBitmapFile(file, maxLongEdge = 2560) ?: return null
+        var current = bitmap
+        try {
+            val lowerMime = sourceMime.lowercase()
+            val isCameraPhoto = lowerMime.contains("jpeg") ||
+                lowerMime.contains("jpg") ||
+                lowerMime.contains("heif") ||
+                lowerMime.contains("heic")
+            val tryLosslessFirst = !isCameraPhoto && (current.width.toLong() * current.height.toLong() <= 2_500_000L)
+
+            if (tryLosslessFirst) {
+                // For WEBP_LOSSLESS, quality controls speed vs effort (still 100% lossless); 75 is ~5x faster than 100.
+                val (losslessFormat, losslessMime, losslessEffort) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    Triple(Bitmap.CompressFormat.WEBP_LOSSLESS, "image/webp", 75)
+                } else {
+                    Triple(Bitmap.CompressFormat.PNG, "image/png", 100)
+                }
+                val lossless = compressBitmap(current, losslessFormat, losslessEffort)
+                if (lossless.size <= maxImageBytes) {
+                    return ClipSnapshot(
+                        ClipSnapshot.Kind.IMAGE, null, lossless, current.width, current.height,
+                        hashBytes("image", lossless), losslessMime
+                    )
+                }
+            }
+
+            // Visually lossless WebP (q=92 -> q=86) keeps up to 2560px sharpness for camera photos in < 0.6s.
+            val lossyFormat = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                Bitmap.CompressFormat.WEBP_LOSSY
+            } else {
+                @Suppress("DEPRECATION")
+                Bitmap.CompressFormat.WEBP
+            }
+            for (quality in intArrayOf(92, 86)) {
+                val lossy = compressBitmap(current, lossyFormat, quality)
+                if (lossy.size <= maxImageBytes) {
+                    return ClipSnapshot(
+                        ClipSnapshot.Kind.IMAGE, null, lossy, current.width, current.height,
+                        hashBytes("image", lossy), "image/webp"
+                    )
+                }
+            }
+
+            // Only if still over cap, gently downscale while preserving aspect ratio (never crop).
+            while (true) {
+                val encoded = compressBitmap(current, lossyFormat, 88)
+                if (encoded.size <= maxImageBytes) {
+                    return ClipSnapshot(
+                        ClipSnapshot.Kind.IMAGE, null, encoded, current.width, current.height,
+                        hashBytes("image", encoded), "image/webp"
+                    )
+                }
+                val (nextW, nextH) = ShareImageSizing.nextDimensions(current.width, current.height, encoded.size, maxImageBytes)
+                    ?: return null
+                val scaled = Bitmap.createScaledBitmap(current, nextW, nextH, true)
+                if (current !== bitmap && !current.isRecycled) current.recycle()
+                current = scaled
+            }
+        } catch (t: OutOfMemoryError) {
+            LogBus.log("分享图片内存不足，已跳过")
             return null
         } catch (t: Throwable) {
             FaultJournal.record("clipboard_read_failed")
-            LogBus.log("读取图片失败：" + t.javaClass.simpleName)
+            LogBus.log("处理分享图片失败：" + t.javaClass.simpleName)
             return null
+        } finally {
+            if (current !== bitmap && !current.isRecycled) current.recycle()
+            if (!bitmap.isRecycled) bitmap.recycle()
         }
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(raw, 0, raw.size, bounds)
-        val bitmap: Bitmap = try {
-            BitmapFactory.decodeByteArray(raw, 0, raw.size)
-        } catch (t: OutOfMemoryError) {
-            LogBus.log("图片解码内存不足，已跳过")
-            return null
-        } ?: return null
-        val bitmapWidth = bitmap.width
-        val bitmapHeight = bitmap.height
-        val png = ByteArrayOutputStream().use { out ->
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-            out.toByteArray()
-        }
-        bitmap.recycle()
-        if (png.size > limit) {
-            LogBus.log("PNG " + png.size + " 字节，超过上限 " + (limit / 1024 / 1024) + " MiB，已跳过")
-            toast("图片太大，已跳过")
-            return null
-        }
-        val width = if (bounds.outWidth > 0) bounds.outWidth else bitmapWidth
-        val height = if (bounds.outHeight > 0) bounds.outHeight else bitmapHeight
-        return ClipSnapshot(ClipSnapshot.Kind.IMAGE, null, png, width, height, hashBytes("image", png))
     }
 
-    private fun readUriBytes(uri: Uri, limit: Int): ByteArray {
-        val input = context.contentResolver.openInputStream(uri)
-            ?: throw IllegalStateException("no stream for uri")
-        input.use { stream ->
-            val out = ByteArrayOutputStream()
-            val buffer = ByteArray(64 * 1024)
-            var total = 0
-            while (true) {
-                val read = stream.read(buffer)
-                if (read < 0) break
-                total += read
-                if (total > limit) throw OversizeImage()
-                out.write(buffer, 0, read)
+    private fun compressBitmap(bitmap: Bitmap, format: Bitmap.CompressFormat, quality: Int): ByteArray {
+        return ByteArrayOutputStream().use { out ->
+            bitmap.compress(format, quality, out)
+            out.toByteArray()
+        }
+    }
+
+    private fun decodeScaledBitmapFile(file: File, maxLongEdge: Int): Bitmap? {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val source = ImageDecoder.createSource(file)
+                return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    val w = info.size.width
+                    val h = info.size.height
+                    if (w > maxLongEdge || h > maxLongEdge) {
+                        val ratio = maxLongEdge.toDouble() / maxOf(w, h).toDouble()
+                        decoder.setTargetSize(
+                            (w * ratio).toInt().coerceAtLeast(1),
+                            (h * ratio).toInt().coerceAtLeast(1)
+                        )
+                    }
+                }
             }
-            return out.toByteArray()
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.path, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            val sampleSize = ShareImageSizing.sampleSize(bounds.outWidth, bounds.outHeight, maxLongEdge)
+            val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            val decoded = BitmapFactory.decodeFile(file.path, opts) ?: return null
+            if (decoded.width > maxLongEdge || decoded.height > maxLongEdge) {
+                val ratio = maxLongEdge.toDouble() / maxOf(decoded.width, decoded.height).toDouble()
+                val targetW = (decoded.width * ratio).toInt().coerceAtLeast(1)
+                val targetH = (decoded.height * ratio).toInt().coerceAtLeast(1)
+                val resized = Bitmap.createScaledBitmap(decoded, targetW, targetH, true)
+                if (resized !== decoded) decoded.recycle()
+                resized
+            } else {
+                decoded
+            }
+        } catch (t: OutOfMemoryError) {
+            LogBus.log("解码分享图片内存不足")
+            null
+        } catch (t: Throwable) {
+            FaultJournal.record("clipboard_read_failed")
+            LogBus.log("读取分享图片失败：" + t.javaClass.simpleName)
+            null
+        }
+    }
+
+    fun readSharedText(text: String): ClipSnapshot? {
+        if (text.isEmpty()) return null
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        val limit = store.maxPayloadBytes()
+        if (bytes.size > limit) return null
+        return ClipSnapshot(ClipSnapshot.Kind.TEXT, text, null, 0, 0, hashText(text))
+    }
+
+    private fun readImage(uri: Uri): ClipSnapshot? {
+        val tempFile = copyUriToTempFile(uri) ?: return null
+        val mime = try {
+            context.contentResolver.getType(uri).orEmpty()
+        } catch (_: Throwable) {
+            ""
+        }
+        return try {
+            val snapshot = readSharedImageFile(tempFile, mime)
+            if (snapshot == null) {
+                toast("图片过大或无法读取")
+            }
+            snapshot
+        } finally {
+            tempFile.delete()
+        }
+    }
+
+    private fun copyUriToTempFile(uri: Uri): File? {
+        return try {
+            val file = File(context.cacheDir, "clip-incoming-" + System.nanoTime() + ".bin")
+            val input = context.contentResolver.openInputStream(uri) ?: return null
+            input.use { src ->
+                file.outputStream().use { dst ->
+                    val buffer = ByteArray(128 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val read = src.read(buffer)
+                        if (read < 0) break
+                        total += read
+                        if (total > 512L * 1024 * 1024) {
+                            file.delete()
+                            LogBus.log("图片文件超过 512 MiB，已跳过")
+                            toast("图片太大，已跳过")
+                            return null
+                        }
+                        dst.write(buffer, 0, read)
+                    }
+                }
+            }
+            file
+        } catch (t: Throwable) {
+            FaultJournal.record("clipboard_read_failed")
+            LogBus.log("读取图片失败：" + t.javaClass.simpleName)
+            null
         }
     }
 
@@ -151,13 +278,18 @@ class ClipboardIO(private val context: Context) {
         }
     }
 
-    fun writeImage(png: ByteArray): Boolean {
+    fun writeImage(bytes: ByteArray, mime: String = "image/png"): Boolean {
         return try {
-            val file = File(context.cacheDir, "cliprelay-incoming.png")
-            file.writeBytes(png)
+            val ext = when (mime.lowercase()) {
+                "image/webp" -> "webp"
+                "image/jpeg", "image/jpg" -> "jpg"
+                else -> "png"
+            }
+            val file = File(context.cacheDir, "cliprelay-incoming.$ext")
+            file.writeBytes(bytes)
             val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
             clipboard.setPrimaryClip(ClipData.newUri(context.contentResolver, "cliprelay", uri))
-            markWritten(hashBytes("image", png))
+            markWritten(hashBytes("image", bytes))
             true
         } catch (t: Throwable) {
             FaultJournal.record("clipboard_write_failed")
@@ -199,8 +331,6 @@ class ClipboardIO(private val context: Context) {
         if (hash == ownHash && System.currentTimeMillis() - ownAt < 8000) return true
         return isSuppressed(hash)
     }
-
-    private class OversizeImage : Exception()
 
     companion object {
         const val MAX_PAYLOAD_BYTES = 2 * 1024 * 1024

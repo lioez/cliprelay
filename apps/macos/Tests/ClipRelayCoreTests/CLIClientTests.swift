@@ -98,6 +98,22 @@ struct CLIClientTests {
         #expect(elapsed < 5.0)
     }
 
+    @Test("通过 stdin 传递数据给 CLI（不进 argv）")
+    func stdinIsDelivered() async throws {
+        let path = try Self.makeFakeCLI("""
+        #!/bin/sh
+        cat
+        """)
+        let client = CLIClient(executablePath: path, timeout: 3.0)
+        let payload = Data("cliprelay://join#sample\n".utf8)
+        let outcome = await client.run(["room", "join"], stdin: payload)
+        guard let data = outcome.data else {
+            Issue.record("expected success, got \(String(describing: outcome.error))")
+            return
+        }
+        #expect(String(decoding: data, as: UTF8.self) == "cliprelay://join#sample\n")
+    }
+
     @Test("CLI 缺失 -> notInstalled，不崩")
     func missingCLI() async {
         let client = CLIClient(executablePath: nil, timeout: 1.0)

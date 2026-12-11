@@ -46,6 +46,7 @@ class RelayService : Service() {
     override fun onCreate() {
         super.onCreate()
         AppContext.install(this)
+        activeInstance = this
         store = ConfigStore(this)
         NotificationHelper.createChannel(this)
         RelayState.setPaused(false)
@@ -189,10 +190,20 @@ class RelayService : Service() {
     private fun onConnection(status: ConnStatus, reason: String) {
         RelayState.status(status)
         when (status) {
-            ConnStatus.CONNECTED -> updateNotification("已连接 · 设备 " + config.device, paused)
+            ConnStatus.CONNECTED -> {
+                updateNotification("已连接 · 设备 " + config.device, paused)
+                flushPendingShare()
+            }
             ConnStatus.RECONNECTING -> updateNotification("重连中…", paused)
             ConnStatus.CONNECTING -> updateNotification("连接中…", paused)
             ConnStatus.STOPPED -> Unit
+        }
+    }
+
+    private fun flushPendingShare() {
+        val pending = takePendingShare() ?: return
+        scope.launch {
+            onLocalClipboard(pending, "share")
         }
     }
 
@@ -206,9 +217,13 @@ class RelayService : Service() {
             LogBus.log("暂停中，不发送本地内容")
             return
         }
-        val forced = source == "tile" || source == "manual"
+        val forced = source == "tile" || source == "manual" || source == "share"
         val copyAction = source == "复制动作"
-        val forceLabel = if (source == "tile") "[磁贴] 强制同步" else "[立即同步]"
+        val forceLabel = when (source) {
+            "tile" -> "[磁贴] 强制同步"
+            "share" -> "[系统分享]"
+            else -> "[立即同步]"
+        }
         if (snapshot.kind == ClipSnapshot.Kind.IMAGE && !store.imagesEnabled()) {
             LogBus.log("图片同步已关闭，跳过：" + snapshot.kind.name)
             if (forced) keepAliveLog(forceLabel + "：图片同步已关闭")
@@ -220,7 +235,7 @@ class RelayService : Service() {
             val payload = when (snapshot.kind) {
                 ClipSnapshot.Kind.TEXT -> ClipPayload.Text(snapshot.text ?: return)
                 ClipSnapshot.Kind.IMAGE -> ClipPayload.Image(
-                    "image/png",
+                    snapshot.mime,
                     snapshot.width,
                     snapshot.height,
                     ClipCrypto.b64(snapshot.png ?: return)
@@ -244,6 +259,11 @@ class RelayService : Service() {
                 val kindLabel = if (snapshot.kind == ClipSnapshot.Kind.IMAGE) "图片 " else "文本 "
                 if (forced) {
                     keepAliveLog(forceLabel + "：已发送（" + frame.length + " 字节）")
+                    if (source == "share") {
+                        ClipboardIO.toast(
+                            if (snapshot.kind == ClipSnapshot.Kind.IMAGE) "图片已发送到剪贴桥" else "已发送到剪贴桥"
+                        )
+                    }
                 } else if (copyAction) {
                     keepAliveLog("[触发] 复制动作：已发送（" + frame.length + " 字节）")
                 } else {
@@ -319,7 +339,7 @@ class RelayService : Service() {
                     LogBus.log("接收图片 " + png.size + " 字节超过上限 " + (limit / 1024 / 1024) + " MiB，丢弃")
                     return false
                 }
-                if (clipboard.writeImage(png)) {
+                if (clipboard.writeImage(png, payload.mime)) {
                     RelayState.sync("接收", payload.preview())
                     LogBus.log("已写入剪贴板（接收）")
                     updateNotification("已连接 · 已接收", paused)
@@ -470,6 +490,7 @@ class RelayService : Service() {
     }
 
     override fun onDestroy() {
+        if (activeInstance === this) activeInstance = null
         healerJob?.cancel()
         healerJob = null
         KeepAlive.hideOverlay()
@@ -493,6 +514,52 @@ class RelayService : Service() {
         const val ACTION_NOTIFICATION_MODE = "com.loez.cliprelay.action.NOTIFICATION_MODE"
 
         val running = MutableStateFlow(false)
+
+        @Volatile
+        private var activeInstance: RelayService? = null
+
+        @Volatile
+        private var pendingShareSnapshot: ClipSnapshot? = null
+
+        @Volatile
+        private var pendingShareAt: Long = 0L
+
+        @Synchronized
+        private fun setPendingShare(snapshot: ClipSnapshot) {
+            pendingShareSnapshot = snapshot
+            pendingShareAt = System.currentTimeMillis()
+        }
+
+        @Synchronized
+        private fun takePendingShare(): ClipSnapshot? {
+            val snap = pendingShareSnapshot ?: return null
+            pendingShareSnapshot = null
+            return if (System.currentTimeMillis() - pendingShareAt <= 15_000) snap else null
+        }
+
+        /** Sends a user-shared image or text snapshot directly to peers, starting the relay if needed. */
+        fun sendShared(context: Context, snapshot: ClipSnapshot): String? {
+            val store = ConfigStore(context)
+            if (ConfigParser.validate(store.load()).isNotEmpty()) {
+                return "请先在剪贴桥内配置连接"
+            }
+            if (snapshot.kind == ClipSnapshot.Kind.IMAGE && !store.imagesEnabled()) {
+                return "图片同步已关闭，请在同步设置中开启"
+            }
+            val service = activeInstance
+            if (service != null && running.value) {
+                if (service.paused) return "同步已暂停，请先恢复"
+                if (RelayState.state.value.status == ConnStatus.CONNECTED && service.cryptoKey != null) {
+                    service.scope.launch { service.onLocalClipboard(snapshot, "share") }
+                    return null
+                }
+                setPendingShare(snapshot)
+                return "正在连接中转，连上后自动发送"
+            }
+            setPendingShare(snapshot)
+            val started = start(context)
+            return if (started) "正在启动剪贴桥并发送…" else "无法启动同步服务，请打开剪贴桥检查权限"
+        }
 
         /** Idempotent: the notification listener, tile, alarm receiver and watchdog all call this. */
         @Synchronized

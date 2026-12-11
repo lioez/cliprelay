@@ -1,6 +1,7 @@
 package com.loez.cliprelay
 
 import android.accessibilityservice.AccessibilityService
+import android.app.Notification
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -42,9 +43,47 @@ class RelayA11yService : AccessibilityService() {
         // Only a real click can mean the user pressed Copy/Cut. Reacting to
         // TYPE_WINDOW_CONTENT_CHANGED text would fire when the toolbar merely
         // appears, which would steal focus and close it.
-        if (type == AccessibilityEvent.TYPE_VIEW_CLICKED) {
-            detectCopyAction(event)
+        when (type) {
+            AccessibilityEvent.TYPE_VIEW_CLICKED -> detectCopyAction(event)
+            AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED -> detectCopyToast(event)
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> detectCopyWindow(event)
         }
+    }
+
+    private fun detectCopyToast(event: AccessibilityEvent) {
+        val pkg = event.packageName?.toString().orEmpty()
+        if (pkg == packageName) return
+        // Status-bar notifications carry a Notification parcelable; ignore them so
+        // chat messages containing "已复制" do not false-trigger.
+        if (event.parcelableData is Notification) return
+        val text = extractEventText(event)
+        if (CopySignalMatcher.isCopyToast(text)) {
+            keepAliveLog("[触发] 检测到复制 Toast（pkg=" + pkg.take(32) + "）")
+            triggerCopy("toast:" + text.take(24))
+        }
+    }
+
+    private fun detectCopyWindow(event: AccessibilityEvent) {
+        val pkg = event.packageName?.toString().orEmpty()
+        if (pkg == packageName) return
+        val className = event.className?.toString().orEmpty()
+        val text = extractEventText(event)
+        if (CopySignalMatcher.isCopyWindow(pkg, className, text)) {
+            keepAliveLog("[触发] 检测到复制提示窗（pkg=" + pkg.take(32) + "）")
+            triggerCopy("window:" + (text.ifBlank { className }).take(24))
+        }
+    }
+
+    private fun extractEventText(event: AccessibilityEvent): String {
+        val parts = ArrayList<String>(2)
+        try {
+            val joined = event.text?.joinToString(" ").orEmpty().trim()
+            if (joined.isNotEmpty()) parts.add(joined)
+        } catch (_: Throwable) {
+        }
+        val desc = event.contentDescription?.toString().orEmpty().trim()
+        if (desc.isNotEmpty()) parts.add(desc)
+        return parts.joinToString(" ")
     }
 
     private fun detectCopyAction(event: AccessibilityEvent) {
@@ -233,5 +272,40 @@ class RelayA11yService : AccessibilityService() {
         val ticks = MutableStateFlow(0L)
 
         fun isEditingActive(): Boolean = instance?.computeEditingActive() ?: false
+    }
+}
+
+internal object CopySignalMatcher {
+    private val negativeHints = listOf("失败", "无法", "未复制", "权限", "failed", "error", "cannot", "denied")
+    private val positiveToastHints = listOf(
+        "已复制",
+        "复制成功",
+        "已拷贝",
+        "拷贝成功",
+        "已剪切",
+        "剪切成功",
+        "复制到剪贴板",
+        "存入剪贴板",
+        "写入剪贴板",
+        "加入剪贴板",
+        "剪贴板已更新",
+        "copy success",
+        "copy succeeded",
+        "cut to clipboard"
+    )
+    private val copiedWord = Regex("\\bcopied\\b")
+
+    fun isCopyToast(text: String): Boolean {
+        val normalized = text.trim().lowercase()
+        if (normalized.isEmpty()) return false
+        if (negativeHints.any { normalized.contains(it) }) return false
+        return positiveToastHints.any { normalized.contains(it) } || copiedWord.containsMatchIn(normalized)
+    }
+
+    fun isCopyWindow(packageName: String, className: String, text: String): Boolean {
+        if (isCopyToast(text)) return true
+        val pkg = packageName.lowercase()
+        val cls = className.lowercase()
+        return (pkg == "com.android.systemui" || pkg.contains("clipboard")) && cls.contains("clipboard")
     }
 }
