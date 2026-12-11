@@ -1,0 +1,769 @@
+//! ClipRelay agent and local control CLI.
+//!
+//! In agent mode it polls the local clipboard, seals changes and ships them over
+//! one WebSocket, applies inbound blobs to the clipboard, and serves a tiny
+//! localhost control plane (agent.json + six endpoints) for the menu-bar app.
+//! Loop protection: the hash of what we just wrote is remembered, so the poller
+//! does not echo it back.
+
+mod client;
+mod control;
+mod envfile;
+mod http1;
+
+use std::{
+    sync::{mpsc as std_mpsc, Arc, Mutex},
+    time::{Duration, Instant},
+};
+
+use arboard::{Clipboard, ImageData};
+use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
+use clap::Parser;
+use cliprelay_protocol::{ClipPayload, Crypto, Frame, FrameType};
+use futures_util::{SinkExt, StreamExt};
+use sha2::{Digest, Sha256};
+use tokio::sync::{oneshot, watch};
+use tokio_tungstenite::tungstenite::{client::IntoClientRequest, http::HeaderValue, Message};
+
+use crate::control::{AgentInfo, ControlState, Event, Link};
+
+#[derive(Parser, Debug, Clone)]
+#[command(name = "cliprelay", version, about = "Encrypted clipboard sync agent")]
+struct Args {
+    /// Optional control subcommand; without one the agent runs in the foreground
+    #[command(subcommand)]
+    command: Option<client::Command>,
+
+    #[command(flatten)]
+    agent: AgentArgs,
+}
+
+#[derive(clap::Args, Debug, Clone)]
+struct AgentArgs {
+    /// Relay WebSocket URL, e.g. wss://clip.example.com/ws
+    #[arg(
+        long,
+        env = "CLIPRELAY_SERVER",
+        default_value = "ws://127.0.0.1:8080/ws"
+    )]
+    server: String,
+
+    /// Room token: everyone in the same room must use the same value.
+    #[arg(long, env = "CLIPRELAY_TOKEN", hide_env_values = true)]
+    token: Option<String>,
+
+    /// Passphrase used to derive the end-to-end encryption key.
+    #[arg(long, env = "CLIPRELAY_PASSPHRASE", hide_env_values = true)]
+    passphrase: Option<String>,
+
+    /// Device name shown in server logs.
+    #[arg(long, env = "CLIPRELAY_DEVICE")]
+    device: Option<String>,
+
+    /// Clipboard poll interval in milliseconds.
+    #[arg(long, env = "CLIPRELAY_INTERVAL_MS", default_value_t = 300)]
+    interval_ms: u64,
+
+    /// Refuse to send payloads larger than this (bytes, pre-encryption).
+    #[arg(long, env = "CLIPRELAY_MAX_BYTES", default_value_t = 2 * 1024 * 1024)]
+    max_bytes: usize,
+
+    /// Text only: never touch images.
+    #[arg(long)]
+    no_images: bool,
+}
+
+/// Resolved runtime settings for one agent process.
+struct Agent {
+    server: String,
+    token: String,
+    device: String,
+    interval_ms: u64,
+    max_bytes: usize,
+    images: bool,
+}
+
+impl Agent {
+    fn from_args(args: AgentArgs) -> Result<(Self, Crypto), String> {
+        let token = args
+            .token
+            .ok_or_else(|| "missing --token or CLIPRELAY_TOKEN".to_string())?;
+        let passphrase = args
+            .passphrase
+            .ok_or_else(|| "missing --passphrase or CLIPRELAY_PASSPHRASE".to_string())?;
+        let crypto = Crypto::derive(&passphrase, &token)
+            .map_err(|e| format!("failed to derive key: {e}"))?;
+        let device = args
+            .device
+            .filter(|device| !device.is_empty())
+            .unwrap_or_else(default_device_name);
+        let images = !args.no_images
+            && args.max_bytes >= 64 * 1024
+            && env_flag("CLIPRELAY_IMAGES") != Some(false);
+        Ok((
+            Self {
+                server: args.server,
+                token,
+                device,
+                interval_ms: args.interval_ms.clamp(50, 5000),
+                max_bytes: args.max_bytes.min(2 * 1024 * 1024),
+                images,
+            },
+            crypto,
+        ))
+    }
+}
+
+fn main() {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "cliprelay=info".into()),
+        )
+        .init();
+
+    // ~/.config/cliprelay/env supplies CLIPRELAY_* for launchd, which has no
+    // shell to source it. Must happen before clap reads the environment.
+    envfile::load_into_env();
+
+    // rustls 0.23 refuses to pick a crypto provider on its own when several are
+    // linked; install one explicitly or wss:// panics at the first connect.
+    if rustls::crypto::aws_lc_rs::default_provider()
+        .install_default()
+        .is_err()
+    {
+        tracing::debug!("crypto provider already installed");
+    }
+
+    let args = Args::parse();
+    if let Some(command) = args.command {
+        std::process::exit(client::run(command));
+    }
+
+    let (agent, crypto) = match Agent::from_args(args.agent) {
+        Ok(resolved) => resolved,
+        Err(message) => {
+            eprintln!("{message}");
+            std::process::exit(2);
+        }
+    };
+
+    let rt = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(rt) => rt,
+        Err(e) => {
+            eprintln!("cannot start runtime: {e}");
+            std::process::exit(1);
+        }
+    };
+    std::process::exit(rt.block_on(agent_loop(agent, crypto)));
+}
+
+fn env_flag(name: &str) -> Option<bool> {
+    let raw = std::env::var(name).ok()?;
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "1" | "on" | "true" | "yes" | "enable" | "enabled" => Some(true),
+        "0" | "off" | "false" | "no" | "disable" | "disabled" => Some(false),
+        _ => None,
+    }
+}
+
+fn default_device_name() -> String {
+    std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "device".to_string())
+}
+
+async fn agent_loop(agent: Agent, crypto: Crypto) -> i32 {
+    let listener = match tokio::net::TcpListener::bind(("127.0.0.1", 0)).await {
+        Ok(listener) => listener,
+        Err(e) => {
+            eprintln!("cannot bind control socket: {e}");
+            return 1;
+        }
+    };
+    let port = match listener.local_addr() {
+        Ok(addr) => addr.port(),
+        Err(e) => {
+            eprintln!("cannot read control port: {e}");
+            return 1;
+        }
+    };
+
+    let info = AgentInfo {
+        pid: std::process::id(),
+        port,
+        token: cliprelay_protocol::random_id(),
+        version: env!("CARGO_PKG_VERSION").to_string(),
+        started_at: control::now_ms(),
+        server: agent.server.clone(),
+        device: agent.device.clone(),
+    };
+    let atoms = control::Atoms::new(agent.images, agent.max_bytes, agent.interval_ms);
+    let state = Arc::new(Mutex::new(ControlState::new(info.clone(), atoms.clone())));
+    let _guard = match control::AgentFileGuard::create(&info) {
+        Ok(guard) => guard,
+        Err(e) => {
+            eprintln!("cannot write {}: {e}", control::agent_json_path().display());
+            return 1;
+        }
+    };
+    tracing::info!(port, "control plane listening");
+
+    let server = tokio::spawn(control::serve(listener, state.clone()));
+
+    let (out_tx, mut out_rx) = watch::channel(None);
+    let (cmd_tx, cmd_rx) = std_mpsc::channel::<Cmd>();
+    let worker_state = state.clone();
+    std::thread::Builder::new()
+        .name("clipboard".into())
+        .spawn(move || clipboard_loop(atoms, out_tx, cmd_rx, worker_state))
+        .expect("spawn clipboard thread");
+
+    let shutdown = shutdown_signal();
+    tokio::pin!(shutdown);
+    let mut backoff = Duration::from_millis(500);
+
+    loop {
+        let result = tokio::select! {
+            _ = &mut shutdown => {
+                tracing::info!("shutdown signal received");
+                break;
+            }
+            result = session(&agent, &crypto, &mut out_rx, &cmd_tx, &state) => result,
+        };
+        match result {
+            Ok(()) => {
+                tracing::warn!("connection closed by server");
+                backoff = Duration::from_millis(500);
+            }
+            Err(e) => tracing::warn!(error = %e, "connection failed"),
+        }
+        control::lock(&state).set_link(Link::Reconnecting);
+        tokio::select! {
+            _ = &mut shutdown => break,
+            _ = tokio::time::sleep(backoff) => {}
+        }
+        backoff = (backoff * 2).min(Duration::from_secs(30));
+    }
+
+    control::lock(&state).set_link(Link::Stopped);
+    server.abort();
+    0
+}
+
+async fn shutdown_signal() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{signal, SignalKind};
+        let mut term = match signal(SignalKind::terminate()) {
+            Ok(stream) => Some(stream),
+            Err(e) => {
+                tracing::warn!(error = %e, "cannot watch SIGTERM");
+                None
+            }
+        };
+        let mut int = match signal(SignalKind::interrupt()) {
+            Ok(stream) => Some(stream),
+            Err(e) => {
+                tracing::warn!(error = %e, "cannot watch SIGINT");
+                None
+            }
+        };
+        match (term.as_mut(), int.as_mut()) {
+            (Some(term), Some(int)) => tokio::select! {
+                _ = term.recv() => {},
+                _ = int.recv() => {},
+            },
+            (Some(term), None) => {
+                term.recv().await;
+            }
+            (None, Some(int)) => {
+                int.recv().await;
+            }
+            (None, None) => std::future::pending::<()>().await,
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = tokio::signal::ctrl_c().await;
+    }
+}
+
+async fn session(
+    agent: &Agent,
+    crypto: &Crypto,
+    out_rx: &mut watch::Receiver<Option<(u64, ClipPayload)>>,
+    cmd_tx: &std_mpsc::Sender<Cmd>,
+    state: &Arc<Mutex<ControlState>>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut url = format!("{}?device={}", agent.server, urlencode(&agent.device));
+    if !url.contains("://") {
+        url = format!("ws://{url}");
+    }
+    let mut request = url.into_client_request()?;
+    request.headers_mut().insert(
+        "Authorization",
+        HeaderValue::from_str(&format!("Bearer {}", agent.token))?,
+    );
+
+    let (stream, _resp) = tokio_tungstenite::connect_async(request).await?;
+    tracing::info!(server = %agent.server, device = %agent.device, "connected");
+    control::lock(state).set_link(Link::Connected);
+    let (mut sink, mut incoming) = stream.split();
+
+    // Announce ourselves as alive; the welcome frame carries the last value.
+    let mut heartbeat = tokio::time::interval(Duration::from_secs(20));
+    heartbeat.tick().await;
+
+    let mut welcomed = false;
+    loop {
+        tokio::select! {
+            changed = out_rx.changed(), if welcomed => {
+                changed.map_err(|_| "clipboard worker stopped")?;
+                let Some((epoch, payload)) = out_rx.borrow_and_update().clone() else { continue };
+                let limit = {
+                    let guard = control::lock(state);
+                    if guard.paused() || guard.pause_epoch != epoch { continue; }
+                    guard.atoms.max_bytes()
+                };
+                if serde_json::to_vec(&payload)?.len() > limit {
+                    tracing::warn!("serialized payload exceeds plaintext limit");
+                    continue;
+                }
+                let blob = match crypto.seal(&payload) {
+                    Ok(blob) => blob,
+                    Err(e) => { tracing::warn!(error = %e, "seal failed"); continue }
+                };
+                if blob.wire_len() > 8 * 1024 * 1024 { tracing::warn!("sealed payload exceeds limit"); continue; }
+                let frame = Frame::push(&agent.device, blob);
+                let text = serde_json::to_string(&frame)?;
+                sink.send(Message::Text(text)).await?;
+                let event = describe(&payload, "out", Some(agent.device.clone()), None);
+                let mut guard = control::lock(state);
+                guard.set_pending(usize::from(out_rx.has_changed().unwrap_or(false)));
+                guard.record(event);
+                tracing::debug!("pushed local change");
+            }
+            message = incoming.next() => {
+                let Some(message) = message else { return Ok(()) };
+                match message? {
+                    Message::Text(text) => {
+                        let header: serde_json::Value = serde_json::from_str(text.as_str())?;
+                        if !matches!(header["type"].as_str(), Some("push" | "welcome" | "error" | "pong")) { continue; }
+                        let frame: Frame = serde_json::from_value(header)?;
+                        if matches!(frame.kind, FrameType::Welcome) {
+                            welcomed = true;
+                            let state = control::lock(state);
+                            if out_rx.has_changed().unwrap_or(false) && out_rx.borrow().as_ref().is_some_and(|(epoch,_)| *epoch == state.pause_epoch && !state.paused()) {
+                                continue;
+                            }
+                        }
+                        match frame.kind {
+                            FrameType::Push | FrameType::Welcome => {
+                                let Some(blob) = frame.blob else { continue };
+                                let paused = {
+                                    let mut guard = control::lock(state);
+                                    guard.set_pending(usize::from(out_rx.has_changed().unwrap_or(false)));
+                                    guard.paused()
+                                };
+                                if paused {
+                                    continue;
+                                }
+                                match crypto.open(&blob) {
+                                    Ok(payload) => {
+                                        tracing::debug!(from = ?frame.device, seq = ?frame.seq, "applying remote change");
+                                        if serde_json::to_vec(&payload)?.len() > control::lock(state).atoms.max_bytes() { continue; }
+                                        let (ack, result) = oneshot::channel();
+                                        cmd_tx.send(Cmd::Set(frame.id, payload.clone(), ack)).map_err(|_| "clipboard worker stopped")?;
+                                        let Some(delivered) = result.await? else { continue };
+                                        let error = if delivered {
+                                            None
+                                        } else {
+                                            Some("clipboard write failed".to_string())
+                                        };
+                                        let event = describe(&payload, "in", frame.device.clone(), error);
+                                        let mut guard = control::lock(state);
+                                        guard.set_pending(usize::from(out_rx.has_changed().unwrap_or(false)));
+                                        guard.record(event);
+                                    }
+                                    Err(e) => {
+                                        tracing::warn!(error = %e, "decrypt failed (wrong passphrase?)");
+                                        let mut guard = control::lock(state);
+                                        guard.record(Event {
+                                            ts: control::now_ms(),
+                                            dir: "in".to_string(),
+                                            kind: "text".to_string(),
+                                            bytes: 0,
+                                            preview: String::new(),
+                                            device: frame.device.clone(),
+                                            error: Some(format!("decrypt failed: {e}")),
+                                        });
+                                    }
+                                }
+                            }
+                            FrameType::Pong => {}
+                            FrameType::Error => {
+                                tracing::warn!(error = ?frame.error, "server rejected frame");
+                            }
+                        }
+                    }
+                    Message::Ping(payload) => { sink.send(Message::Pong(payload)).await?; }
+                    Message::Close(_) => return Ok(()),
+                    _ => {}
+                }
+            }
+            _ = heartbeat.tick() => {
+                sink.send(Message::Ping(Vec::new())).await?;
+            }
+        }
+    }
+}
+
+/// History entry for one payload, in the frozen wire shape.
+fn describe(
+    payload: &ClipPayload,
+    dir: &str,
+    device: Option<String>,
+    error: Option<String>,
+) -> Event {
+    match payload {
+        ClipPayload::Text { t } => Event {
+            ts: control::now_ms(),
+            dir: dir.to_string(),
+            kind: "text".to_string(),
+            bytes: t.len(),
+            preview: control::preview_text(t),
+            device,
+            error,
+        },
+        ClipPayload::Image { b64, w, h, mime } => {
+            let bytes = B64
+                .decode(b64.as_bytes())
+                .map(|raw| raw.len())
+                .unwrap_or(b64.len() * 3 / 4);
+            Event {
+                ts: control::now_ms(),
+                dir: dir.to_string(),
+                kind: "image".to_string(),
+                bytes,
+                preview: control::preview_image(*w, *h, mime),
+                device,
+                error,
+            }
+        }
+    }
+}
+
+enum Cmd {
+    Set(String, ClipPayload, oneshot::Sender<Option<bool>>),
+}
+
+fn clipboard_loop(
+    atoms: control::Atoms,
+    out: watch::Sender<Option<(u64, ClipPayload)>>,
+    cmds: std_mpsc::Receiver<Cmd>,
+    state: Arc<Mutex<ControlState>>,
+) {
+    let mut clipboard = loop {
+        match Clipboard::new() {
+            Ok(c) => break c,
+            Err(e) => {
+                tracing::warn!(error=%e, "clipboard unavailable");
+                std::thread::sleep(Duration::from_secs(2));
+            }
+        }
+    };
+    let mut recent = std::collections::VecDeque::new();
+    let mut last_hash = String::new();
+    let mut last_check = Instant::now();
+
+    loop {
+        while let Ok(cmd) = cmds.try_recv() {
+            match cmd {
+                Cmd::Set(id, payload, ack) => {
+                    if recent.contains(&id) {
+                        let _ = ack.send(None);
+                        continue;
+                    }
+                    let hash = apply(&mut clipboard, payload);
+                    let applied = hash.is_some();
+                    if let Some(hash) = hash {
+                        last_hash = hash;
+                        if recent.len() == 512 {
+                            recent.pop_front();
+                        }
+                        recent.push_back(id);
+                    }
+                    let _ = ack.send(Some(applied));
+                }
+            }
+        }
+
+        let interval = Duration::from_millis(atoms.interval_ms());
+        if last_check.elapsed() >= interval {
+            last_check = Instant::now();
+            let epoch = control::lock(&state).pause_epoch;
+            if let Some(payload) = poll(
+                &mut clipboard,
+                atoms.images(),
+                atoms.max_bytes(),
+                &mut last_hash,
+            ) {
+                let guard = control::lock(&state);
+                if !guard.paused() && epoch == guard.pause_epoch {
+                    out.send_replace(Some((epoch, payload)));
+                }
+            }
+        }
+
+        std::thread::sleep(interval.min(Duration::from_millis(50)));
+    }
+}
+
+fn poll(
+    clipboard: &mut Clipboard,
+    images: bool,
+    max_bytes: usize,
+    last_hash: &mut String,
+) -> Option<ClipPayload> {
+    if let Ok(text) = clipboard.get_text() {
+        if !text.is_empty() {
+            let hash = hash_text(&text);
+            if hash == *last_hash {
+                return None;
+            }
+            *last_hash = hash;
+            if text.len() > max_bytes {
+                tracing::warn!(bytes = text.len(), "text over limit, skipped");
+                return None;
+            }
+            return Some(ClipPayload::Text { t: text });
+        }
+    }
+
+    if !images {
+        return None;
+    }
+
+    let image = clipboard.get_image().ok();
+    #[cfg(target_os = "macos")]
+    let image = image.or_else(|| macos_png(max_bytes));
+    let image = image?;
+    let hash = pixel_hash(image.width, image.height, image.bytes.as_ref());
+    if hash == *last_hash {
+        return None;
+    }
+    *last_hash = hash;
+    let (png, w, h) = encode_png(&image)?;
+    if png.len() > max_bytes {
+        tracing::warn!(bytes = png.len(), "image over limit, skipped");
+        return None;
+    }
+    Some(ClipPayload::Image {
+        mime: "image/png".into(),
+        w,
+        h,
+        b64: B64.encode(png),
+    })
+}
+
+// Some macOS producers publish only public.png. Arboard requests TIFF.
+#[cfg(target_os = "macos")]
+fn macos_png(limit: usize) -> Option<ImageData<'static>> {
+    use objc2_app_kit::{NSPasteboard, NSPasteboardTypePNG};
+    objc2::rc::autoreleasepool(|_| {
+        let board = NSPasteboard::generalPasteboard();
+        // The immutable AppKit pasteboard type constant is available on supported macOS versions.
+        let data = board.dataForType(unsafe { NSPasteboardTypePNG })?;
+        if data.length() > limit {
+            return None;
+        }
+        let pixels = image::load_from_memory_with_format(&data.to_vec(), image::ImageFormat::Png)
+            .ok()?
+            .into_rgba8();
+        Some(ImageData {
+            width: pixels.width() as usize,
+            height: pixels.height() as usize,
+            bytes: pixels.into_raw().into(),
+        })
+    })
+}
+
+fn apply(clipboard: &mut Clipboard, payload: ClipPayload) -> Option<String> {
+    match payload {
+        ClipPayload::Text { t } => {
+            let hash = hash_text(&t);
+            clipboard.set_text(t).ok()?;
+            Some(hash)
+        }
+        ClipPayload::Image { b64, .. } => {
+            let png = B64.decode(b64.as_bytes()).ok()?;
+            let decoded = image::load_from_memory(&png).ok()?;
+            let rgba = decoded.to_rgba8();
+            let (w, h) = rgba.dimensions();
+            let hash = pixel_hash(w as usize, h as usize, rgba.as_raw());
+            clipboard
+                .set_image(ImageData {
+                    width: w as usize,
+                    height: h as usize,
+                    bytes: rgba.into_raw().into(),
+                })
+                .ok()?;
+            Some(hash)
+        }
+    }
+}
+
+fn encode_png(image: &ImageData<'_>) -> Option<(Vec<u8>, u32, u32)> {
+    let w = u32::try_from(image.width).ok()?;
+    let h = u32::try_from(image.height).ok()?;
+    let buffer = image::RgbaImage::from_raw(w, h, image.bytes.to_vec())?;
+    let mut out = Vec::new();
+    image::DynamicImage::ImageRgba8(buffer)
+        .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+        .ok()?;
+    Some((out, w, h))
+}
+
+fn hash_text(text: &str) -> String {
+    hash_bytes(text.as_bytes())
+}
+
+fn pixel_hash(width: usize, height: usize, bytes: &[u8]) -> String {
+    let mut digest = Sha256::new();
+    digest.update(width.to_le_bytes());
+    digest.update(height.to_le_bytes());
+    digest.update(bytes);
+    format!("{:x}", digest.finalize())
+}
+
+fn hash_bytes(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    digest.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn urlencode(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char)
+            }
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn checkerboard(w: u32, h: u32) -> Vec<u8> {
+        let mut buf = Vec::with_capacity((w * h * 4) as usize);
+        for y in 0..h {
+            for x in 0..w {
+                buf.extend_from_slice(&[(x % 256) as u8, (y % 256) as u8, 200, 255]);
+            }
+        }
+        buf
+    }
+
+    /// Exercises the risky half of the image path without a relay: arboard's
+    /// ImageData (Cow<[u8]>) -> PNG -> image 0.25 decode -> RGBA, i.e. exactly
+    /// what encode_png and apply() do at runtime.
+    #[test]
+    fn image_roundtrip_through_png() {
+        let (w, h) = (7u32, 5u32);
+        let raw = checkerboard(w, h);
+        let src = ImageData {
+            width: w as usize,
+            height: h as usize,
+            bytes: raw.into(),
+        };
+
+        let (png, ow, oh) = encode_png(&src).expect("encode_png");
+        assert_eq!((ow, oh), (w, h));
+        assert_eq!(&png[..8], &[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]);
+
+        let decoded = image::load_from_memory(&png).expect("decode png");
+        let rgba = decoded.to_rgba8();
+        assert_eq!(rgba.dimensions(), (w, h));
+        let back = ImageData {
+            width: w as usize,
+            height: h as usize,
+            bytes: rgba.into_raw().into(),
+        };
+        assert_eq!(back.bytes.len(), (w * h * 4) as usize);
+    }
+
+    #[test]
+    fn encode_png_rejects_wrong_buffer_length() {
+        let src = ImageData {
+            width: 4,
+            height: 4,
+            bytes: vec![0u8; 10].into(),
+        };
+        assert!(encode_png(&src).is_none());
+    }
+
+    #[test]
+    fn urlencode_escapes_non_unreserved_bytes() {
+        assert_eq!(urlencode("mac-book_1.2~beta"), "mac-book_1.2~beta");
+        assert_eq!(urlencode("a b/c"), "a%20b%2Fc");
+    }
+
+    #[test]
+    fn hash_is_stable_and_hex() {
+        let h = hash_text("hello");
+        assert_eq!(h.len(), 64);
+        assert_eq!(h, hash_text("hello"));
+        assert_ne!(h, hash_text("hellO"));
+        assert!(h.chars().all(|c| c.is_ascii_hexdigit()));
+    }
+
+    #[test]
+    fn describe_text_event_uses_a_safe_preview() {
+        let payload = ClipPayload::Text {
+            t: "汉".repeat(60)
+        };
+        let event = describe(&payload, "out", Some("mac".to_string()), None);
+        assert_eq!(event.kind, "text");
+        assert_eq!(event.dir, "out");
+        assert_eq!(event.bytes, "汉".repeat(60).len());
+        assert_eq!(event.preview.chars().count(), control::PREVIEW_CHARS);
+        assert_eq!(event.device.as_deref(), Some("mac"));
+        assert!(event.error.is_none());
+    }
+
+    #[test]
+    fn describe_image_event_reports_real_bytes() {
+        let payload = ClipPayload::Image {
+            mime: "image/png".to_string(),
+            w: 2560,
+            h: 1440,
+            b64: B64.encode([1u8, 2, 3, 4]),
+        };
+        let event = describe(&payload, "in", None, None);
+        assert_eq!(event.kind, "image");
+        assert_eq!(event.bytes, 4);
+        assert_eq!(event.preview, "图片 2560x1440 PNG");
+    }
+
+    #[test]
+    fn env_flag_reads_common_forms() {
+        std::env::set_var("CLIPRELAY_TEST_FLAG", "off");
+        assert_eq!(env_flag("CLIPRELAY_TEST_FLAG"), Some(false));
+        std::env::set_var("CLIPRELAY_TEST_FLAG", "On");
+        assert_eq!(env_flag("CLIPRELAY_TEST_FLAG"), Some(true));
+        std::env::set_var("CLIPRELAY_TEST_FLAG", "maybe");
+        assert_eq!(env_flag("CLIPRELAY_TEST_FLAG"), None);
+        assert_eq!(env_flag("CLIPRELAY_TEST_FLAG_MISSING"), None);
+        std::env::remove_var("CLIPRELAY_TEST_FLAG");
+    }
+}

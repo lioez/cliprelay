@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  LaunchAgent template for the ClipRelay macOS agent.
+
+  install:
+    cp deploy/macos/com.cliprelay.agent.plist ~/Library/LaunchAgents/
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.cliprelay.agent.plist
+
+  The agent reads connection settings from ~/.config/cliprelay/env.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.cliprelay.agent</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/cliprelay</string>
+  </array>
+
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+
+  <key>StandardOutPath</key>
+  <string>/tmp/cliprelay.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/cliprelay.err.log</string>
+</dict>
+</plist>

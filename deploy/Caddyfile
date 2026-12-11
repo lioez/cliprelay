@@ -1,0 +1,18 @@
+# Caddy reads CLIPRELAY_DOMAIN / ACME_EMAIL from the compose environment.
+{
+	email {$ACME_EMAIL}
+}
+
+{$CLIPRELAY_DOMAIN} {
+	encode zstd gzip
+
+	# WebSocket upgrade is proxied transparently by Caddy 2. Clipboard blobs are
+	# already encrypted; keep upstream timeouts generous so idle phones are not
+	# kicked off the connection.
+	reverse_proxy cliprelay:8080 {
+		transport http {
+			read_timeout 300s
+			write_timeout 300s
+		}
+	}
+}

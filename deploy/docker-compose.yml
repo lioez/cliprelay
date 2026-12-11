@@ -1,0 +1,44 @@
+# ClipRelay — one command self-hosting.
+#   cd deploy
+#   cp .env.example .env      # edit CLIPRELAY_DOMAIN
+#   docker compose up -d
+#
+# Caddy obtains and renews the TLS certificate automatically. The relay itself
+# is never published to the host network; only Caddy listens on 80/443.
+
+services:
+  cliprelay:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: cliprelay/relay:dev
+    restart: unless-stopped
+    environment:
+      CLIPRELAY_PORT: "8080"
+      CLIPRELAY_BIND: "0.0.0.0"
+      # Upper bound for one sealed blob. A 2 MiB PNG becomes ~2.8 MiB after
+      # base64 + AEAD tag, so 8 MiB leaves headroom for bigger screenshots.
+      CLIPRELAY_MAX_BLOB_BYTES: "${CLIPRELAY_MAX_BLOB_BYTES:-8388608}"
+      RUST_LOG: "${RUST_LOG:-cliprelay_server=info}"
+    expose:
+      - "8080"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - cliprelay
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      CLIPRELAY_DOMAIN: "${CLIPRELAY_DOMAIN:?set CLIPRELAY_DOMAIN in .env}"
+      ACME_EMAIL: "${ACME_EMAIL:-admin@example.com}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

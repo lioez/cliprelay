@@ -1,0 +1,20 @@
+[package]
+name = "cliprelay-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Self-hostable encrypted clipboard relay"
+
+[[bin]]
+name = "cliprelay-server"
+path = "src/main.rs"
+
+[dependencies]
+cliprelay-protocol = { path = "../protocol" }
+axum = { version = "0.8", features = ["ws"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

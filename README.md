@@ -1,0 +1,206 @@
+# ClipRelay
+
+跨设备剪贴板同步，自部署、端到端加密、不依赖任何厂商云。
+
+手机（Android，无 root）、macOS、Windows、Linux、安卓平板之间复制即同步，
+不在同一局域网也能用。服务端只有一个 WebSocket 中转，全部内容在客户端加密，
+中转服务器只看到不可解密的密文。
+
+~~~
+┌──────────┐   sealed blob    ┌────────────────────┐   sealed blob   ┌──────────┐
+│ vivo 手机 │ ───────────────► │  relay (你的 VPS)  │ ──────────────► │ macOS    │
+│ (无 root) │ ◄─────────────── │  仅做扇出，不落盘  │ ◄────────────── │ Windows  │
+└──────────┘                  └────────────────────┘                 └──────────┘
+        加密/解密只发生在两端：Argon2id + XChaCha20-Poly1305
+~~~
+
+## 下载与安装
+
+在 [GitHub Releases](https://github.com/lioez/cliprelay/releases) 下载当前版本。Android 可在「设置 → 关于 → 检查更新」查看是否有新版。
+
+| 平台 | 文件 | 使用方法 |
+| --- | --- | --- |
+| Android | `ClipRelay-android-deviceTest.apk` | 在手机上打开 APK，按系统提示允许安装。已有同签名版本可覆盖升级。使用测试签名。 |
+| macOS | `ClipRelay-macOS.zip` | 解压后把剪贴桥拖到「应用程序」。菜单栏 App 需要另行安装并启动 CLI。 |
+| macOS Apple Silicon | `cliprelay-macos-arm64` | 安装到 `~/.local/bin/cliprelay`，然后配置并启动 agent。 |
+| Linux x86-64 | `cliprelay-server-linux-x86_64-musl` | 静态中转服务，可配合 systemd 和 Caddy 使用。 |
+| 校验 | `SHA256SUMS.txt` | 下载后用 `shasum -a 256 -c SHA256SUMS.txt` 校验已下载文件。 |
+
+macOS 菜单栏包为 Apple Silicon 构建、ad-hoc 签名。按本机策略在「隐私与安全性」中完成首次打开。Windows、Intel Mac 和 Linux 桌面 CLI 可按下文从源码构建。
+
+## 现在能做什么
+
+* **文字**双向实时同步，含换行、emoji、中日韩字符逐字节一致。
+* **图片**同步（剪贴板里的截图，统一转 PNG 传输）。
+* 手机后台被杀掉后重连，自动补上房间里最后一条内容。
+* 一个 token 一个房间：家里人共用一套 token，各自设备同一房间；换 token
+  即等于"踢掉所有人重新组队"。
+* 断线指数退避重连；哈希去重，A→B 不会反弹回 A（无 ping-pong）。
+* `GET /status` 给面板用的只读聚合（在线设备数/房间数/最近 fan-out/uptime），
+  不含房间号和设备名，所以不需要鉴权。
+
+## 里程碑状态
+
+| 里程碑 | 内容 | 状态 |
+| --- | --- | --- |
+| M1 | 服务端 + macOS/Linux CLI agent，双端互测 | 代码就绪，待完成独立双端互测 |
+| M2 | Android App（READ_LOGS + 悬浮窗抢焦点，无 root） | 主功能已实现并完成真机验证；强杀恢复边界仍有待验证 |
+| M3 | Windows 托盘 + 安装包，macOS 菜单栏 App | macOS 菜单栏 App 已实现；Windows 部分未开始 |
+| M4 | 文件同步、历史记录、设备管理面板 | 未开始 |
+
+## 快速开始
+
+### 服务端（VPS + 域名）
+
+~~~
+git clone https://github.com/lioez/cliprelay.git
+cd cliprelay/deploy
+cp .env.example .env && $EDITOR .env     # 填域名和邮箱
+docker compose up -d --build
+curl https://clip.example.com/healthz    # ok
+~~~
+
+Caddy 自动申请并续期证书，中转服务本身只在 compose 内网暴露。完整步骤见
+[docs/deploy.md](docs/deploy.md)。
+
+### 生成两个密钥
+
+~~~
+openssl rand -base64 32 | tr -d '=+/' | cut -c1-40   # room token
+openssl rand -base64 24                              # passphrase
+~~~
+
+token 是"入场券"，passphrase 是"密码本"，两者都不能少；所有设备必须一致。
+
+### 桌面端
+
+~~~
+cargo build --release -p cliprelay-cli
+
+./target/release/cliprelay \
+  --server wss://clip.example.com/ws \
+  --device macbook
+
+# 本机自测：另开一个终端，用同一个 token，另一个 --device 名字
+~~~
+
+开机自启见 [deploy/macos/com.cliprelay.agent.plist](deploy/macos/com.cliprelay.agent.plist)。
+
+### 手机端
+
+Android 客户端已实现，权限与真机验证记录见
+[android/README.md](android/README.md)（READ_LOGS + 悬浮窗，adb 或 Shizuku
+一次性授权，不需要 root）。
+
+### 配对与日常使用
+
+1. 自建中转，确认 `https://你的域名/healthz` 返回 `ok`。
+2. 在 Mac 或 Linux 创建权限为 `0600` 的 `~/.config/cliprelay/env`，填写 `CLIPRELAY_SERVER=wss://你的域名/ws`、`CLIPRELAY_TOKEN`、`CLIPRELAY_PASSPHRASE` 和 `CLIPRELAY_DEVICE`。启动 CLI 后运行 `cliprelay status` 检查连接。
+3. 在 Android 的「设置 → 连接设置」填入相同地址、token 和口令。设备名分别设置，保存后在首页启动服务。按 [Android 授权说明](android/README.md#授权一次性需要电脑) 完成权限配置。
+4. 用普通文本验证双向同步。磁贴单击立即同步，长按打开应用。状态栏亮起表示同步服务已连接且未暂停。停用、连接中、重连或暂停时为暗色。
+
+OriginOS 上，磁贴在后台读不到剪贴板时会短暂取得窗口焦点。控制中心收起后可能看到上下黑条、中间发灰或模糊，输入法也可能收起。应用读完会立即归还焦点，系统窗口过渡仍可能短暂可见。可通过应用首页「立即同步」避开控制中心的这一过渡。[Android 磁贴说明](android/README.md#快捷设置磁贴)
+
+部署细节、TLS、systemd、升级和状态检查见 [部署手册](docs/deploy.md)。提交问题和参与开发见 [协作指南](CONTRIBUTING.md)。
+
+## 本机控制面（agent + CLI + 菜单栏）
+
+后台 agent 在 127.0.0.1 上开一个随机端口的控制接口，把
+{pid,port,token} 写进 `~/.local/state/cliprelay/agent.json`（0600）用于发现；
+密钥永远不进 plist，也不进 argv。
+
+~~~bash
+cliprelay status [--json]      # 已连接 / 重连中 / 已暂停 / 未运行
+cliprelay pause | resume       # 两档：同步中 / 全停（收发都停，连接不断）
+cliprelay history [--limit N]  # 最近 50 条，只在内存，重启即清
+cliprelay config show
+cliprelay config set --device X --images off --max-bytes 2097152
+cliprelay restart              # launchctl kickstart（macOS）
+~~~
+
+macOS 菜单栏 App 见 [apps/macos](apps/macos)：Swift Package，`bash scripts/build-app.sh`
+打 ad-hoc 签名的 .app，只用上面的 CLI 取数，自己不连服务器、不读 token 文件。
+
+## 为什么不直接装个大而全的同步软件
+
+* **不碰系统级账号**：手机不登录任何云，电脑不装驱动，靠一条 WebSocket。
+* **中转服务器是你的**：数据不经过任何第三方，服务端代码 AGPL，能自证。
+* **协议是公开文档**：[docs/protocol.md](docs/protocol.md) 写到能照着写客户端，
+  包括帧格式、密钥派生参数、重连与去重语义。
+* **无 root 的安卓路线是已知可走的**：READ_LOGS 监听剪贴板事件 + 悬浮窗抢一次
+  焦点读取，这是同类项目在真机上验证过的路径。
+
+## 安全模型
+
+| 攻击者 | 能拿到什么 |
+| --- | --- |
+| 网络中间人 | 只有 TLS 密文 |
+| 你的 VPS / 服务商 | 只有 base64 密文和房间号（sha256 前缀） |
+| 拿到 token 的人 | 能加入房间并烧 CPU，但解不开历史密文 |
+| 拿到 passphrase 的人 | 还需要 token 才能进房间 |
+| 拿到服务器磁盘的人 | 什么都没有，服务端不落盘 |
+
+代价：**忘记 passphrase = 数据不可恢复**，这是端到端加密的必然结果，不是 bug。
+
+## 仓库结构
+
+~~~
+cliprelay/
+├── crates/protocol/   帧格式、ClipPayload、Argon2id + XChaCha20-Poly1305
+├── crates/server/     中转服务（axum WebSocket，内存态房间）
+├── crates/cli/        桌面 agent（arboard 剪贴板，跨 macOS/Windows/Linux）
+├── deploy/            compose + Caddyfile + Dockerfile + launchd 模板
+├── docs/protocol.md   协议规范 v1（可照着写新客户端）
+├── docs/deploy.md     部署与运维
+├── android/           Android 客户端（M2）
+└── .github/workflows  fmt / clippy / test / 三平台构建 / 镜像构建
+~~~
+
+## 开发
+
+~~~
+cargo check --workspace        # 或 make check
+cargo test --workspace         # 协议加密往返、错误口令、房间号
+cargo run -p cliprelay-server  # 本地起服务，默认 127.0.0.1:8080
+~~~
+
+环境变量见 [docs/deploy.md](docs/deploy.md#3-environment-variables)。
+
+## macOS 菜单栏 App
+
+~~~文件路径
+apps/macos/     Swift Package：可执行 target ClipRelayMenuBar + 纯逻辑库 ClipRelayCore
+~~~
+
+极简 NSStatusItem 菜单栏 App（LSUIElement，无 Dock 图标），只调 `cliprelay` CLI 取数据，
+不直连服务器、不读密钥文件。
+
+~~~
+cd apps/macos
+bash scripts/build-app.sh        # swift build -c release + 组装 .app + ad-hoc 签名
+open build/剪贴桥.app              # 显示名「剪贴桥」，可执行文件仍是 ClipRelayMenuBar
+swift test                       # 解析/格式化/CLI 调用的单测（假 cliprelay 脚本）
+~~~
+
+菜单自上而下：状态行（已连接 · 设备 / 重连中 / 已暂停 / 未运行）→ 最近 3 条同步 →
+暂停/恢复 → 复制 CLI 返回的连接地址→ 配置（设备名 / 图片同步 / 大小上限 1/2 MiB /
+开机自启 SMAppService）→ 打开日志 / 重启后台服务 / 退出。
+
+状态每 2 秒用 `cliprelay status --json` 刷新（Process，超时 3s，失败视为未运行）；history
+只在打开菜单时拉一次（`--limit 3`）。任何 CLI 失败都不弹模态框，只置灰 + 写 os_log。
+调试：`ClipRelayMenuBar --probe-status | --probe-history | --dump-menu | --show-menu`。
+
+
+## 协议版本
+
+当前 **v1**。新增可选字段不升版本；改动密钥派生或字节布局才升 v。
+
+## License
+
+AGPL-3.0-or-later。想拿去做收费 SaaS，请把改动同样开源。
+
+## 版本
+
+当前版本为 **0.1.4**。发布时同步更新 Cargo workspace 版本、Android
+`versionName` 和递增的 `versionCode`，以及 macOS 应用打包版本。
+Android 测试包由 `./gradlew :app:assembleDeviceTest` 构建。

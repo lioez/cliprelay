@@ -1,0 +1,162 @@
+import Foundation
+
+/// CLI 路径解析：$HOME/.local/bin → /usr/local/bin → /opt/homebrew/bin。
+public enum CLILocator {
+    public static let systemPaths = [
+        "/usr/local/bin/cliprelay",
+        "/opt/homebrew/bin/cliprelay",
+    ]
+
+    public static func candidates(home: String?) -> [String] {
+        var paths: [String] = []
+        if let home, !home.isEmpty {
+            paths.append(home + "/.local/bin/cliprelay")
+        }
+        paths.append(contentsOf: systemPaths)
+        return paths
+    }
+
+    public static func resolve(home: String?, isExecutable: (String) -> Bool) -> String? {
+        candidates(home: home).first(where: isExecutable)
+    }
+
+    public static func resolveDefault() -> String? {
+        let home = ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory()
+        return resolve(home: home) { FileManager.default.isExecutableFile(atPath: $0) }
+    }
+}
+
+public enum CLIError: Error, Equatable, Sendable, CustomStringConvertible {
+    case notInstalled
+    case launchFailed(String)
+    case nonZero(code: Int32, stderr: String)
+    case timeout
+
+    public var description: String {
+        switch self {
+        case .notInstalled: return "CLI 未安装"
+        case .launchFailed(let message): return "启动失败: \(message)"
+        case .nonZero(let code, let stderr): return "exit \(code): \(stderr)"
+        case .timeout: return "调用超时"
+        }
+    }
+}
+
+public enum CLIOutcome: Sendable {
+    case success(Data)
+    case failure(CLIError)
+
+    public var data: Data? {
+        if case .success(let data) = self { return data }
+        return nil
+    }
+
+    public var error: CLIError? {
+        if case .failure(let error) = self { return error }
+        return nil
+    }
+}
+
+/// 只用 Process 调 CLI，不连服务器、不读密钥文件。
+public final class CLIClient: @unchecked Sendable {
+    public let executablePath: String?
+    public let timeout: TimeInterval
+
+    public init(executablePath: String?, timeout: TimeInterval = 3.0) {
+        self.executablePath = executablePath
+        self.timeout = timeout
+    }
+
+    public static func makeDefault(timeout: TimeInterval = 3.0) -> CLIClient {
+        CLIClient(executablePath: CLILocator.resolveDefault(), timeout: timeout)
+    }
+
+    public func run(_ arguments: [String]) async -> CLIOutcome {
+        guard let path = executablePath else {
+            return .failure(.notInstalled)
+        }
+
+        return await withCheckedContinuation { (continuation: CheckedContinuation<CLIOutcome, Never>) in
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: path)
+            process.arguments = arguments
+            process.environment = ProcessInfo.processInfo.environment
+
+            let stdoutPipe = Pipe()
+            let stderrPipe = Pipe()
+            process.standardOutput = stdoutPipe
+            process.standardError = stderrPipe
+            process.standardInput = FileHandle.nullDevice
+
+            let gate = CompletionGate()
+            let timeout = self.timeout
+
+            let stdout = PipeCapture(stdoutPipe)
+            let stderr = PipeCapture(stderrPipe)
+            process.terminationHandler = { finished in
+                let stdoutData = stdout.result()
+                let stderrData = stderr.result()
+                guard gate.claim() else { return }
+                if finished.terminationStatus == 0 {
+                    continuation.resume(returning: .success(stdoutData))
+                } else {
+                    let message = String(decoding: stderrData, as: UTF8.self)
+                    continuation.resume(returning: .failure(.nonZero(code: finished.terminationStatus, stderr: message)))
+                }
+            }
+
+            do {
+                try process.run()
+            } catch {
+                guard gate.claim() else { return }
+                try? stdoutPipe.fileHandleForWriting.close()
+                try? stderrPipe.fileHandleForWriting.close()
+                continuation.resume(returning: .failure(.launchFailed(String(describing: error))))
+                return
+            }
+
+            try? stdoutPipe.fileHandleForWriting.close()
+            try? stderrPipe.fileHandleForWriting.close()
+
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout) {
+                guard process.isRunning else { return }
+                guard gate.claim() else { return }
+                process.terminate()
+                continuation.resume(returning: .failure(.timeout))
+            }
+        }
+    }
+}
+
+private final class CompletionGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var finished = false
+
+    func claim() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if finished { return false }
+        finished = true
+        return true
+    }
+}
+
+private final class PipeCapture: @unchecked Sendable {
+    private let group = DispatchGroup()
+    private var data = Data()
+
+    init(_ pipe: Pipe) {
+        group.enter()
+        DispatchQueue.global(qos: .utility).async {
+            defer { self.group.leave() }
+            while let chunk = try? pipe.fileHandleForReading.read(upToCount: 8192), !chunk.isEmpty {
+                self.data.append(chunk.prefix(max(0, 1024 * 1024 - self.data.count)))
+            }
+        }
+    }
+
+    func result() -> Data {
+        group.wait()
+        return data
+    }
+}

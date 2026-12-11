@@ -1,0 +1,585 @@
+package com.loez.cliprelay
+
+import android.app.AppOpsManager
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import android.os.Process
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/** Foreground service that owns the WebSocket, clipboard watcher, key and keep-alive overlay. */
+class RelayService : Service() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private lateinit var store: ConfigStore
+    private lateinit var clipboard: ClipboardIO
+    private lateinit var overlay: OverlayReader
+    private var watcher: ClipboardWatcher? = null
+    private var client: RelayClient? = null
+    private var cryptoKey: ByteArray? = null
+    private var healerJob: Job? = null
+    private var startupJob: Job? = null
+    private var config: AppConfig = AppConfig()
+
+    @Volatile
+    private var paused = false
+
+    @Volatile
+    private var foregroundMode = false
+
+    @Volatile
+    private var lastNotificationText = "正在启动…"
+
+    override fun onCreate() {
+        super.onCreate()
+        AppContext.install(this)
+        store = ConfigStore(this)
+        NotificationHelper.createChannel(this)
+        RelayState.setPaused(false)
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent == null) {
+            if (store.lastEnabled) startSync() else stopSelf()
+            return if (running.value) START_STICKY else START_NOT_STICKY
+        }
+        when (intent.action) {
+            ACTION_STOP -> {
+                shutdown()
+                return START_NOT_STICKY
+            }
+            ACTION_PAUSE -> if (running.value) setPaused(true) else stopSelf()
+            ACTION_RESUME -> if (running.value) setPaused(false) else stopSelf()
+            ACTION_RELOAD -> if (running.value) restart() else stopSelf()
+            ACTION_NOTIFICATION_MODE -> if (running.value) applyNotificationMode() else stopSelf()
+            ACTION_LOG_ACCESS_GRANTED -> {
+                if (running.value) {
+                    LogBus.log("[授权向导] 服务收到 READ_LOGS 就绪通知，重启日志订阅")
+                    watcher?.restartLogcat()
+                } else {
+                    stopSelf()
+                }
+            }
+            ACTION_KEEPALIVE -> {
+                if (running.value) {
+                    KeepAlive.ensureOverlay(this)
+                    LogBus.log("[保活] 已按磁贴/指令挂载常驻悬浮窗")
+                } else {
+                    startSync()
+                }
+            }
+            else -> startSync()
+        }
+        return if (running.value) START_STICKY else START_NOT_STICKY
+    }
+
+    private fun startSync() {
+        if (running.value) return
+        running.value = true
+        store.lastEnabled = true
+
+        val notify = store.notifyEnabled()
+        if (notify) {
+            if (!Permissions.hasNotifications(this)) {
+                LogBus.log("通知权限未授予，按约定不启用前台服务")
+                running.value = false
+                stopSelf()
+                return
+            }
+            if (!canUseSpecialUse(this)) {
+                LogBus.log("specialUse 前台服务被系统拒绝（appops），停止")
+                running.value = false
+                stopSelf()
+                return
+            }
+            if (!startForegroundSafely("正在启动…")) {
+                running.value = false
+                stopSelf()
+                return
+            }
+        } else {
+            LogBus.log("[通知] 无通知模式：本次启动不调用 startForeground")
+            cancelNotification()
+        }
+
+        config = store.load()
+        RelayState.setConfig(config)
+        RelayState.status(ConnStatus.CONNECTING)
+
+        val errors = ConfigParser.validate(config)
+        if (errors.isNotEmpty()) {
+            LogBus.log("配置不完整，未启动连接：" + errors.joinToString("；"))
+            running.value = false
+            store.lastEnabled = false
+            RelayState.status(ConnStatus.STOPPED)
+            updateNotification("配置不完整，请在应用内填写", false)
+            if (foregroundMode) {
+                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                foregroundMode = false
+            }
+            cancelNotification()
+            stopSelf()
+            return
+        }
+        KeepAlive.ensureOverlay(this)
+        KeepAlive.scheduleWatchdog(this)
+        startHealerLoop()
+        launchBoot(config)
+    }
+
+    private fun launchBoot(config: AppConfig) {
+        startupJob?.cancel()
+        startupJob = scope.launch(Dispatchers.Main.immediate) { boot(config) }
+    }
+
+    private suspend fun boot(config: AppConfig) {
+        try {
+            LogBus.log("派生密钥（Argon2id, 64 MiB, t=3）…")
+            cryptoKey = kotlinx.coroutines.withContext(Dispatchers.IO) { ClipCrypto.deriveKey(config.passphrase, config.token) }
+            LogBus.log("密钥就绪，salt=" + ClipCrypto.tokenSalt(config.token).take(8) + "…")
+
+            clipboard = ClipboardIO(this)
+            overlay = OverlayReader(this, clipboard)
+            val w = ClipboardWatcher(this, clipboard, overlay) { snapshot, source ->
+                onLocalClipboard(snapshot, source)
+            }
+            watcher = w
+            w.start()
+
+            val c = RelayClient(
+                scope,
+                { status, reason -> onConnection(status, reason) },
+                { blob, id -> onRemoteBlob(blob, id) },
+                { message -> onServerError(message) }
+            )
+            client = c
+            c.connect(config.wsUrl(), config.token)
+            updateNotification("连接中…", paused)
+        } catch (t: Throwable) {
+            if (t is kotlinx.coroutines.CancellationException) throw t
+            LogBus.log("启动失败：" + t.javaClass.simpleName)
+            shutdown()
+        }
+    }
+
+    private fun onConnection(status: ConnStatus, reason: String) {
+        RelayState.status(status)
+        when (status) {
+            ConnStatus.CONNECTED -> updateNotification("已连接 · 设备 " + config.device, paused)
+            ConnStatus.RECONNECTING -> updateNotification("重连中…", paused)
+            ConnStatus.CONNECTING -> updateNotification("连接中…", paused)
+            ConnStatus.STOPPED -> Unit
+        }
+    }
+
+    private fun onServerError(message: String) {
+        LogBus.log("服务端错误：" + message)
+    }
+
+    private fun onLocalClipboard(snapshot: ClipSnapshot, source: String) {
+        if (paused) {
+            LogBus.log("暂停中，不发送本地内容")
+            return
+        }
+        val forced = source == "tile" || source == "manual"
+        val copyAction = source == "复制动作"
+        val forceLabel = if (source == "tile") "[磁贴] 强制同步" else "[立即同步]"
+        if (snapshot.kind == ClipSnapshot.Kind.IMAGE && !store.imagesEnabled()) {
+            LogBus.log("图片同步已关闭，跳过：" + snapshot.kind.name)
+            if (forced) keepAliveLog(forceLabel + "：图片同步已关闭")
+            if (copyAction) keepAliveLog("[触发] 复制动作：图片同步已关闭")
+            return
+        }
+        val key = cryptoKey ?: return
+        try {
+            val payload = when (snapshot.kind) {
+                ClipSnapshot.Kind.TEXT -> ClipPayload.Text(snapshot.text ?: return)
+                ClipSnapshot.Kind.IMAGE -> ClipPayload.Image(
+                    "image/png",
+                    snapshot.width,
+                    snapshot.height,
+                    ClipCrypto.b64(snapshot.png ?: return)
+                )
+            }
+            val plain = PayloadCodec.encode(payload)
+            val limit = store.maxPayloadBytes()
+            if (plain.size > limit) {
+                LogBus.log("明文 " + plain.size + " 字节超过上限 " + (limit / 1024 / 1024) + " MiB，未发送")
+                if (forced) keepAliveLog(forceLabel + "：内容超过上限，未发送")
+                return
+            }
+            val blob = ClipCrypto.seal(key, plain)
+            if (blob.n.length + blob.c.length > 8 * 1024 * 1024) {
+                LogBus.log("密文超过 8 MiB，未发送")
+                return
+            }
+            val frame = Wire.pushFrame(config.device, blob)
+            if (client?.send(frame) == true) {
+                RelayState.sync("发送", snapshot.preview())
+                val kindLabel = if (snapshot.kind == ClipSnapshot.Kind.IMAGE) "图片 " else "文本 "
+                if (forced) {
+                    keepAliveLog(forceLabel + "：已发送（" + frame.length + " 字节）")
+                } else if (copyAction) {
+                    keepAliveLog("[触发] 复制动作：已发送（" + frame.length + " 字节）")
+                } else {
+                    LogBus.log("已发送" + kindLabel + "（帧 " + frame.length + " 字节）")
+                }
+                updateNotification("已连接 · 最近发送 " + snapshot.kind.name, paused)
+            } else {
+                if (forced) {
+                    keepAliveLog(forceLabel + "：发送失败（未连接）")
+                } else {
+                    LogBus.log("当前未连接，本地内容未发送：" + snapshot.kind.name)
+                }
+            }
+        } catch (t: Throwable) {
+            LogBus.log("加密或发送失败：" + t.javaClass.simpleName + " " + (t.message ?: ""))
+            if (forced) keepAliveLog(forceLabel + "：失败（" + t.javaClass.simpleName + "）")
+        }
+    }
+
+    private fun onRemoteBlob(blob: WireBlob, id: String?): Boolean {
+        val key = cryptoKey ?: return false
+        if (blob.n.length.toLong() + blob.c.length > 8 * 1024 * 1024) {
+            LogBus.log("收到超限密文，已丢弃")
+            return false
+        }
+        val plain = ClipCrypto.open(key, Blob(blob.n, blob.c))
+        if (plain == null) {
+            LogBus.log("解密失败：口令不一致或密文损坏（id=" + (id ?: "?").take(8) + "）")
+            return false
+        }
+        if (plain.size > store.maxPayloadBytes()) {
+            LogBus.log("收到超限明文，已丢弃")
+            return false
+        }
+        val payload = PayloadCodec.decode(plain)
+        if (payload == null) {
+            LogBus.log("明文不是合法的剪贴板 JSON")
+            return false
+        }
+        if (paused) {
+            LogBus.log("暂停中，忽略接收：")
+            return false
+        }
+        when (payload) {
+            is ClipPayload.Text -> {
+                val bytes = payload.t.toByteArray(Charsets.UTF_8)
+                val limit = store.maxPayloadBytes()
+                if (bytes.size > limit) {
+                    LogBus.log("接收文本超过上限 " + (limit / 1024 / 1024) + " MiB，丢弃")
+                    return false
+                }
+                if (clipboard.writeText(payload.t)) {
+                    RelayState.sync("接收", payload.preview())
+                    LogBus.log("已写入剪贴板（接收）")
+                    updateNotification("已连接 · 已接收", paused)
+                    return true
+                }
+            }
+            is ClipPayload.Image -> {
+                if (!store.imagesEnabled()) {
+                    LogBus.log("图片同步已关闭，丢弃接收图片")
+                    return false
+                }
+                val png = ClipCrypto.unb64(payload.b64)
+                if (png == null) {
+                    LogBus.log("接收图片的 base64 解码失败")
+                    return false
+                }
+                val limit = store.maxPayloadBytes()
+                if (png.size > limit) {
+                    LogBus.log("接收图片 " + png.size + " 字节超过上限 " + (limit / 1024 / 1024) + " MiB，丢弃")
+                    return false
+                }
+                if (clipboard.writeImage(png)) {
+                    RelayState.sync("接收", payload.preview())
+                    LogBus.log("已写入剪贴板（接收）")
+                    updateNotification("已连接 · 已接收", paused)
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private fun setPaused(value: Boolean) {
+        paused = value
+        RelayState.setPaused(value)
+        LogBus.log(if (value) "已暂停：不推送也不写入（连接保持）" else "已恢复同步")
+        val text = if (value) "已暂停 · 连接保持" else "已连接 · 设备 " + config.device
+        updateNotification(text, value)
+    }
+
+    private fun restart() {
+        LogBus.log("配置已更新，重建连接")
+        client?.close()
+        client = null
+        watcher?.stop()
+        watcher = null
+        cryptoKey = null
+        config = store.load()
+        RelayState.setConfig(config)
+        val errors = ConfigParser.validate(config)
+        if (errors.isNotEmpty()) {
+            LogBus.log("新配置不完整：" + errors.joinToString("；"))
+            updateNotification("配置不完整，请在应用内填写", paused)
+            return
+        }
+        launchBoot(config)
+    }
+
+    private fun shutdown() {
+        startupJob?.cancel()
+        store.lastEnabled = false
+        running.value = false
+        healerJob?.cancel()
+        healerJob = null
+        if (foregroundMode) {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            foregroundMode = false
+        }
+        cancelNotification()
+        KeepAlive.hideOverlay()
+        watcher?.stop()
+        watcher = null
+        client?.close()
+        client = null
+        cryptoKey = null
+        paused = false
+        RelayState.reset()
+        LogBus.log("服务已停止（前台通知与常驻悬浮窗已移除）")
+        if (foregroundMode) {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            foregroundMode = false
+        }
+        cancelNotification()
+        stopSelf()
+    }
+
+    private fun startHealerLoop() {
+        if (healerJob?.isActive == true) return
+        healerJob = scope.launch {
+            while (isActive) {
+                delay(30_000)
+                AccessibilityHealer.checkAndHeal(this@RelayService, "service_30s")
+            }
+        }
+    }
+
+    private fun updateNotification(text: String, paused: Boolean) {
+        lastNotificationText = text
+        if (!store.notifyEnabled()) return
+        if (!foregroundMode) return
+        NotificationHelper.update(this, text, paused)
+    }
+
+    private fun applyNotificationMode() {
+        if (!running.value) return
+        if (store.notifyEnabled()) {
+            if (!Permissions.hasNotifications(this)) {
+                LogBus.log("[通知] 未授予通知权限，无法开启常驻通知")
+                return
+            }
+            if (!canUseSpecialUse(this)) {
+                LogBus.log("[通知] specialUse 被系统拒绝，无法开启常驻通知")
+                return
+            }
+            if (foregroundMode) {
+                NotificationHelper.update(this, lastNotificationText, paused)
+                LogBus.log("[通知] 常驻通知已开启，仅刷新内容")
+            } else if (startForegroundSafely(lastNotificationText)) {
+                LogBus.log("[通知] 常驻通知已开启（startForeground specialUse）")
+            } else {
+                LogBus.log("[通知] 开启常驻通知失败")
+            }
+        } else {
+            if (foregroundMode) {
+                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                foregroundMode = false
+            }
+            cancelNotification()
+            LogBus.log("[通知] 常驻通知已关闭，不再调用 startForeground")
+        }
+    }
+
+    private fun cancelNotification() {
+        try {
+            NotificationManagerCompat.from(this).cancel(NotificationHelper.NOTIFICATION_ID)
+        } catch (t: Throwable) {
+            // no notification posted
+        }
+    }
+
+    private fun startForegroundSafely(text: String): Boolean {
+        return try {
+            val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MANIFEST
+            } else {
+                0
+            }
+            ServiceCompat.startForeground(
+                this,
+                NotificationHelper.NOTIFICATION_ID,
+                NotificationHelper.build(this, text, paused),
+                type
+            )
+            foregroundMode = true
+            lastNotificationText = text
+            true
+        } catch (security: SecurityException) {
+            LogBus.log("startForeground 被拒绝：" + (security.message ?: ""))
+            false
+        } catch (t: Throwable) {
+            LogBus.log("startForeground 失败：" + t.javaClass.simpleName + " " + (t.message ?: ""))
+            false
+        }
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        keepAliveLog("[保活] 最近任务被划掉（onTaskRemoved），排 2 秒恢复广播")
+        KeepAlive.scheduleRestart(this, 2000)
+        super.onTaskRemoved(rootIntent)
+    }
+
+    override fun onDestroy() {
+        healerJob?.cancel()
+        healerJob = null
+        KeepAlive.hideOverlay()
+        watcher?.stop()
+        watcher = null
+        client?.close()
+        client = null
+        running.value = false
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    companion object {
+        const val ACTION_START = "com.loez.cliprelay.action.START"
+        const val ACTION_STOP = "com.loez.cliprelay.action.STOP"
+        const val ACTION_PAUSE = "com.loez.cliprelay.action.PAUSE"
+        const val ACTION_RESUME = "com.loez.cliprelay.action.RESUME"
+        const val ACTION_RELOAD = "com.loez.cliprelay.action.RELOAD"
+        const val ACTION_LOG_ACCESS_GRANTED = "com.loez.cliprelay.action.LOG_ACCESS_GRANTED"
+        const val ACTION_KEEPALIVE = "com.loez.cliprelay.action.KEEPALIVE"
+        const val ACTION_NOTIFICATION_MODE = "com.loez.cliprelay.action.NOTIFICATION_MODE"
+
+        val running = MutableStateFlow(false)
+
+        /** Idempotent: the notification listener, tile, alarm receiver and watchdog all call this. */
+        @Synchronized
+        fun ensureRunning(context: Context): Boolean {
+            if (running.value) return true
+            keepAliveLog("[保活] ensureRunning：服务未运行，准备启动")
+            return start(context)
+        }
+
+        /** System callbacks may restore a previously enabled relay. */
+        fun restoreIfEnabled(context: Context): Boolean {
+            if (!ConfigStore(context).lastEnabled) return false
+            return ensureRunning(context)
+        }
+
+        fun showKeepAlive(context: Context) {
+            if (!running.value) return
+            send(context, ACTION_KEEPALIVE)
+        }
+
+        fun start(context: Context): Boolean {
+            val store = ConfigStore(context)
+            val notify = store.notifyEnabled()
+            if (notify && !Permissions.hasNotifications(context)) {
+                LogBus.log("未授予通知权限，不启动前台服务")
+                return false
+            }
+            if (notify && !canUseSpecialUse(context)) {
+                LogBus.log("specialUse 前台服务权限被拒绝（appops），不启动")
+                return false
+            }
+            return try {
+                val intent = Intent(context, RelayService::class.java).setAction(ACTION_START)
+                if (notify) {
+                    ContextCompat.startForegroundService(context, intent)
+                    LogBus.log("[通知] 以 startForegroundService 启动")
+                } else {
+                    context.startService(intent)
+                    LogBus.log("[通知] 以 startService 启动（无通知模式）")
+                }
+                true
+            } catch (t: Throwable) {
+                LogBus.log(
+                    "启动服务失败（notify=" + notify + "）：" +
+                        t.javaClass.name + " " + (t.message ?: "")
+                )
+                false
+            }
+        }
+
+        fun stop(context: Context) {
+            send(context, ACTION_STOP)
+        }
+
+        fun pause(context: Context) {
+            send(context, ACTION_PAUSE)
+        }
+
+        fun resume(context: Context) {
+            send(context, ACTION_RESUME)
+        }
+
+        fun reload(context: Context) {
+            send(context, ACTION_RELOAD)
+        }
+
+        fun onLogAccessGranted(context: Context) {
+            if (!running.value) return
+            send(context, ACTION_LOG_ACCESS_GRANTED)
+        }
+
+        fun applyNotificationMode(context: Context) {
+            if (!running.value) return
+            send(context, ACTION_NOTIFICATION_MODE)
+        }
+
+        private fun send(context: Context, action: String) {
+            try {
+                context.startService(Intent(context, RelayService::class.java).setAction(action))
+            } catch (t: Throwable) {
+                LogBus.log("服务指令发送失败（" + action + "）：" + t.javaClass.simpleName)
+            }
+        }
+
+        /** Android 14+ gates special-use FGS through appops; deny means we must not run. */
+        fun canUseSpecialUse(context: Context): Boolean {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return true
+            return try {
+                val ops = context.getSystemService(AppOpsManager::class.java)
+                val mode = ops.unsafeCheckOpNoThrow(
+                    "android:foreground_service_special_use",
+                    Process.myUid(),
+                    context.packageName
+                )
+                mode == AppOpsManager.MODE_ALLOWED || mode == AppOpsManager.MODE_DEFAULT
+            } catch (t: Throwable) {
+                LogBus.log("specialUse appops 检查异常，按允许处理：" + t.javaClass.simpleName)
+                true
+            }
+        }
+    }
+}

@@ -1,0 +1,31 @@
+[package]
+name = "cliprelay-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "ClipRelay clipboard agent for macOS, Windows and Linux"
+
+[[bin]]
+name = "cliprelay"
+path = "src/main.rs"
+
+[dependencies]
+cliprelay-protocol = { path = "../protocol" }
+arboard = "3"
+base64.workspace = true
+clap = { version = "4", features = ["derive", "env"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+tokio-tungstenite = { version = "0.24", features = ["connect", "rustls-tls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+tracing.workspace = true
+tracing-subscriber.workspace = true
+fs2 = "0.4"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSPasteboard"] }

@@ -1,0 +1,180 @@
+package com.loez.cliprelay
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import java.util.concurrent.TimeUnit
+
+/**
+ * One WebSocket to the relay. Text frames only; reconnect uses exponential
+ * backoff 0.5 s -> 30 s. Frames are applied at most once by id.
+ */
+class RelayClient(
+    private val scope: CoroutineScope,
+    private val onStatus: (ConnStatus, String) -> Unit,
+    private val onRemoteBlob: (WireBlob, String?) -> Boolean,
+    private val onServerError: (String) -> Unit
+) {
+    private val http = OkHttpClient.Builder()
+        .pingInterval(25, TimeUnit.SECONDS)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(0, TimeUnit.MILLISECONDS)
+        .build()
+
+    private val appliedIds = LinkedHashSet<String>()
+    private var socket: WebSocket? = null
+    private var url = ""
+    private var token = ""
+    private var attempts = 0
+    private var generation = 0
+    private var closed = true
+    private var reconnectJob: Job? = null
+
+    @Synchronized
+    fun connect(url: String, token: String) {
+        this.url = url
+        this.token = token
+        this.closed = false
+        this.attempts = 0
+        open()
+    }
+
+    @Synchronized
+    fun close() {
+        closed = true
+        generation++
+        reconnectJob?.cancel()
+        reconnectJob = null
+        try {
+            socket?.close(1000, "client stop")
+        } catch (t: Throwable) {
+            // ignore
+        }
+        socket = null
+        onStatus(ConnStatus.STOPPED, "")
+    }
+
+    @Synchronized
+    fun send(text: String): Boolean {
+        val current = socket ?: return false
+        return try {
+            current.send(text)
+        } catch (t: Throwable) {
+            false
+        }
+    }
+
+    @Synchronized
+    private fun open() {
+        if (closed) return
+        val gen = ++generation
+        onStatus(ConnStatus.CONNECTING, "连接中")
+        LogBus.log("WebSocket 连接：" + url)
+        val request = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer " + token)
+            .build()
+        val listener = object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                synchronized(this@RelayClient) {
+                    if (gen != generation) return
+                    attempts = 0
+                    socket = webSocket
+                }
+                LogBus.log("WebSocket 已连接")
+                onStatus(ConnStatus.CONNECTED, "已连接")
+            }
+
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                if (gen != generation) return
+                handleFrame(text)
+            }
+
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                try {
+                    webSocket.close(1000, null)
+                } catch (t: Throwable) {
+                    // ignore
+                }
+            }
+
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                LogBus.log("WebSocket 关闭 code=" + code + " " + reason)
+                if (gen == generation) scheduleReconnect("连接关闭")
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                LogBus.log("WebSocket 失败：" + t.javaClass.simpleName + " " + (t.message ?: ""))
+                if (gen == generation) scheduleReconnect(t.javaClass.simpleName)
+            }
+        }
+        socket = http.newWebSocket(request, listener)
+    }
+
+    private fun handleFrame(text: String) {
+        val frame = Wire.parse(text)
+        if (frame == null) {
+            LogBus.log("忽略无法解析的帧")
+            return
+        }
+        when (frame.type) {
+            "welcome" -> {
+                if (frame.blob == null) {
+                    LogBus.log("已同步（房间暂无历史内容）")
+                } else {
+                    deliver(frame)
+                }
+            }
+            "push" -> deliver(frame)
+            "pong" -> Unit
+            "error" -> onServerError(frame.error ?: "unknown error")
+            else -> LogBus.log("忽略未知帧类型：" + frame.type)
+        }
+    }
+
+    private fun deliver(frame: IncomingFrame) {
+        val blob = frame.blob ?: return
+        if (frame.id.isNotEmpty() && appliedIds.contains(frame.id)) {
+            LogBus.log("重复帧，忽略 id=" + frame.id.take(8))
+            return
+        }
+        if (frame.device != null) LogBus.log("收到来自 " + frame.device + " 的加密内容")
+        if (onRemoteBlob(blob, frame.id) && frame.id.isNotEmpty()) remember(frame.id)
+    }
+
+    private fun remember(id: String): Boolean {
+        if (appliedIds.contains(id)) return false
+        appliedIds.add(id)
+        if (appliedIds.size > 512) {
+            val iterator = appliedIds.iterator()
+            if (iterator.hasNext()) {
+                iterator.next()
+                iterator.remove()
+            }
+        }
+        return true
+    }
+
+    @Synchronized
+    private fun scheduleReconnect(reason: String) {
+        if (closed) return
+        if (reconnectJob?.isActive == true) return
+        val delayMs = minOf(30_000L, 500L * (1L shl minOf(attempts, 6)))
+        attempts++
+        socket = null
+        onStatus(ConnStatus.RECONNECTING, reason)
+        LogBus.log("断线（" + reason + "），" + delayMs + " ms 后重连，第 " + attempts + " 次")
+        reconnectJob = scope.launch {
+            delay(delayMs)
+            synchronized(this@RelayClient) {
+                if (!closed) open()
+            }
+        }
+    }
+}

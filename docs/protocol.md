@@ -1,0 +1,207 @@
+# ClipRelay wire protocol v1
+
+Status: stable enough to build clients against. Anything not described here is
+an implementation detail and may change.
+
+## 1. Model
+
+~~~
+device A ──┐                        ┌── device B (macOS)
+           ├── wss://relay/ws ──────┤
+device C ──┘   (sealed blobs only)  └── device D (Android)
+~~~
+
+* One **room token** == one room. Every device that presents the same token
+  joins the same room and sees the same clipboard stream.
+* The relay is a **dumb fan-out**. It stores exactly one value per room (the
+  latest sealed blob) so a device that was offline catches up on reconnect.
+* **All clipboard content is encrypted on the client.** The relay sees only
+  base64 blobs. A stolen relay disk or a curious operator learns nothing about
+  clipboard contents.
+
+## 2. Transport
+
+* WebSocket over TLS: **GET /ws?device=NAME**
+* Auth header: **Authorization: Bearer <room-token>** (required; credentials in query parameters are rejected).
+* Token minimum length 16 characters, recommended 32+ random bytes, base64url.
+* The server answers with **401** when the header is absent and **400** when the
+  token is too short.
+* Server-to-client keepalive: WebSocket **ping** every 25 s. Clients should
+  answer with **pong** (the browser/WS library usually does this automatically)
+  and are considered gone after two missed rounds.
+* Non-WS endpoints: **GET /healthz** returns the literal text **ok**;
+  **GET /** returns a short human-readable banner; **GET /status** returns the
+  aggregate JSON below.
+
+### 2.1 GET /status (unauthenticated, aggregate only)
+
+~~~
+{"service":"cliprelay-server","version":"0.1.0","protocol":1,
+ "uptime_s":49,"rooms":1,"online_devices":1,"max_blob_bytes":8388608,
+ "last_fanout_ms":0,"last_fanout_ago_s":null,"last_activity_ago_s":41}
+~~~
+
+Deliberately unauthenticated, so it must never leak room ids, tokens or device
+names: counts and timestamps only. **last_fanout_ms** is 0 until the first
+fan-out after process start; the two ***_ago_s** fields are null in that case.
+Dashboards poll it; nothing in the sync path depends on it.
+
+## 3. Authentication and rooms
+
+The relay never persists tokens. On connect it computes
+
+~~~
+room_id = hex(sha256(token))[0..24]
+~~~
+
+and routes the socket to that room. Two consequences:
+
+1. Restarting the relay loses the latest value but not the room membership —
+   membership is implicit in the token.
+2. Rotating the token is a "new room": all devices must be updated together.
+   That is the intended emergency stop (leaked token = new token, done).
+
+Every peer in a room receives every push except its own (the server filters by
+connection id, so a device never sees an echo of what it just sent).
+
+## 4. Frames
+
+All frames are UTF-8 JSON, one object per WebSocket text message.
+
+~~~
+{
+  "v": 1,
+  "type": "push" | "welcome" | "pong" | "error",
+  "id": "6f1a...",          // 128-bit hex, sender-generated
+  "ts": 1765100000123,       // unix ms, sender clock
+  "device": "macbook",       // optional, sender display name
+  "seq": 42,                 // optional, server-assigned per room
+  "blob": { "n": "...", "c": "..." },
+  "error": "payload too large"
+}
+~~~
+
+Unknown fields must be ignored. Unknown **type** values must be ignored (that is
+how v1 clients survive a v2 server).
+
+### 4.1 welcome (server -> client, once, on connect)
+
+~~~
+{"v":1,"type":"welcome","id":"...","ts":...,"seq":12,"blob":{"n":"...","c":"..."}}
+~~~
+
+**seq** is the last sequence number the room has handed out; **blob** is the most
+recent sealed payload. It is absent only when the room never received a push,
+or the room cache expired or was evicted. A client that just started
+(or just woke up) applies this blob immediately: that is the "phone was killed
+in the background, reconnect, clipboard catches up" path.
+
+### 4.2 push (client -> server, then server -> every other client)
+
+Client sends **type=push** with a **blob** and no **seq**. The server
+
+1. rejects it if **v != 1** or the blob exceeds the size limit,
+2. increments the room counter, stamps **seq** and **device**,
+3. stores it as the room's latest value,
+4. forwards the stamped frame to all other peers.
+
+The frame a peer receives is the sender's frame plus **seq**. Peers must treat
+**id** as an idempotency key: applying the same id twice is a no-op.
+
+### 4.3 pong
+
+Clients may answer a server ping with a **pong** frame; the server replies to a
+client **pong** with its own **pong**. Purely diagnostic.
+
+### 4.4 error
+
+~~~
+{"v":1,"type":"error","error":"payload too large: 9437184 > 8388608 bytes"}
+~~~
+
+The connection stays open; the offending frame is dropped.
+
+## 5. Sealed payload
+
+Inside **blob**, before encryption:
+
+~~~
+{ "k": "text",  "t": "hello 世界" }
+{ "k": "image", "mime": "image/png", "w": 2560, "h": 1440, "b64": "iVBOR..." }
+~~~
+
+Text is JSON-escaped UTF-8, so newlines, emoji and CJK round-trip exactly.
+Images are always **PNG** on the wire, whatever the platform clipboard held, so
+every receiver can decode without platform-specific codecs.
+
+## 6. Cryptography
+
+~~~
+key    = Argon2id(passphrase, salt = hex(sha256(token)), m=64MiB, t=3, p=1, len=32)
+nonce  = 24 random bytes per message
+ct     = XChaCha20-Poly1305(key, nonce, plaintext)
+blob.n = base64(nonce)
+blob.c = base64(ct || 16-byte tag)
+~~~
+
+* The salt is derived from the token so a device only needs two secrets:
+  token + passphrase. Both are required.
+* XChaCha20 gives a 24-byte nonce, so random nonces are safe without counters.
+* A failed decrypt means wrong passphrase or a corrupted blob: report it and
+  keep the connection, do not retry the same blob.
+* The relay cannot verify the ciphertext, which is the point. An attacker with
+  full control of the relay can drop or replay frames, but cannot read or forge
+  them: v1 does not authenticate outer frame metadata or prevent relay replay. The id only suppresses accidental duplicate delivery.
+
+### 6.1 Why both a token and a passphrase
+
+* **Token** = authorization. Whoever has it can join the room and burn CPU on
+  the relay. Rotate it to evict a device.
+* **Passphrase** = confidentiality. It never leaves the device and never
+  appears in the WebSocket URL, so a relay that logs query strings still learns
+  nothing.
+
+## 7. Limits
+
+| Knob | Default | Where |
+| --- | --- | --- |
+| max sealed blob on the wire | 8 MiB | CLIPRELAY_MAX_BLOB_BYTES |
+| max plaintext per message | 2 MiB | client **--max-bytes** |
+| text length | counts against the same limit | client |
+| reconnect backoff | 0.5 s .. 30 s, doubling | client |
+| poll interval | 300 ms | client **--interval-ms** |
+
+Plaintext size is the serialized UTF-8 payload JSON before encryption. Sealed size is the combined base64 nonce and ciphertext length. Under resource pressure the relay may evict inactive rooms or coalesce pending updates to the latest value.
+
+Oversized payloads are dropped **client side** before sealing when possible, so
+the phone never has to serialize what it cannot send.
+
+## 8. Reconnect and duplicate suppression
+
+Clients remember a SHA-256 of the last value they either sent or applied. The
+poller skips anything hashing to that value, which prevents the classic
+ping-pong loop (A applies B's text, poller sees new text, pushes it back).
+
+On reconnect the client receives **welcome**; if the blob's id equals the last
+applied id, it is skipped.
+
+## 9. Versioning
+
+* **v** is the protocol major version. v1 servers refuse other values with an
+  error frame.
+* Additive changes (new optional fields, new frame types) stay in v1; clients
+  ignore what they do not know.
+* Anything that changes key derivation or byte layout bumps **v**.
+
+## 10. Conformance checklist for a new client
+
+1. Connect with a bearer token, send **device** in the query string.
+2. Derive the key once at startup (Argon2id is deliberately slow).
+3. Apply **welcome.blob** if present.
+4. On local clipboard change: seal, wrap in **push**, send.
+5. On **push**: decrypt, apply to clipboard, remember hash and id.
+6. Ignore own echo (the server filters it, but do not rely on it).
+7. Reconnect with exponential backoff; re-derive nothing.
+8. Never send plaintext, never log plaintext, never put the passphrase in argv.
+
+On desktop reconnect, a pending local change takes priority over the welcome snapshot. Pausing invalidates previously queued changes.

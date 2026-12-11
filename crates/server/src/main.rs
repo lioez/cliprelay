@@ -1,0 +1,452 @@
+//! ClipRelay relay server.
+//!
+//! Room model: one bearer token == one room. The server never stores a token,
+//! only its sha256 prefix (the room id), and never sees plaintext: clients seal
+//! payloads with a key derived from (passphrase, token).
+//!
+//! Deliberately stateless on disk: the only state is "last blob per room", kept
+//! in memory so a device that reconnects (phone killed in background) still
+//! receives the most recent clipboard value.
+
+use std::{collections::HashMap, net::SocketAddr, sync::Arc, time::Duration};
+
+use axum::{
+    extract::{
+        ws::{Message, WebSocket, WebSocketUpgrade},
+        Query, Request, State,
+    },
+    http::{HeaderMap, StatusCode},
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
+    routing::get,
+    Router,
+};
+use cliprelay_protocol::{now_ms, room_id, Frame, FrameType, PROTOCOL_VERSION};
+use futures_util::{Sink, SinkExt, StreamExt};
+use tokio::sync::{watch, Mutex};
+
+const DEFAULT_PORT: u16 = 8080;
+const DEFAULT_MAX_BLOB_BYTES: usize = 8 * 1024 * 1024;
+const PING_INTERVAL: Duration = Duration::from_secs(25);
+
+#[derive(Default)]
+struct Room {
+    seq: u64,
+    /// Last value in the room. Deliberately survives an empty peer set: a
+    /// single-device room (phone killed by its battery manager) must still get
+    /// the value that arrived while it was gone.
+    latest: Option<Arc<Frame>>,
+    /// Unix ms of the last connect or push. Used to expire cold rooms.
+    last_activity: i64,
+    peers: HashMap<String, watch::Sender<Option<Arc<Frame>>>>,
+}
+
+impl Room {
+    fn welcome(&self) -> Frame {
+        Frame::welcome(self.seq, self.latest.as_deref())
+    }
+}
+
+/// Cold rooms (no peers) keep their last value for this long, then are dropped.
+const ROOM_TTL_MS: i64 = 24 * 60 * 60 * 1000;
+const PRUNE_INTERVAL: Duration = Duration::from_secs(10 * 60);
+
+struct App {
+    rooms: Mutex<HashMap<String, Room>>,
+    max_blob_bytes: usize,
+    /// Process start, for the read-only /status card.
+    started: std::time::Instant,
+    /// Unix ms of the most recent fan-out, or 0 when nothing has been relayed
+    /// since this process started. Deliberately aggregate: no room ids, no
+    /// device names, so /status can stay unauthenticated.
+    last_fanout_ms: std::sync::atomic::AtomicI64,
+}
+
+#[tokio::main]
+async fn main() {
+    // This binary has no argument parser on purpose, but --version / --help are
+    // handled explicitly: a deploy script that runs "cliprelay-server --version"
+    // would otherwise start a relay and hang the script.
+    for arg in std::env::args().skip(1) {
+        match arg.as_str() {
+            "--version" | "-V" => {
+                println!("cliprelay-server {}", env!("CARGO_PKG_VERSION"));
+                return;
+            }
+            "--help" | "-h" => {
+                println!(
+                    "cliprelay-server {}\n\nEnv: CLIPRELAY_BIND, CLIPRELAY_PORT, CLIPRELAY_MAX_BLOB_BYTES, RUST_LOG\nServes GET /healthz, GET /ws?device=NAME",
+                    env!("CARGO_PKG_VERSION")
+                );
+                return;
+            }
+            _ => {}
+        }
+    }
+
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "cliprelay_server=info".into()),
+        )
+        .init();
+
+    let port = std::env::var("CLIPRELAY_PORT")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(DEFAULT_PORT);
+    let bind = std::env::var("CLIPRELAY_BIND").unwrap_or_else(|_| "0.0.0.0".to_string());
+    let max_blob_bytes = std::env::var("CLIPRELAY_MAX_BLOB_BYTES")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(DEFAULT_MAX_BLOB_BYTES)
+        .min(DEFAULT_MAX_BLOB_BYTES);
+
+    let app = Arc::new(App {
+        rooms: Mutex::new(HashMap::new()),
+        max_blob_bytes,
+        started: std::time::Instant::now(),
+        last_fanout_ms: std::sync::atomic::AtomicI64::new(0),
+    });
+
+    // Auth runs as a route layer, not as the first line of `ws_handler`, so a
+    // plain HTTP GET /ws (no Upgrade header) still answers 401/400 instead of
+    // the bare 400 `WebSocketUpgrade` rejects with before the handler runs.
+    let ws_routes = Router::new()
+        .route("/ws", get(ws_handler))
+        .route_layer(middleware::from_fn(require_token));
+
+    let router = Router::new()
+        .route("/healthz", get(|| async { "ok" }))
+        .route("/status", get(status))
+        .route("/", get(root))
+        .merge(ws_routes)
+        .with_state(Arc::clone(&app));
+
+    let addr: SocketAddr = format!("{bind}:{port}")
+        .parse()
+        .expect("invalid bind address");
+    tracing::info!(
+        %addr,
+        max_blob_bytes,
+        protocol = PROTOCOL_VERSION,
+        "cliprelay server listening"
+    );
+
+    tokio::spawn(prune_rooms(Arc::clone(&app)));
+
+    let listener = tokio::net::TcpListener::bind(addr)
+        .await
+        .expect("failed to bind listener");
+    axum::serve(listener, router)
+        .with_graceful_shutdown(shutdown_signal())
+        .await
+        .expect("server error");
+}
+
+async fn root() -> impl IntoResponse {
+    format!(
+        "cliprelay relay v{PROTOCOL_VERSION}
+GET /ws?device=NAME
+Authorization: Bearer <room-token>
+"
+    )
+}
+
+/// Read-only aggregate view for dashboards. Intentionally unauthenticated, so
+/// it must never leak room ids, tokens or device names: counts and timestamps
+/// only. Keeping the fields flat and stable makes it trivial to scrape.
+async fn status(State(app): State<Arc<App>>) -> impl IntoResponse {
+    let (rooms, online_devices, last_activity) = {
+        let rooms = app.rooms.lock().await;
+        let online: usize = rooms.values().map(|r| r.peers.len()).sum();
+        let last = rooms.values().map(|r| r.last_activity).max().unwrap_or(0);
+        (rooms.len(), online, last)
+    };
+    let last_fanout = app
+        .last_fanout_ms
+        .load(std::sync::atomic::Ordering::Relaxed);
+    let now = now_ms();
+
+    let body = serde_json::json!({
+        "service": "cliprelay-server",
+        "version": env!("CARGO_PKG_VERSION"),
+        "protocol": PROTOCOL_VERSION,
+        "uptime_s": app.started.elapsed().as_secs(),
+        "rooms": rooms,
+        "online_devices": online_devices,
+        "max_blob_bytes": app.max_blob_bytes,
+        // 0 == nothing relayed since process start
+        "last_fanout_ms": last_fanout,
+        "last_fanout_ago_s": if last_fanout == 0 { None } else { Some((now - last_fanout) / 1000) },
+        "last_activity_ago_s": if last_activity == 0 { None } else { Some((now - last_activity) / 1000) },
+    });
+
+    (
+        [(axum::http::header::CONTENT_TYPE, "application/json")],
+        body.to_string(),
+    )
+}
+
+async fn shutdown_signal() {
+    let _ = tokio::signal::ctrl_c().await;
+    tracing::info!("shutting down");
+}
+
+fn bearer(headers: &HeaderMap) -> Option<String> {
+    if let Some(v) = headers.get(axum::http::header::AUTHORIZATION) {
+        if let Ok(s) = v.to_str() {
+            if let Some(rest) = s.strip_prefix("Bearer ") {
+                let t = rest.trim();
+                if !t.is_empty() {
+                    return Some(t.to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Shared bearer-token gate for the websocket route.
+///
+/// Runs before `WebSocketUpgrade` is extracted so that an unauthenticated
+/// request never reaches the upgrade path and always sees 401.
+async fn require_token(req: Request, next: Next) -> Response {
+    if Query::<HashMap<String, String>>::try_from_uri(req.uri())
+        .is_ok_and(|params| params.contains_key("token"))
+    {
+        return (StatusCode::UNAUTHORIZED, "use the Authorization header").into_response();
+    }
+    match bearer(req.headers()) {
+        Some(token) if token.len() >= 16 => next.run(req).await,
+        Some(_) => (StatusCode::BAD_REQUEST, "token must be at least 16 chars").into_response(),
+        None => (StatusCode::UNAUTHORIZED, "missing bearer token").into_response(),
+    }
+}
+
+async fn ws_handler(
+    ws: WebSocketUpgrade,
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let Some(token) = bearer(&headers) else {
+        return (StatusCode::UNAUTHORIZED, "missing bearer token").into_response();
+    };
+    if token.len() < 16 {
+        return (StatusCode::BAD_REQUEST, "token must be at least 16 chars").into_response();
+    }
+    let device = query
+        .get("device")
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty() && s.len() <= 64)
+        .unwrap_or_else(|| "unknown".to_string());
+
+    let room = room_id(&token);
+    ws.max_message_size(app.max_blob_bytes.saturating_add(64 * 1024))
+        .on_upgrade(move |socket| handle_socket(socket, app, room, device))
+        .into_response()
+}
+
+async fn handle_socket(socket: WebSocket, app: Arc<App>, room: String, device: String) {
+    let (mut sink, mut stream) = socket.split();
+    let (tx, mut rx) = watch::channel(None);
+    let peer_id = format!("{device}#{}", cliprelay_protocol::random_id());
+
+    let (welcome, peers) = {
+        let mut rooms = app.rooms.lock().await;
+        if rooms.values().map(|room| room.peers.len()).sum::<usize>() >= 64 {
+            return;
+        }
+        if rooms.len() >= 128 && !rooms.contains_key(&room) {
+            let cold = rooms
+                .iter()
+                .filter(|(_, r)| r.peers.is_empty())
+                .min_by_key(|(_, r)| r.last_activity)
+                .map(|(key, _)| key.clone());
+            if let Some(key) = cold {
+                rooms.remove(&key);
+            } else {
+                return;
+            }
+        }
+        let entry = rooms.entry(room.clone()).or_default();
+        entry.peers.insert(peer_id.clone(), tx.clone());
+        entry.last_activity = now_ms();
+        (entry.welcome(), entry.peers.len())
+    };
+
+    tracing::info!(%room, %device, peers, "peer connected");
+
+    if send_frame(&mut sink, &welcome).await.is_err() {
+        unregister(&app, &room, &peer_id).await;
+        return;
+    }
+
+    let mut ping = tokio::time::interval(PING_INTERVAL);
+    ping.tick().await;
+    let mut last_pong = tokio::time::Instant::now();
+
+    loop {
+        tokio::select! {
+            incoming = stream.next() => {
+                let Some(Ok(msg)) = incoming else { break };
+                match msg {
+                    Message::Text(text) => {
+                        match serde_json::from_str::<Frame>(text.as_str()) {
+                            Ok(frame) => {
+                                if let Err(reason) = dispatch(&app, &room, &device, &peer_id, frame).await {
+                                    let _ = send_frame(&mut sink, &Frame::error(reason)).await;
+                                }
+                            }
+                            Err(e) => {
+                                let _ = send_frame(&mut sink, &Frame::error(format!("bad json: {e}"))).await;
+                            }
+                        }
+                    }
+                    Message::Ping(payload) => {
+                        let Ok(()) = send_message(&mut sink, Message::Pong(payload)).await else { break };
+                    }
+                    Message::Pong(_) => last_pong = tokio::time::Instant::now(),
+                    Message::Close(_) => break,
+                    _ => {}
+                }
+            }
+            outbound = rx.changed() => {
+                if outbound.is_err() { break; }
+                let Some(frame) = rx.borrow_and_update().clone() else { continue };
+                if send_frame(&mut sink, &frame).await.is_err() {
+                    break;
+                }
+            }
+            _ = ping.tick() => {
+                if last_pong.elapsed() > PING_INTERVAL * 2 { break; }
+                if send_message(&mut sink, Message::Ping(Vec::new().into())).await.is_err() {
+                    break;
+                }
+            }
+        }
+    }
+
+    unregister(&app, &room, &peer_id).await;
+    tracing::info!(%room, %device, "peer disconnected");
+}
+
+async fn dispatch(
+    app: &Arc<App>,
+    room: &str,
+    device: &str,
+    peer_id: &str,
+    mut frame: Frame,
+) -> Result<(), String> {
+    if frame.v != PROTOCOL_VERSION {
+        return Err(format!("unsupported protocol version {}", frame.v));
+    }
+    match frame.kind {
+        FrameType::Push => {
+            let Some(blob) = frame.blob.as_ref() else {
+                return Err("push without blob".into());
+            };
+            if blob.wire_len() > app.max_blob_bytes {
+                return Err(format!(
+                    "payload too large: {} > {} bytes",
+                    blob.wire_len(),
+                    app.max_blob_bytes
+                ));
+            }
+            let mut rooms = app.rooms.lock().await;
+            if frame.id.len() > 64 {
+                return Err("frame id too long".into());
+            }
+            frame.error = None;
+            let bytes = blob.wire_len();
+            let mut cached: usize = rooms
+                .iter()
+                .filter(|(key, _)| key.as_str() != room)
+                .filter_map(|(_, r)| r.latest.as_ref()?.blob.as_ref())
+                .map(|b| b.wire_len())
+                .sum();
+            while cached.saturating_add(bytes) > 128 * 1024 * 1024 {
+                let cold = rooms
+                    .iter()
+                    .filter(|(_, r)| r.peers.is_empty())
+                    .min_by_key(|(_, r)| r.last_activity)
+                    .map(|(key, _)| key.clone());
+                let Some(key) = cold else {
+                    return Err("relay cache full".into());
+                };
+                if let Some(old) = rooms.remove(&key).and_then(|r| r.latest) {
+                    cached -= old.blob.as_ref().map_or(0, |b| b.wire_len());
+                }
+            }
+            let entry = rooms.get_mut(room).ok_or("room closed")?;
+            entry.seq += 1;
+            let seq = entry.seq;
+            frame.seq = Some(seq);
+            frame.device = Some(device.to_string());
+            let frame = Arc::new(frame);
+            entry.latest = Some(frame.clone());
+            entry.last_activity = now_ms();
+            for (id, peer) in entry.peers.iter() {
+                if id != peer_id {
+                    peer.send_replace(Some(frame.clone()));
+                }
+            }
+            drop(rooms);
+            app.last_fanout_ms
+                .store(now_ms(), std::sync::atomic::Ordering::Relaxed);
+            tracing::debug!(%room, %device, seq, bytes, "fan-out");
+            Ok(())
+        }
+        FrameType::Pong => Ok(()),
+        other => Err(format!("unexpected frame type {other:?}")),
+    }
+}
+
+async fn send_frame<S>(sink: &mut S, frame: &Frame) -> Result<(), ()>
+where
+    S: Sink<Message> + Unpin,
+{
+    let text = serde_json::to_string(frame).map_err(|_| ())?;
+    send_message(sink, Message::Text(text.into())).await
+}
+
+async fn send_message<S: Sink<Message> + Unpin>(sink: &mut S, message: Message) -> Result<(), ()> {
+    tokio::time::timeout(PING_INTERVAL, sink.send(message))
+        .await
+        .map_err(|_| ())?
+        .map_err(|_| ())
+}
+
+/// Drops empty rooms whose last activity is older than ROOM_TTL_MS, so an
+/// abandoned token cannot pin memory forever.
+async fn prune_rooms(app: Arc<App>) {
+    let mut ticker = tokio::time::interval(PRUNE_INTERVAL);
+    ticker.tick().await;
+    loop {
+        ticker.tick().await;
+        let mut rooms = app.rooms.lock().await;
+        let now = now_ms();
+        let before = rooms.len();
+        rooms.retain(|_, r| !r.peers.is_empty() || now - r.last_activity < ROOM_TTL_MS);
+        let after = rooms.len();
+        if before != after {
+            tracing::info!(
+                dropped = before - after,
+                remaining = after,
+                "pruned cold rooms"
+            );
+        }
+    }
+}
+
+async fn unregister(app: &Arc<App>, room: &str, peer_id: &str) {
+    let mut rooms = app.rooms.lock().await;
+    if let Some(entry) = rooms.get_mut(room) {
+        entry.peers.remove(peer_id);
+        entry.last_activity = now_ms();
+        // Never drop latest here: the point of the in-memory cache is the
+        // "phone was killed, reconnect, catch up" path. Cold-room expiry is the
+        // pruner's job, not the disconnect path's.
+    }
+}

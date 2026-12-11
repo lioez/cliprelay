@@ -1,0 +1,237 @@
+package com.loez.cliprelay
+
+import android.accessibilityservice.AccessibilityService
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
+import kotlinx.coroutines.flow.MutableStateFlow
+
+/**
+ * Minimal accessibility service whose only job is to be bound by system_server.
+ * The binding keeps the process at PROC_STATE_PERSISTENT, which is why GKD
+ * survives a recents swipe; it does not read screen content.
+ */
+class RelayA11yService : AccessibilityService() {
+    private val handler = Handler(Looper.getMainLooper())
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        AppContext.install(this)
+        connected = true
+        instance = this
+        AccessibilityHealer.onServiceConnected()
+        keepAliveLog("[保活] 无障碍服务已连接（系统已绑定）")
+        if (RelayService.running.value) KeepAlive.ensureOverlay(this)
+        val started = RelayService.restoreIfEnabled(this)
+        keepAliveLog("[保活] a11y restoreIfEnabled -> " + started)
+        sendStateBroadcast()
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        val type = event?.eventType ?: return
+        when (type) {
+            AccessibilityEvent.TYPE_VIEW_CLICKED,
+            AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED,
+            AccessibilityEvent.TYPE_VIEW_SCROLLED -> PollingGate.postpone(3000)
+        }
+        // Only a real click can mean the user pressed Copy/Cut. Reacting to
+        // TYPE_WINDOW_CONTENT_CHANGED text would fire when the toolbar merely
+        // appears, which would steal focus and close it.
+        if (type == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+            detectCopyAction(event)
+        }
+    }
+
+    private fun detectCopyAction(event: AccessibilityEvent) {
+        try {
+            val node = event.source
+            val text = node?.text?.toString().orEmpty()
+            val description = node?.contentDescription?.toString().orEmpty()
+            val viewId = node?.viewIdResourceName.orEmpty()
+
+            if (text.isNotBlank() || description.isNotBlank() || viewId.isNotBlank()) {
+                if (node?.isEnabled != false && isCopyLabel(text, description, viewId)) {
+                    triggerCopy(labelOf(text, description, viewId, node?.className?.toString()))
+                }
+                return
+            }
+
+            // Clicking "更多" must not walk the popup and pre-trigger on its
+            // "复制图片" entry. Prefer the event's own text when source is null.
+            val eventText = try {
+                event.text?.joinToString(" ").orEmpty()
+            } catch (t: Throwable) {
+                ""
+            }
+            val eventDescription = event.contentDescription?.toString().orEmpty()
+            if (eventText.isNotBlank() || eventDescription.isNotBlank()) {
+                if (isCopyLabel(eventText, eventDescription, "")) {
+                    triggerCopy(labelOf(eventText, eventDescription, "", null))
+                }
+                return
+            }
+
+            // Fallback: walk only the window that produced this click. Tapping
+            // "更多" belongs to the photo window (no copy entry); the actual
+            // "复制图片" click belongs to the popup window, so this avoids
+            // pre-triggering while the menu is still opening.
+            val eventWindowRoot = try {
+                windows?.firstOrNull { it.id == event.windowId }?.root
+            } catch (t: Throwable) {
+                null
+            }
+            val root = eventWindowRoot ?: rootInActiveWindow
+            if (root == null) {
+                keepAliveLog("[触发] 点击 source 为空，窗口 root 也为空")
+                return
+            }
+            val counter = intArrayOf(0)
+            val matched = findCopyNode(root, 0, counter)
+            if (matched != null) {
+                keepAliveLog("[触发] 窗口遍历命中：" + matched.take(40))
+                triggerCopy(matched)
+            } else {
+                keepAliveLog("[触发] 点击 source 为空，窗口遍历未找到复制节点")
+            }
+        } catch (t: Throwable) {
+            keepAliveLog("[触发] 读取点击节点失败：" + t.javaClass.simpleName)
+        }
+    }
+
+    private fun findCopyNode(
+        node: AccessibilityNodeInfo,
+        depth: Int,
+        counter: IntArray
+    ): String? {
+        if (depth > 15 || counter[0] > 300) return null
+        counter[0]++
+        val text = node.text?.toString().orEmpty()
+        val description = node.contentDescription?.toString().orEmpty()
+        val viewId = node.viewIdResourceName.orEmpty()
+        if (node.isEnabled && isCopyLabel(text, description, viewId)) {
+            return labelOf(text, description, viewId, node.className?.toString())
+        }
+        for (i in 0 until node.childCount) {
+            val child = try {
+                node.getChild(i)
+            } catch (t: Throwable) {
+                null
+            } ?: continue
+            val matched = findCopyNode(child, depth + 1, counter)
+            if (matched != null) return matched
+        }
+        return null
+    }
+
+    private fun isCopyLabel(text: String, description: String, viewId: String): Boolean {
+        val haystack = (text + " " + description + " " + viewId).lowercase()
+        return haystack.contains("复制") ||
+            haystack.contains("剪切") ||
+            haystack.contains("拷贝") ||
+            Regex("\\b(copy|cut)\\b").containsMatchIn(haystack)
+    }
+
+    private fun labelOf(
+        text: String,
+        description: String,
+        viewId: String,
+        className: String?
+    ): String {
+        return listOf(text, description, viewId)
+            .firstOrNull { it.isNotBlank() }
+            ?: className.orEmpty()
+    }
+
+    private fun triggerCopy(label: String) {
+        ClipboardWatcher.triggerCopyAction(label)
+    }
+
+    /** Used by ClipboardWatcher to avoid stealing focus while the user is editing/typing. */
+    fun computeEditingActive(): Boolean {
+        return try {
+            val root = rootInActiveWindow
+            val focused = root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            if (focused?.isEditable == true) return true
+            val ws = windows ?: return false
+            for (window in ws) {
+                if (window.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD) return true
+                val pkg = try {
+                    window.root?.packageName?.toString()?.lowercase()
+                } catch (t: Throwable) {
+                    null
+                }
+                if (pkg != null &&
+                    (pkg.contains("inputmethod") || pkg.contains(".ime") || pkg.contains("keyboard"))
+                ) {
+                    return true
+                }
+            }
+            false
+        } catch (t: Throwable) {
+            false
+        }
+    }
+
+    override fun onInterrupt() {
+        keepAliveLog("[保活] 无障碍服务 onInterrupt")
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        connected = false
+        instance = null
+        keepAliveLog("[保活] 无障碍服务 onUnbind")
+        AccessibilityHealer.onServiceUnbound(this, "a11y_onunbind")
+        // Do not swap overlay types immediately; only fall back if the system
+        // really did not rebind within 3s, otherwise the window flickers.
+        handler.postDelayed({
+            if (!connected && RelayService.running.value) {
+                try {
+                    keepAliveLog("[保活] 3s 未重绑，切换回应用悬浮窗")
+                    KeepAlive.ensureOverlay(AppContext.get())
+                } catch (t: Throwable) {
+                    keepAliveLog("[保活] 切换回应用悬浮窗失败：" + t.javaClass.simpleName)
+                }
+            }
+        }, 3000)
+        sendStateBroadcast()
+        // Deliver onRebind if the system binds again to this service instance.
+        return true
+    }
+
+    override fun onDestroy() {
+        connected = false
+        instance = null
+        keepAliveLog("[保活] 无障碍服务 onDestroy")
+        AccessibilityHealer.onServiceUnbound(this, "a11y_ondestroy")
+        sendStateBroadcast()
+        super.onDestroy()
+    }
+
+    private fun sendStateBroadcast() {
+        try {
+            sendBroadcast(Intent(ACTION_STATE_CHANGED).setPackage(packageName))
+        } catch (t: Throwable) {
+            keepAliveLog("[保活] 发送无障碍状态广播失败：" + t.javaClass.simpleName)
+        }
+    }
+
+    companion object {
+        const val ACTION_STATE_CHANGED = "com.loez.cliprelay.action.A11Y_STATE"
+
+        @Volatile
+        var connected = false
+
+        @Volatile
+        internal var instance: RelayA11yService? = null
+            private set
+
+        val ticks = MutableStateFlow(0L)
+
+        fun isEditingActive(): Boolean = instance?.computeEditingActive() ?: false
+    }
+}

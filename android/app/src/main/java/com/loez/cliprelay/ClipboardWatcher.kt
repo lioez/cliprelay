@@ -1,0 +1,410 @@
+package com.loez.cliprelay
+
+import android.os.Looper
+
+import android.os.Handler
+
+import android.content.ClipboardManager
+import android.content.Context
+import android.os.PowerManager
+import android.os.SystemClock
+import android.util.Log
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/**
+ * Watches for clipboard changes without root.
+ *
+ * Primary channel: READ_LOGS + a filtered logcat subscription. When the
+ * system clipboard service logs an access/copy event we try the normal
+ * ClipboardManager read; on Android 10+ that often returns null in the
+ * background, so the overlay fallback grabs focus for a moment.
+ *
+ * Polling is kept as a slow heartbeat (and is the only channel that works
+ * before Android 10 / while our activity is foreground).
+ */
+class ClipboardWatcher(
+    private val context: Context,
+    private val clipboard: ClipboardIO,
+    private val overlay: OverlayReader,
+    private val onLocalChange: (ClipSnapshot, String) -> Unit
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val mutex = Mutex()
+    private val store = ConfigStore(context)
+    private var logcat: Process? = null
+    private var fallbackPoller: Job? = null
+
+    @Volatile
+    private var running = false
+
+    @Volatile
+    private var lastSeenHash: String? = null
+
+    @Volatile
+    private var lastTriggerAt = 0L
+
+    @Volatile
+    private var lastOverlayAt = 0L
+
+    private var lastCopyActionAt = 0L
+
+    private val stats = WatchStats()
+
+    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
+        if (clipboard.wroteRecently(3000)) return@OnPrimaryClipChangedListener
+        trigger("listener")
+    }
+
+    fun start() {
+        running = true
+        active = this
+        LogBus.log("剪贴板监听启动（READ_LOGS=" + Permissions.hasReadLogs(context) +
+            "，悬浮窗=" + overlay.available() + "）")
+        prime()
+        clipboard.addPrimaryClipListener(clipListener)
+        startLogcat()
+        startBackgroundPoller()
+    }
+
+    fun stop() {
+        if (active === this) active = null
+        running = false
+        clipboard.removePrimaryClipListener(clipListener)
+        fallbackPoller?.cancel()
+        logcat?.destroy()
+        logcat = null
+        scope.cancel()
+        LogBus.log("剪贴板监听停止：logcat " + stats.logcatLines + " 行 / 触发 " +
+            stats.triggers + " 次 / 悬浮窗 " + stats.overlays + " 次")
+    }
+
+    /** Baseline read so the clipboard content that existed before start is not pushed. */
+    private fun prime() {
+        scope.launch {
+            val snapshot = clipboard.read()
+            if (snapshot != null) {
+                lastSeenHash = snapshot.hash
+                LogBus.log("启动基线：" + describe(snapshot))
+            }
+        }
+    }
+
+    fun restartLogcat() {
+        if (!running) return
+        logcat?.destroy()
+        logcat = null
+        LogBus.log("READ_LOGS 已就绪，重启 logcat 订阅")
+        startLogcat()
+    }
+
+    private fun startLogcat(announce: Boolean = true) {
+        val command = arrayOf(
+            "logcat", "-v", "brief",
+            "-s", "ClipboardService:V", "ClipboardManager:V", "ClipboardService_P:V"
+        )
+        val process = try {
+            Runtime.getRuntime().exec(command)
+        } catch (t: Throwable) {
+            LogBus.log("logcat 启动失败：" + t.javaClass.simpleName)
+            null
+        }
+        if (process == null) {
+            LogBus.log("日志通道不可用，退化为轮询 + 悬浮窗")
+            return
+        }
+        logcat = process
+        scope.launch {
+            try {
+                process.errorStream.bufferedReader().forEachLine { line ->
+                    LogBus.log("[logcat:err] " + line.take(160))
+                }
+            } catch (t: Throwable) {
+                // process died
+            }
+        }
+        scope.launch {
+            try {
+                process.inputStream.bufferedReader().use { reader ->
+                    while (running) {
+                        val line = reader.readLine() ?: break
+                        if (line.isBlank()) continue
+                        stats.logcatLines++
+                        if (looksLikeClipboardEvent(line)) trigger("logcat")
+                    }
+                }
+            } catch (t: Throwable) {
+                LogBus.log("logcat 读取结束：" + t.javaClass.simpleName)
+            }
+            if (running) {
+                LogBus.log("logcat 进程结束（共 " + stats.logcatLines + " 行），轮询继续")
+            }
+        }
+        if (!announce) return
+        scope.launch {
+            delay(3000)
+            if (!running) return@launch
+            if (stats.logcatLines == 0) {
+                LogBus.log("logcat 3 秒内没有剪贴板日志（空闲时正常）；" +
+                    "已挂载 OnPrimaryClipChangedListener 作为事件兜底")
+            } else {
+                LogBus.log("logcat 通道 3 秒内收到 " + stats.logcatLines + " 行")
+            }
+        }
+        scope.launch {
+            delay(10_000)
+            if (!running) return@launch
+            if (stats.triggers == 0) {
+                LogBus.log("10 秒内没有剪贴板事件；后台读取依赖系统事件触发，空闲时属于正常")
+            }
+        }
+    }
+
+    private fun looksLikeClipboardEvent(line: String): Boolean {
+        val lower = line.lowercase()
+        // The clipboard service logs one of these for every *denied* read, and
+        // our own poller causes them. Treating them as copy events would make
+        // the watcher feed itself and grab focus in a loop.
+        if (lower.contains("denying clipboard access")) return false
+        if (lower.contains("clipboard access denied")) return false
+        if (lower.contains("not in focus")) return false
+        return lower.contains("clip") || lower.contains("primary")
+    }
+
+    private fun trigger(source: String) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastTriggerAt < 250) return
+        lastTriggerAt = now
+        stats.triggers++
+        scope.launch {
+            try {
+                mutex.withLock { readOnce(source) }
+            } catch (t: Throwable) {
+                LogBus.log("剪贴板读取异常：" + t.javaClass.simpleName)
+            }
+        }
+    }
+
+    private fun readOnce(source: String) {
+        val snapshot = clipboard.read()
+        if (snapshot != null) {
+            handle(snapshot, source)
+            return
+        }
+        if (source != "logcat" && source != "listener") return
+        val now = SystemClock.elapsedRealtime()
+        if (!overlay.available()) {
+            LogBus.log("剪贴板被系统拦截，且没有悬浮窗权限，无法读取")
+            return
+        }
+        val cooldown = if (source == "listener") 300L else 1500L
+        if (now - lastOverlayAt < cooldown) return
+        lastOverlayAt = now
+        stats.overlays++
+        LogBus.log("后台读不到剪贴板，用 1x1 悬浮窗抢焦点")
+        overlay.read { snapshotFromOverlay ->
+            if (snapshotFromOverlay == null) {
+                LogBus.log("悬浮窗兜底仍未读到内容")
+            } else {
+                scope.launch { mutex.withLock { handle(snapshotFromOverlay, "overlay") } }
+            }
+        }
+    }
+
+    private fun handle(snapshot: ClipSnapshot, source: String) {
+        if (snapshot.hash == lastSeenHash) return
+        lastSeenHash = snapshot.hash
+        if (clipboard.isOwnWrite(snapshot.hash)) {
+            LogBus.log("忽略自己写入的回声（" + source + "）")
+            return
+        }
+        LogBus.log("检测到新内容（来源=" + source + "）：" + describe(snapshot))
+        onLocalChange(snapshot, source)
+    }
+
+    /**
+     * Continuous background detection for OEMs that deliver no clipboard event
+     * and deny reads to background/a11y contexts. Every 2 s while the screen is
+     * on and our UI is not in front, grab focus for <300 ms and read. The
+     * preference "后台剪贴板轮询" disables this entirely.
+     */
+    private fun startBackgroundPoller() {
+        fallbackPoller = scope.launch {
+            while (running && isActive) {
+                delay(3000)
+                if (!running) break
+                if (!store.backgroundPollEnabled()) continue
+                if (AppVisibility.foreground) continue
+                if (!screenInteractive()) continue
+                if (!overlay.available()) continue
+                if (RelayState.state.value.paused) continue
+                if (clipboard.wroteRecently(2000)) continue
+
+                // Direct read first: with READ_CLIPBOARD appop this works in
+                // background without stealing focus.
+                val direct = clipboard.read()
+                if (direct != null) {
+                    if (direct.hash != lastSeenHash) {
+                        mutex.withLock { handle(direct, "直读") }
+                    }
+                    continue
+                }
+                if (!PollingGate.canPoll()) continue
+                if (RelayA11yService.isEditingActive()) continue
+                overlay.read { snapshot ->
+                    if (snapshot != null && snapshot.hash != lastSeenHash) {
+                        scope.launch { mutex.withLock { handle(snapshot, "轮询") } }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun screenInteractive(): Boolean {
+        return try {
+            val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+            power.isInteractive
+        } catch (t: Throwable) {
+            true
+        }
+    }
+
+    /** Called from RelayA11yService when a Copy/Cut click is observed. */
+    fun onCopyAction(label: String) {
+        if (!running) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastCopyActionAt < 2000) return
+        lastCopyActionAt = now
+        keepAliveLog("[触发] 检测到复制动作（文本=" + label.take(40) + "）→ 抢读")
+        scope.launch {
+            delay(250)
+            val direct = clipboard.read()
+            if (direct != null) {
+                keepAliveLog("[触发] 复制动作 → 读取=" + describe(direct))
+                mutex.withLock { handle(direct, "复制动作") }
+                return@launch
+            }
+            if (!overlay.available()) {
+                keepAliveLog("[触发] 抢读失败：没有悬浮窗权限")
+                return@launch
+            }
+            overlay.read { snapshot ->
+                if (snapshot == null) {
+                    keepAliveLog("[触发] 复制动作 → 读取失败（null）")
+                } else {
+                    keepAliveLog("[触发] 复制动作 → 读取=" + describe(snapshot))
+                    scope.launch { mutex.withLock { handle(snapshot, "复制动作") } }
+                }
+            }
+        }
+    }
+
+    fun tryFocusedTileSync(onDone: (Boolean) -> Unit) {
+        scope.launch {
+            val snapshot = clipboard.read()
+            if (snapshot != null) {
+                mutex.withLock { deliverForce(snapshot, "tile") }
+            }
+            Handler(Looper.getMainLooper()).post { onDone(snapshot != null) }
+        }
+    }
+
+    fun tryTileSync(onUnavailable: () -> Unit) {
+        scope.launch {
+            val snapshot = clipboard.read()
+            if (snapshot == null) {
+                Handler(Looper.getMainLooper()).post { onUnavailable() }
+            } else {
+                mutex.withLock { deliverForce(snapshot, "tile") }
+            }
+        }
+    }
+
+    /** Force-send the current clipboard even if it equals the last seen value. */
+    fun forceSync(source: String) {
+        if (!running) {
+            keepAliveLog(tagFor(source) + "：读取失败（服务未运行）")
+            return
+        }
+        val label = tagFor(source)
+        scope.launch {
+            val direct = clipboard.read()
+            if (direct != null) {
+                keepAliveLog(label + "：已读取 " + describe(direct))
+                deliverForce(direct, source)
+                return@launch
+            }
+            if (!overlay.available()) {
+                keepAliveLog(label + "：读取失败（没有悬浮窗权限）")
+                return@launch
+            }
+            overlay.read { snapshot ->
+                if (snapshot == null) {
+                    keepAliveLog(label + "：读取失败（悬浮窗读取 null）")
+                } else {
+                    keepAliveLog(label + "：已读取 " + describe(snapshot))
+                    scope.launch { mutex.withLock { deliverForce(snapshot, source) } }
+                }
+            }
+        }
+    }
+
+    private fun deliverForce(snapshot: ClipSnapshot, source: String) {
+        lastSeenHash = snapshot.hash
+        onLocalChange(snapshot, source)
+    }
+
+    private fun tagFor(source: String): String =
+        if (source == "tile") "[磁贴] 强制同步" else "[立即同步]"
+
+    private fun describe(snapshot: ClipSnapshot?): String {
+        if (snapshot == null) return "null"
+        return when (snapshot.kind) {
+            ClipSnapshot.Kind.TEXT -> "text len=" + (snapshot.text?.length ?: 0)
+            ClipSnapshot.Kind.IMAGE -> "image " + snapshot.width + "x" + snapshot.height +
+                " bytes=" + (snapshot.png?.size ?: 0)
+        }
+    }
+
+    companion object {
+        @Volatile
+        private var active: ClipboardWatcher? = null
+
+        fun triggerCopyAction(label: String) {
+            active?.onCopyAction(label)
+        }
+
+        fun tryFocusedTileSync(onDone: (Boolean) -> Unit) {
+            val watcher = active
+            if (watcher == null) onDone(false) else watcher.tryFocusedTileSync(onDone)
+        }
+
+        fun tryTileSync(onUnavailable: () -> Unit) {
+            val watcher = active
+            if (watcher == null) onUnavailable() else watcher.tryTileSync(onUnavailable)
+        }
+
+        fun forceSync(source: String) {
+            active?.forceSync(source)
+        }
+    }
+
+    private class WatchStats {
+        @Volatile
+        var logcatLines = 0
+
+        @Volatile
+        var triggers = 0
+
+        @Volatile
+        var overlays = 0
+    }
+}

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">剪贴桥</string>
+    <string name="channel_name">剪贴板中继</string>
+    <string name="channel_desc">保持剪贴板与桌面端同步</string>
+    <string name="notification_listener_label">保持剪贴板同步存活</string>
+    <string name="a11y_label">剪贴桥保活服务</string>
+    <string name="a11y_description">仅用于保持剪贴板同步进程存活，不读取屏幕内容。</string>
+</resources>
