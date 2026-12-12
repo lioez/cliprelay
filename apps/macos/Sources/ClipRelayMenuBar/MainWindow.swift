@@ -28,8 +28,8 @@ final class MainWindowController: NSObject, NSWindowDelegate {
             win.title = "剪贴桥"
             win.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
             win.titlebarAppearsTransparent = false
-            win.setContentSize(NSSize(width: 760, height: 520))
-            win.minSize = NSSize(width: 660, height: 440)
+            win.setContentSize(NSSize(width: 840, height: 600))
+            win.minSize = NSSize(width: 720, height: 480)
             win.isReleasedWhenClosed = false
             win.delegate = self
             win.center()
@@ -56,6 +56,61 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     }
 }
 
+private enum RelayPalette {
+    static let canvas = adaptive(0xFAF8F5, 0x141817)
+    static let surface = adaptive(0xFDFBFA, 0x1E2422)
+    static let teal = adaptive(0x036A71, 0x81D8D6)
+    static let ink = adaptive(0x27251E, 0xF3F1EA)
+
+    private static func adaptive(_ light: Int, _ dark: Int) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            let rgb = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
+            return NSColor(srgbRed: CGFloat(rgb >> 16) / 255,
+                           green: CGFloat((rgb >> 8) & 255) / 255,
+                           blue: CGFloat(rgb & 255) / 255, alpha: 1)
+        })
+    }
+}
+
+private struct RelaySectionStyle: GroupBoxStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            configuration.label.font(.headline)
+            configuration.content.frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(14)
+        .background(RelayPalette.surface, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(.primary.opacity(0.07)))
+    }
+}
+
+private struct PairingGuide: View {
+    let openRoom: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Image(systemName: "laptopcomputer.and.iphone")
+                    .font(.system(size: 32))
+                    .foregroundStyle(RelayPalette.teal)
+                Text("让手机和电脑共享剪贴板").font(.title2.bold())
+            }
+            Label("在这台 Mac 上创建房间，生成邀请二维码。", systemImage: "1.circle.fill")
+            Label("打开安卓手机上的剪贴桥，点「扫码加入房间」。", systemImage: "2.circle.fill")
+            Label("在 Mac 复制一句话，到手机便签中长按粘贴。", systemImage: "3.circle.fill")
+            Divider()
+            Text("同一房间的设备会收到你复制的内容。只邀请你信任的设备。")
+                .font(.callout).foregroundStyle(.secondary)
+            Button("打开房间与设备", action: openRoom)
+                .buttonStyle(.borderedProminent).controlSize(.large)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(22)
+        .foregroundStyle(RelayPalette.ink)
+        .background(RelayPalette.surface, in: RoundedRectangle(cornerRadius: 14))
+    }
+}
+
 private struct DashboardView: View {
     @ObservedObject var store: AppStore
 
@@ -63,6 +118,7 @@ private struct DashboardView: View {
         NavigationSplitView {
             List(DashboardTab.allCases, selection: $store.selectedTab) { tab in
                 Label(tab.rawValue, systemImage: tab.systemImage)
+                    .padding(.vertical, 4)
                     .tag(tab)
             }
             .listStyle(.sidebar)
@@ -105,7 +161,10 @@ private struct DashboardView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(RelayPalette.canvas)
         }
+        .tint(RelayPalette.teal)
+        .groupBoxStyle(RelaySectionStyle())
         .onChange(of: store.selectedTab) { newTab in
             Task {
                 if newTab == .room {
@@ -132,16 +191,29 @@ private struct DashboardView: View {
 // MARK: - 概览
 
 private struct OverviewTab: View {
+    @AppStorage("hasSeenAgentStatus") private var hasSeenAgentStatus = false
+    @State private var showGuide = false
     @ObservedObject var store: AppStore
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Text("同步概览").font(.title2.bold())
+                    Spacer()
+                    if hasSeenAgentStatus || !store.statusFailed {
+                        Button(showGuide ? "收起指南" : "配对指南") { showGuide.toggle() }
+                            .buttonStyle(.link)
+                    }
+                }
+                if (!hasSeenAgentStatus && store.statusFailed) || showGuide {
+                    PairingGuide { store.selectedTab = .room }
+                }
                 GroupBox {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(store.statusLine)
+                                Label(store.statusLine, systemImage: "arrow.triangle.2.circlepath")
                                     .font(.title2.weight(.semibold))
                                 if let server = store.status?.server {
                                     Text(server)
@@ -167,7 +239,7 @@ private struct OverviewTab: View {
                             .buttonStyle(.borderedProminent)
                             .disabled(store.status == nil)
 
-                            Button("生成邀请二维码") {
+                            Button("邀请设备") {
                                 store.selectedTab = .room
                                 Task {
                                     await store.refreshRoomInfo()
@@ -178,19 +250,13 @@ private struct OverviewTab: View {
                             }
                             .buttonStyle(.bordered)
 
-                            Button("重启后台内核") {
+                            Button("房间与设备") { store.selectedTab = .room }
+                                .buttonStyle(.bordered)
+                            Button("重启服务") {
                                 Task { await store.restartKernel() }
                             }
                             .buttonStyle(.bordered)
 
-                            Spacer()
-
-                            Button {
-                                Task { await store.enterLightweightMode() }
-                            } label: {
-                                Label("轻量模式", systemImage: "leaf")
-                            }
-                            .buttonStyle(.bordered)
                         }
 
                         if let banner = store.busyBanner {
@@ -206,30 +272,9 @@ private struct OverviewTab: View {
                     .padding(6)
                 }
 
-                GroupBox {
-                    HStack(spacing: 12) {
-                        Image(systemName: "leaf.fill")
-                            .font(.title3)
-                            .foregroundStyle(.green)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("轻量模式（仅留超轻后台内核）")
-                                .font(.headline)
-                            Text("关闭界面与菜单栏释放全部 UI 内存，仅保留几 MB 的 Rust 后台进程继续无感同步。需要操作时重新打开「剪贴桥」即可恢复界面。")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Button("立即进入") {
-                            Task { await store.enterLightweightMode() }
-                        }
-                        .buttonStyle(.bordered)
-                    }
-                    .padding(4)
-                }
-
                 GroupBox("最近同步记录") {
                     if !store.historyAvailable {
-                        Text("后台内核未连接，暂无法读取同步记录。")
+                        Text("连接后，这里会显示最近同步的文字和图片。")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -245,7 +290,8 @@ private struct OverviewTab: View {
                         VStack(alignment: .leading, spacing: 6) {
                             ForEach(Array(lines.enumerated()), id: \.offset) { idx, line in
                                 Text(line)
-                                    .font(.callout)
+                                    .font(.body)
+                                    .padding(.vertical, 4)
                                     .lineLimit(1)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                 if idx + 1 < lines.count {
@@ -257,7 +303,13 @@ private struct OverviewTab: View {
                     }
                 }
             }
-            .padding(20)
+            .padding(24)
+        }
+        .onAppear {
+            if store.status != nil { hasSeenAgentStatus = true }
+        }
+        .onChange(of: store.status != nil) { available in
+            if available { hasSeenAgentStatus = true }
         }
     }
 }
@@ -268,7 +320,7 @@ private struct RoomTab: View {
     @ObservedObject var store: AppStore
 
     @State private var serverInput = ""
-    @State private var roomNameInput = ""
+    @State private var roomNameInput = "我的设备"
     @State private var inviteInput = ""
     @State private var showJoinSection = false
     @State private var pendingKick: RoomMember?
@@ -301,6 +353,47 @@ private struct RoomTab: View {
                 }
 
                 if let info = store.roomInfo {
+                    if let qr = store.inviteQRImage, let uri = store.inviteURI {
+                        GroupBox("手机扫码加入房间") {
+                            HStack(alignment: .top, spacing: 18) {
+                                Image(nsImage: qr)
+                                    .interpolation(.none)
+                                    .resizable()
+                                    .frame(width: 220, height: 220)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                                VStack(alignment: .leading, spacing: 10) {
+                                    Text("手机首页点「扫码加入房间」，扫描左侧二维码并确认加入。")
+                                        .font(.callout)
+                                    Text("仅限一次，10 分钟内有效。请勿公开分享。配对后在 Mac 复制文字，到手机便签长按粘贴。")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        Button("复制邀请链接") {
+                                            store.copyToPasteboard(uri)
+                                            copiedNotice = true
+                                        }
+                                        .buttonStyle(.bordered)
+                                        Button("重新生成") {
+                                            copiedNotice = false
+                                            Task { await store.generateInvite() }
+                                        }
+                                        .buttonStyle(.bordered)
+                                        Button("收起") {
+                                            store.inviteQRImage = nil
+                                            store.inviteURI = nil
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                    if copiedNotice {
+                                        Text("已复制邀请链接（可发送给第二台电脑加入）。")
+                                            .font(.caption)
+                                            .foregroundStyle(.green)
+                                    }
+                                }
+                            }
+                            .padding(8)
+                        }
+                    }
                     GroupBox {
                         VStack(alignment: .leading, spacing: 12) {
                             HStack {
@@ -362,52 +455,16 @@ private struct RoomTab: View {
                         .padding(6)
                     }
 
-                    if let qr = store.inviteQRImage, let uri = store.inviteURI {
-                        GroupBox("手机扫码加入房间") {
-                            HStack(alignment: .top, spacing: 18) {
-                                Image(nsImage: qr)
-                                    .interpolation(.none)
-                                    .resizable()
-                                    .frame(width: 220, height: 220)
-                                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                                VStack(alignment: .leading, spacing: 10) {
-                                    Text("在手机端打开「剪贴桥 → 设置 → 房间与设备 → 扫码加入」，直接扫描左侧二维码。")
-                                        .font(.callout)
-                                    Text("单次有效，10 分钟后自动过期。")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                    HStack(spacing: 8) {
-                                        Button("复制邀请链接") {
-                                            store.copyToPasteboard(uri)
-                                            copiedNotice = true
-                                        }
-                                        .buttonStyle(.bordered)
-                                        Button("重新生成") {
-                                            copiedNotice = false
-                                            Task { await store.generateInvite() }
-                                        }
-                                        .buttonStyle(.bordered)
-                                        Button("收起") {
-                                            store.inviteQRImage = nil
-                                            store.inviteURI = nil
-                                        }
-                                        .buttonStyle(.plain)
-                                    }
-                                    if copiedNotice {
-                                        Text("已复制邀请链接（可发送给第二台电脑加入）。")
-                                            .font(.caption)
-                                            .foregroundStyle(.green)
-                                    }
-                                }
-                            }
-                            .padding(8)
-                        }
-                    }
                 } else {
-                    GroupBox("创建新版房间（推荐在电脑创建，手机直接扫码加入）") {
+                    GroupBox("为自己的设备创建房间") {
                         VStack(alignment: .leading, spacing: 10) {
-                            TextField("中转服务器地址（如 https://clip.example.com）", text: $serverInput)
+                            Text("中转服务器负责转发加密内容。请向提供服务的人索取 HTTPS 地址，或自行部署。已有邀请链接可在下方直接加入。")
+                                .foregroundStyle(.secondary)
+                            Link("查看中转服务器部署说明", destination: URL(string: "https://github.com/lioez/cliprelay/blob/main/docs/deploy.md")!)
+                            Text("中转服务器地址").font(.headline)
+                            TextField("https://你的服务器域名", text: $serverInput)
                                 .textFieldStyle(.roundedBorder)
+                            Text("房间名称").font(.headline)
                             TextField("房间名称（例如：我的设备）", text: $roomNameInput)
                                 .textFieldStyle(.roundedBorder)
                             HStack(spacing: 10) {
@@ -457,7 +514,7 @@ private struct RoomTab: View {
                     .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
                 }
             }
-            .padding(20)
+            .padding(24)
         }
         .onAppear {
             if serverInput.isEmpty {
@@ -621,6 +678,7 @@ private struct SettingsTab: View {
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
         .onAppear {
             deviceName = store.status?.device ?? store.config.device ?? ""
         }
@@ -639,6 +697,7 @@ private struct FaultsTab: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            Text("故障日志").font(.title2.bold())
             HStack {
                 Picker("", selection: Binding(
                     get: { store.faultsRemote },

@@ -20,7 +20,7 @@
 
 | 平台 | 文件 | 使用方法 |
 | --- | --- | --- |
-| Android | `ClipRelay-android-deviceTest.apk` | 在手机上打开 APK，按系统提示允许安装。已有同签名版本可覆盖升级。使用测试签名。 |
+| Android | `ClipRelay-android-release.apk` | 在手机上打开 APK，按系统提示允许安装。从 0.2.7 起使用正式签名。请先卸载旧测试版（会清除本机配置），再安装并重新配对。 |
 | macOS | `ClipRelay-macOS.zip` | 解压后把 `剪贴桥.app` 拖到「应用程序」直接打开（已内置 Rust 后台内核，支持原生主窗口、菜单栏与轻量模式）。 |
 | macOS Apple Silicon | `cliprelay-macos-arm64` | 安装到 `~/.local/bin/cliprelay`，然后配置并启动 agent。 |
 | Linux x86-64 | `cliprelay-server-linux-x86_64-musl` | 静态中转服务，可配合 systemd 和 Caddy 使用。 |
@@ -96,7 +96,7 @@ Android 客户端已实现，权限与真机验证记录见
 
 1. 自建中转，确认 `https://你的域名/healthz` 返回 `ok`。
 2. 在 Mac 或 Linux 创建权限为 `0600` 的 `~/.config/cliprelay/env`，填写 `CLIPRELAY_SERVER=wss://你的域名/ws`、`CLIPRELAY_TOKEN`、`CLIPRELAY_PASSPHRASE` 和 `CLIPRELAY_DEVICE`。启动 CLI 后运行 `cliprelay status` 检查连接。
-3. 在 Android 的「设置 → 连接设置」填入相同地址、token 和口令。设备名分别设置，保存后在首页启动服务。按 [Android 授权说明](android/README.md#授权一次性需要电脑) 完成权限配置。
+3. 在 Android 的「设置 → 旧版连接设置」填入相同地址、token 和口令。设备名分别设置，保存后在首页启动同步。按 [Android 授权说明](android/README.md#授权一次性需要电脑) 完成权限配置。
 4. 用普通文本验证双向同步。磁贴单击立即同步，长按打开应用。状态栏亮起表示同步服务已连接且未暂停。停用、连接中、重连或暂停时为暗色。
 
 OriginOS 上，磁贴在后台读不到剪贴板时会短暂取得窗口焦点。控制中心收起后可能看到上下黑条、中间发灰或模糊，输入法也可能收起。应用读完会立即归还焦点，系统窗口过渡仍可能短暂可见。可通过应用首页「立即同步」避开控制中心的这一过渡。[Android 磁贴说明](android/README.md#快捷设置磁贴)
@@ -229,6 +229,6 @@ AGPL-3.0-or-later。想拿去做收费 SaaS，请把改动同样开源。
 
 ## 版本
 
-当前版本为 **0.2.6**。发布时同步更新 Cargo workspace 版本、Android
+当前版本为 **0.2.7**。发布时同步更新 Cargo workspace 版本、Android
 `versionName` 和递增的 `versionCode`，以及 macOS 应用打包版本与构建号。
 Android 测试包由 `./gradlew :app:assembleDeviceTest` 构建。

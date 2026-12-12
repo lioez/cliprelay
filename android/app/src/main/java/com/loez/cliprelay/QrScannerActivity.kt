@@ -414,8 +414,8 @@ private fun QrScannerScreen(
                             camera?.cameraControl?.enableTorch(next)
                         },
                         colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = if (torchOn) Color(0xFF8DB8FF) else Color.Black.copy(alpha = 0.5f),
-                            contentColor = if (torchOn) Color(0xFF082A5F) else Color.White
+                            containerColor = if (torchOn) Color(0xFF81D8D6) else Color.Black.copy(alpha = 0.5f),
+                            contentColor = if (torchOn) Color(0xFF003638) else Color.White
                         )
                     ) {
                         Text(if (torchOn) "关灯" else "手电筒")
@@ -462,7 +462,7 @@ private fun ScannerReticleOverlay() {
         val boxSize = min(size.width, size.height) * 0.66f
         val left = (size.width - boxSize) / 2f
         val top = (size.height - boxSize) * 0.43f
-        val accent = Color(0xFF8DB8FF)
+        val accent = Color(0xFF81D8D6)
 
         drawRoundRect(
             color = Color.White.copy(alpha = 0.32f),

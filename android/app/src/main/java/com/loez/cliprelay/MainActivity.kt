@@ -100,6 +100,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -124,6 +125,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         AppContext.install(this)
         excludeFromRecents()
+        val light = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) !=
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = light
+            isAppearanceLightNavigationBars = light
+        }
         setContent {
             ClipRelayTheme { ClipRelayRoot() }
         }
@@ -182,24 +189,30 @@ private fun ClipRelayTheme(content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
     val colors = if (dark) {
         darkColorScheme(
-            primary = Color(0xFF8DB8FF), onPrimary = Color(0xFF082A5F),
-            primaryContainer = Color(0xFF233B60), onPrimaryContainer = Color(0xFFD5E5FF),
-            background = Color(0xFF101113), surface = Color(0xFF1D1E21),
-            surfaceVariant = Color(0xFF27292E), outlineVariant = Color(0xFF35373C),
-            secondary = Color(0xFF8DDBAE)
+            primary = Color(0xFF81D8D6), onPrimary = Color(0xFF003638),
+            primaryContainer = Color(0xFF164B4C), onPrimaryContainer = Color(0xFFC2F3EE),
+            background = Color(0xFF141817), surface = Color(0xFF1E2422),
+            surfaceVariant = Color(0xFF29312F), outlineVariant = Color(0xFF394440),
+            surfaceContainerHigh = Color(0xFF29312F), onSurfaceVariant = Color(0xFFBDC9C5),
+            onBackground = Color(0xFFF3F1EA), onSurface = Color(0xFFF3F1EA),
+            surfaceTint = Color(0xFF81D8D6), secondary = Color(0xFF8DDBAE)
         )
     } else {
         lightColorScheme(
-            primary = Color(0xFF0066D9), onPrimary = Color.White,
-            primaryContainer = Color(0xFFE4EFFF), onPrimaryContainer = Color(0xFF004895),
-            background = Color(0xFFF5F5F7), surface = Color.White,
-            surfaceVariant = Color(0xFFEEEEF2), outlineVariant = Color(0xFFEAEAF0),
+            primary = Color(0xFF036A71), onPrimary = Color.White,
+            primaryContainer = Color(0xFFE3E9E7), onPrimaryContainer = Color(0xFF004F54),
+            background = Color(0xFFFAF8F5), surface = Color(0xFFFDFBFA),
+            onBackground = Color(0xFF27251E), onSurface = Color(0xFF27251E),
+            surfaceTint = Color(0xFF036A71), outline = Color(0xFF807E76),
+            surfaceContainer = Color(0xFFF4F2EE),
+            surfaceVariant = Color(0xFFF1F0EC), outlineVariant = Color(0xFFE4E3DF),
+            surfaceContainerHigh = Color(0xFFFDFAF6), onSurfaceVariant = Color(0xFF65635D),
             secondary = Color(0xFF13743C)
         )
     }
     val shapes = Shapes(
         small = RoundedCornerShape(12.dp),
-        medium = RoundedCornerShape(20.dp),
+        medium = RoundedCornerShape(14.dp),
         large = RoundedCornerShape(28.dp)
     )
     MaterialTheme(colorScheme = colors, shapes = shapes, content = content)
@@ -322,8 +335,14 @@ private fun ClipRelayRoot() {
     ) { visiblePage ->
         when (visiblePage) {
             "connection" -> if (store.load().managedRoomId == null) ConnectionPage(store, running, onBack = { page = "home" })
-                else RoomPage(store, onBack = { page = "home" })
-            "room" -> RoomPage(store, onBack = { page = "home" })
+                else RoomPage(store, onStart = ::handleStartService, onBack = { page = "home" })
+            "room", "scan", "create", "invite" -> RoomPage(store, onStart = ::handleStartService, onBack = { page = "home" },
+                startInvite = visiblePage == "invite",
+                startScanning = visiblePage == "scan", startCreating = visiblePage == "create",
+                onJoined = {
+                    tab = "控制"
+                    page = "home"
+                })
             "sync" -> SyncSettingsPage(store, onBack = { page = "home" })
             "keepalive" -> KeepAlivePage(
                 permissions = permissions,
@@ -345,7 +364,7 @@ private fun ClipRelayRoot() {
                 onTab = { tab = it },
                 state = state,
                 running = running,
-                configured = store.load().ready(),
+                config = store.load(),
                 onSync = { ClipboardWatcher.forceSync("manual") },
                 onStart = { handleStartService() },
                 onStop = { RelayService.stop(context) },
@@ -375,7 +394,7 @@ private fun HomePage(
     onTab: (String) -> Unit,
     state: UiState,
     running: Boolean,
-    configured: Boolean,
+    config: AppConfig,
     onSync: () -> Unit,
     onStart: () -> Unit,
     onStop: () -> Unit,
@@ -389,7 +408,7 @@ private fun HomePage(
             )
         },
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
                 for ((label, icon) in listOf(
                     "控制" to R.drawable.ic_controls,
                     "记录" to R.drawable.ic_history,
@@ -397,7 +416,7 @@ private fun HomePage(
                 )) {
                     NavigationBarItem(
                         selected = tab == label,
-                        colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer),
+                        colors = NavigationBarItemDefaults.colors(selectedIconColor = MaterialTheme.colorScheme.primary, selectedTextColor = MaterialTheme.colorScheme.primary, indicatorColor = Color.Transparent),
                         onClick = { onTab(label) },
                         icon = { Icon(painterResource(icon), contentDescription = null) },
                         label = { Text(label) }
@@ -423,18 +442,26 @@ private fun HomePage(
             ) {
                 when (visibleTab) {
                     "控制" -> {
-                        StatusCard(state, running, configured, onSync, onStart, onStop) { onNavigate("connection") }
-                        SettingsCard {
-                            NavRow("后台权限", "管理自动同步所需的系统权限") { onNavigate("keepalive") }
-                            SettingsDivider()
-                            NavRow("控制中心磁贴", "添加后可从控制中心立即同步") { onNavigate("qs") }
+                        if (!config.ready()) {
+                            PairingWelcome(onNavigate)
+                        } else {
+                            StatusCard(state, running, onSync, onStart)
+                            SettingsCard {
+                                if (config.managedRoomId != null) {
+                                    NavRow("房间与设备", "查看成员和在线状态") { onNavigate("room") }
+                                    SettingsDivider()
+                                    NavRow("邀请设备", "管理员可生成一次性二维码") { onNavigate("invite") }
+                                } else {
+                                    NavRow("连接设置", "查看或更换配对信息") { onNavigate("connection") }
+                                }
+                                SettingsDivider()
+                                NavRow("后台权限", "开启无障碍服务，帮助识别复制动作") { onNavigate("keepalive") }
+                            }
+                            FirstSyncGuide()
                         }
                     }
-                    "记录" -> {
-                        RecentSyncCard(state.recent)
-                        NavRow("运行日志", "查看连接、权限与服务事件") { onNavigate("logs") }
-                    }
-                    "设置" -> SettingsGroup(onNavigate)
+                    "记录" -> RecentSyncCard(state.recent)
+                    "设置" -> SettingsGroup(config.managedRoomId != null, running, onStop, onNavigate)
                 }
                 Spacer(Modifier.height(8.dp))
             }
@@ -443,41 +470,96 @@ private fun HomePage(
 }
 
 @Composable
+private fun FirstSyncGuide() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("getting_started", Context.MODE_PRIVATE) }
+    var expanded by rememberSaveable { mutableStateOf(!prefs.getBoolean("dismissed", false)) }
+    if (!expanded) {
+        TextButton(onClick = { expanded = true }) { Text("查看同步指南") }
+        return
+    }
+    SettingsCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("连接后试一试", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                TextButton(onClick = {
+                    prefs.edit().putBoolean("dismissed", true).apply()
+                    expanded = false
+                }) { Text("收起") }
+            }
+            Text("电脑复制一句话，在手机便签长按粘贴。", style = MaterialTheme.typography.bodyMedium)
+            Text("手机复制另一句话，点「立即同步」，再到 Mac 按 ⌘V 粘贴。", style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@Composable
+private fun PairingWelcome(navigate: (String) -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Image(painterResource(R.drawable.pair_devices), contentDescription = null,
+            modifier = Modifier.fillMaxWidth().height(144.dp))
+        Spacer(Modifier.height(26.dp))
+        Text("连接手机和电脑", fontSize = 28.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(12.dp))
+        Text("在 Mac 上打开剪贴桥，进入「房间与设备」，点「创建并显示二维码」。", textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(32.dp))
+        Button(onClick = { navigate("scan") }, shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
+            Text("扫码加入房间", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        }
+        TextButton(onClick = { navigate("create") }) { Text("在手机上创建房间", fontSize = 15.sp) }
+        Spacer(Modifier.height(16.dp))
+        Text("房间内的设备会收到你复制的内容。\n请只扫描可信的邀请。", textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
 private fun StatusCard(
     state: UiState,
     running: Boolean,
-    configured: Boolean,
     onSync: () -> Unit,
-    onStart: () -> Unit,
-    onStop: () -> Unit,
-    onConfigure: () -> Unit
+    onStart: () -> Unit
 ) {
-    var confirmStop by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     SettingsCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val title = when {
-                !configured -> "连接你的设备"
                 !running -> "同步已停止"
                 state.paused -> "同步已暂停"
                 else -> statusLabel(state.status)
             }
-            Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(10.dp).height(10.dp).background(
+                    if (state.paused || !running) MaterialTheme.colorScheme.outline else statusColor(state.status),
+                    RoundedCornerShape(5.dp)
+                ))
+                Spacer(Modifier.width(10.dp))
+                Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                if (running && !state.paused) {
+                    TextButton(onClick = { RelayService.pause(context) }) { Text("暂停同步") }
+                }
+            }
             Text(
-                if (!configured) "填写与你的电脑相同的连接信息，即可开始同步剪贴板。"
-                else lastSyncText(state.lastSync),
+                lastSyncText(state.lastSync),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             when {
-                !configured -> Button(onClick = onConfigure, modifier = Modifier.fillMaxWidth()) { Text("设置连接") }
-                !running -> Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text("启动服务") }
+                !running -> Button(onClick = onStart, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) { Text("启动同步") }
+                state.paused -> Button(onClick = { RelayService.resume(context) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("恢复同步")
+                }
                 else -> Button(
                     onClick = onSync,
                     enabled = state.status == ConnStatus.CONNECTED && !state.paused,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
                 ) {
                     val buttonLabel = when {
-                        state.paused -> "同步已暂停"
                         state.status == ConnStatus.CONNECTING -> "正在初始化并连接…"
                         state.status == ConnStatus.RECONNECTING -> "正在重新连接…"
                         else -> "立即同步"
@@ -485,19 +567,7 @@ private fun StatusCard(
                     Text(buttonLabel)
                 }
             }
-            if (running) {
-                TextButton(onClick = { confirmStop = true }) { Text("停止服务") }
-            }
         }
-    }
-    if (confirmStop) {
-        ConfirmAction(
-            title = "停止同步服务？",
-            message = "停止后，这台手机将暂停收发剪贴板，直到你再次启动服务。",
-            action = "停止服务",
-            onDismiss = { confirmStop = false },
-            onConfirm = onStop
-        )
     }
 }
 
@@ -507,18 +577,22 @@ private fun RecentSyncCard(recent: List<SyncEvent>) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("最近同步", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             if (recent.isEmpty()) {
-                Text("暂无同步记录", style = MaterialTheme.typography.bodySmall)
+                Text("同步过的文字和图片会显示在这里。", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             } else {
                 val formatter = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
                 recent.forEach { event ->
                     val type = if (event.preview.startsWith("图片")) "图片" else "文本"
-                    Text(
-                        formatter.format(Date(event.at)) + "  " + event.direction +
-                            " · " + type + " · " + event.preview,
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    SettingsDivider()
+                    Column(Modifier.padding(vertical = 6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(event.direction + " · " + type, color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+                            Text(formatter.format(Date(event.at)), style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text(event.preview, style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         }
@@ -527,20 +601,41 @@ private fun RecentSyncCard(recent: List<SyncEvent>) {
 
 @Composable
 private fun SettingsGroup(
+    managed: Boolean,
+    running: Boolean,
+    onStop: () -> Unit,
     onNavigate: (String) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+    var confirmStop by remember { mutableStateOf(false) }
+    if (confirmStop) {
+        ConfirmAction(
+            title = "停止同步服务？",
+            message = "停止后，这台手机将暂停收发剪贴板，直到你再次启动服务。",
+            action = "停止服务",
+            onDismiss = { confirmStop = false },
+            onConfirm = onStop
+        )
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("设备与同步", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         SettingsCard {
             NavRow("房间与设备", "扫码加入、查看成员或创建房间") { onNavigate("room") }
             SettingsDivider()
-            NavRow("连接设置", "服务器与配对信息") { onNavigate("connection") }
-            SettingsDivider()
+            if (!managed) {
+                NavRow("旧版连接设置", "手动填写服务器、令牌和加密口令") { onNavigate("connection") }
+                SettingsDivider()
+            }
             NavRow("同步设置", "图片和剪贴板读取方式") { onNavigate("sync") }
             SettingsDivider()
             NavRow("后台权限", "权限、常驻通知与开机启动") { onNavigate("keepalive") }
             SettingsDivider()
             NavRow("控制中心磁贴", "管理快捷入口") { onNavigate("qs") }
+            if (running) {
+                SettingsDivider()
+                NavRow("停止服务", "关闭此手机的同步服务") { confirmStop = true }
+            }
         }
+        Text("支持与诊断", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         SettingsCard {
             NavRow("运行日志", "查看本次运行的记录") { onNavigate("logs") }
             SettingsDivider()
@@ -553,7 +648,7 @@ private fun SettingsGroup(
 
 @Composable
 private fun SettingsDivider() {
-    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 @Composable
@@ -563,16 +658,16 @@ private fun NavRow(title: String, subtitle: String, onClick: () -> Unit) {
             .fillMaxWidth()
             .clickable { onClick() }
             .heightIn(min = 64.dp)
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .padding(horizontal = 18.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.Medium)
+            Text(title, fontSize = 17.sp)
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
+                maxLines = 2, overflow = TextOverflow.Ellipsis
             )
         }
         Text("›", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1234,7 +1329,7 @@ private fun SwitchRow(
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.Medium)
+            Text(title, fontSize = 17.sp)
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodySmall,
@@ -1254,7 +1349,7 @@ private fun PermissionRow(
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.Medium)
+            Text(title, fontSize = 17.sp)
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodySmall,
@@ -1380,7 +1475,15 @@ private fun requestIgnoreBattery(context: Context) {
 }
 
 @Composable
-private fun RoomPage(store: ConfigStore, onBack: () -> Unit) {
+private fun RoomPage(
+    store: ConfigStore,
+    onStart: () -> Unit,
+    onBack: () -> Unit,
+    startInvite: Boolean = false,
+    startScanning: Boolean = false,
+    startCreating: Boolean = false,
+    onJoined: (() -> Unit)? = null
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var config by remember { mutableStateOf(store.load()) }
@@ -1389,7 +1492,7 @@ private fun RoomPage(store: ConfigStore, onBack: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var invitation by remember { mutableStateOf<String?>(null) }
     var candidate by remember { mutableStateOf<ManagedRooms.Invitation?>(null) }
-    var showingCreate by remember { mutableStateOf(false) }
+    var showingCreate by rememberSaveable { mutableStateOf(startCreating) }
     var revoked by remember { mutableStateOf(false) }
     var confirmRemoval by remember { mutableStateOf<Pair<String, String>?>(null) }
     var server by remember { mutableStateOf(config.server.replace("wss://", "https://").substringBefore("/v2/ws").removeSuffix("/ws")) }
@@ -1444,7 +1547,7 @@ private fun RoomPage(store: ConfigStore, onBack: () -> Unit) {
         info = null
         invitation = null
         revoked = false
-        if (RelayService.running.value) RelayService.reload(context) else RelayService.start(context)
+        if (RelayService.running.value) RelayService.reload(context) else onStart()
     }
 
     val scanner = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -1491,6 +1594,14 @@ private fun RoomPage(store: ConfigStore, onBack: () -> Unit) {
         }
     }
 
+    var scanPending by rememberSaveable { mutableStateOf(startScanning) }
+    LaunchedEffect(Unit) {
+        if (scanPending) {
+            scanPending = false
+            scanInvite()
+        }
+    }
+
     if (showCameraHelp) {
         AlertDialog(
             onDismissRequest = { showCameraHelp = false },
@@ -1514,9 +1625,35 @@ private fun RoomPage(store: ConfigStore, onBack: () -> Unit) {
         )
     }
 
+    fun isAdmin(room: JSONObject): Boolean {
+        val members = room.getJSONArray("members")
+        val self = room.getString("self")
+        return (0 until members.length()).any { index ->
+            val member = members.getJSONObject(index)
+            member.getString("id") == self && member.getBoolean("admin")
+        }
+    }
+
+    suspend fun generateInvite() {
+        val base = ManagedRooms.endpoint(config)
+        val result = ManagedRooms.request(base, "invite", config.token)
+        invitation = ManagedRooms.encode(ManagedRooms.Invitation(
+            base, checkNotNull(config.managedRoomId), result.getString("code"), config.passphrase
+        ))
+    }
+
+    var invitePending by rememberSaveable { mutableStateOf(startInvite) }
     LaunchedEffect(config, revoked) {
         while (config.managedRoomId != null && !revoked) {
-            if (!busy) runRoomAction { refresh(config) }
+            if (!busy) runRoomAction {
+                val requested = invitePending
+                invitePending = false
+                refresh(config)
+                if (requested && !revoked) {
+                    if (isAdmin(checkNotNull(info))) generateInvite()
+                    else message = "请让房间管理员生成邀请二维码。"
+                }
+            }
             kotlinx.coroutines.delay(5000)
         }
     }
@@ -1524,12 +1661,13 @@ private fun RoomPage(store: ConfigStore, onBack: () -> Unit) {
     PageScaffold("房间与设备", onBack) { modifier ->
         Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            message?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             val current = info
             if (current != null) {
                 val members = current.getJSONArray("members")
                 val self = current.getString("self")
                 val rows = (0 until members.length()).map(members::getJSONObject)
-                val admin = rows.any { it.getString("id") == self && it.getBoolean("admin") }
+                val admin = isAdmin(current)
                 SettingsCard {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(current.getString("name"), style = MaterialTheme.typography.headlineSmall)
@@ -1549,19 +1687,12 @@ private fun RoomPage(store: ConfigStore, onBack: () -> Unit) {
                             }
                         }
                         if (admin) Button(enabled = !busy, onClick = {
-                            runRoomAction {
-                                val base = ManagedRooms.endpoint(config)
-                                val result = ManagedRooms.request(base, "invite", config.token)
-                                invitation = ManagedRooms.encode(ManagedRooms.Invitation(
-                                    base, checkNotNull(config.managedRoomId), result.getString("code"), config.passphrase
-                                ))
-                            }
+                            runRoomAction { generateInvite() }
                         }) { Text("生成邀请二维码") }
-                        TextButton(onClick = { scanInvite() }) { Text("扫描邀请") }
                         TextButton(onClick = { confirmRemoval = self to "" }) { Text("退出房间") }
                     }
                 }
-            } else if (config.managedRoomId == null || revoked) {
+            } else if ((config.managedRoomId == null || revoked) && !(startCreating && showingCreate)) {
                 SettingsCard {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("加入或创建房间", style = MaterialTheme.typography.titleLarge)
@@ -1580,11 +1711,12 @@ private fun RoomPage(store: ConfigStore, onBack: () -> Unit) {
             if (showingCreate) {
                 SettingsCard {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("请向架设剪贴桥中转服务器的人索取 HTTPS 地址。如果电脑上已创建房间，直接扫码加入即可。")
                         OutlinedTextField(server, { server = it; pendingCreate = null }, label = { Text("HTTPS 服务器地址") }, singleLine = true)
                         OutlinedTextField(roomName, { roomName = it; pendingCreate = null }, label = { Text("房间名称") }, singleLine = true)
                         OutlinedTextField(device, { device = it; pendingCreate = null }, label = { Text("设备名称") }, singleLine = true)
                         Text("创建成功后，这台设备会切换到新房间。")
-                        Button(enabled = !busy && roomName.isNotBlank() && device.isNotBlank(), onClick = {
+                        Button(enabled = !busy && server.isNotBlank() && roomName.isNotBlank() && device.isNotBlank(), onClick = {
                             runRoomAction {
                                 val base = ManagedRooms.origin(server)
                                 val next = pendingCreate ?: ManagedRooms.config(base,
@@ -1604,7 +1736,6 @@ private fun RoomPage(store: ConfigStore, onBack: () -> Unit) {
                 }
             }
             if (busy && current == null) Text("正在查询房间…")
-            message?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
 
@@ -1649,6 +1780,7 @@ private fun RoomPage(store: ConfigStore, onBack: () -> Unit) {
                                 .put("room", invite.room).put("member", member).put("secret", secret)
                                 .put("code", invite.code).put("device", displayName))
                             activate(ManagedRooms.config(invite.server, invite.room, member, secret, invite.key, displayName))
+                            onJoined?.invoke()
                         }
                     }
                 ) { Text("加入") }

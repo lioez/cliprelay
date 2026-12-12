@@ -11,8 +11,8 @@ cd "$SCRIPT_DIR/.."
 APP_NAME="ClipRelayMenuBar"
 DISPLAY_NAME="剪贴桥"
 BUNDLE_ID="com.loez.cliprelay.menubar"
-VERSION="0.2.6"
-BUILD_NUMBER="14"
+VERSION="0.2.7"
+BUILD_NUMBER="15"
 APP_DIR="build/$DISPLAY_NAME.app"
 
 CLI_BIN="${CLIPRELAY_CLI_BIN:-$REPO_ROOT/target/release/cliprelay}"
@@ -38,6 +38,11 @@ fi
 echo "==> 组装独立一体化 $APP_DIR"
 rm -rf "$APP_DIR"
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
+mkdir -p build/ClipRelay.iconset
+swiftc scripts/render-icon.swift Sources/ClipRelayMenuBar/RelayMark.swift -o build/render-icon
+build/render-icon build/ClipRelay.iconset
+iconutil -c icns build/ClipRelay.iconset -o "$APP_DIR/Contents/Resources/ClipRelay.icns"
+
 cp "$BIN" "$APP_DIR/Contents/MacOS/$APP_NAME"
 strip -S "$APP_DIR/Contents/MacOS/$APP_NAME"
 
@@ -60,6 +65,8 @@ cat > "$APP_DIR/Contents/Info.plist" <<PLIST
 	<true/>
 	<key>CFBundleExecutable</key>
 	<string>$APP_NAME</string>
+	<key>CFBundleIconFile</key>
+	<string>ClipRelay.icns</string>
 	<key>CFBundleIdentifier</key>
 	<string>$BUNDLE_ID</string>
 	<key>CFBundleInfoDictionaryVersion</key>

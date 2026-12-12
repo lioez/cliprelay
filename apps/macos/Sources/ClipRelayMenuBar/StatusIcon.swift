@@ -2,17 +2,14 @@ import AppKit
 import ClipRelayCore
 
 enum StatusIcon {
-    static let symbolName = "doc.on.clipboard"
-
-    /// 绿=已连接 / 黄=重连中 / 橙=已暂停 / 灰=未运行或 CLI 缺失。
-    /// 显式 isTemplate = false，否则状态栏会把图标染成单色。
     static func image(for tint: StatusTint) -> NSImage? {
-        guard let base = NSImage(systemSymbolName: symbolName, accessibilityDescription: "剪贴桥") else {
-            return nil
+        let color = color(for: tint)
+        let image = NSImage(size: NSSize(width: 20, height: 20), flipped: false) { rect in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            RelayMark.draw(in: context, size: rect.width, color: color, compact: true)
+            return true
         }
-        let palette = NSImage.SymbolConfiguration(paletteColors: [color(for: tint)])
-        let configuration = NSImage.SymbolConfiguration(pointSize: 15, weight: .regular).applying(palette)
-        let image = base.withSymbolConfiguration(configuration) ?? base
+        image.accessibilityDescription = "剪贴桥"
         image.isTemplate = false
         return image
     }
