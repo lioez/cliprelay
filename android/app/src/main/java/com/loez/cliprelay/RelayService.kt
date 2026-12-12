@@ -167,6 +167,7 @@ class RelayService : Service() {
             LogBus.log("配置不完整，未启动连接：" + errors.joinToString("；"))
             running.value = false
             store.lastEnabled = false
+            NotificationHelper.clearGuardHint(this)
             RelayState.status(ConnStatus.STOPPED)
             updateNotification("配置不完整，请在应用内填写", false)
             if (foregroundMode) {
@@ -322,6 +323,7 @@ class RelayService : Service() {
             }
             val frame = Wire.pushFrame(config.device, blob)
             if (client?.send(frame) == true) {
+                Trace.record("queued",frame.length.toLong())
                 inFlightOutbound = Triple(snapshot, source, SystemClock.elapsedRealtime())
                 RelayState.sync("发送", snapshot.preview())
                 val kindLabel = if (snapshot.kind == ClipSnapshot.Kind.IMAGE) "图片 " else "文本 "
@@ -456,6 +458,7 @@ class RelayService : Service() {
         pendingOutbound = null
         inFlightOutbound = null
         store.lastEnabled = false
+        NotificationHelper.clearGuardHint(this)
         running.value = false
         healerJob?.cancel()
         healerJob = null
@@ -499,7 +502,9 @@ class RelayService : Service() {
             try {
                 val cm = getSystemService(ConnectivityManager::class.java)
                 val cb = object : ConnectivityManager.NetworkCallback() {
+                    override fun onLost(network: Network) { Trace.record("network_lost") }
                     override fun onAvailable(network: Network) {
+                        Trace.record("network_available")
                         client?.nudgeReconnect("network_available")
                     }
                 }
@@ -528,12 +533,34 @@ class RelayService : Service() {
         }
     }
 
+    private var pendingFiles = emptySet<String>()
+    private fun checkIncoming() {
+        if (!store.transfersEnabled) { pendingFiles=emptySet(); return }
+        if (config.managedRoomId == null || !Permissions.hasNotifications(this)) return
+        try {
+            val ids = FileExchange(applicationContext,config).pending()
+            val manager = getSystemService(android.app.NotificationManager::class.java)
+            if (ids.isEmpty() || !store.transfersEnabled) manager.cancel(102)
+            else if (ids != pendingFiles) {
+                val open = android.app.PendingIntent.getActivity(this, 102,
+                    Intent(this, MainActivity::class.java).putExtra("open_files", true),
+                    android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
+                NotificationHelper.createChannel(this)
+                manager.notify(102, androidx.core.app.NotificationCompat.Builder(this, NotificationHelper.CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_stat).setContentTitle("有 ${ids.size} 个文件等待接收")
+                    .setContentText("打开剪贴桥选择传输方式和保存位置").setAutoCancel(true).setContentIntent(open).build())
+            }
+            pendingFiles = ids
+        } catch (_:Exception) { /* Older relays do not offer file transfer. */ }
+    }
+
     private fun startHealerLoop() {
         if (healerJob?.isActive == true) return
         healerJob = scope.launch {
             while (isActive) {
                 delay(30_000)
                 AccessibilityHealer.checkAndHeal(this@RelayService, "service_30s")
+                checkIncoming()
             }
         }
     }

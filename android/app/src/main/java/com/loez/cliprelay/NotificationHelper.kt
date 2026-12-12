@@ -15,6 +15,38 @@ object NotificationHelper {
     const val CHANNEL_ID = "0"
     const val NOTIFICATION_ID = 100
 
+    private const val GUARD_HINT = 101
+    private var warned = false
+
+    @Synchronized
+    fun clearGuardHint(context: Context) {
+        warned = false
+        NotificationManagerCompat.from(context).cancel(GUARD_HINT)
+    }
+
+    @Synchronized
+    fun remindGuard(context: Context) {
+        val store = ConfigStore(context)
+        if (warned || RelayA11yService.connected || !store.wasBound || !store.lastEnabled ||
+            !store.notifyEnabled() || !Permissions.hasNotifications(context) ||
+            AccessibilityHealer.hasPermission(context)) return
+        val open = PendingIntent.getActivity(context, 1,
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        try {
+            createChannel(context)
+            NotificationManagerCompat.from(context).notify(GUARD_HINT,
+                NotificationCompat.Builder(context, CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_stat)
+                    .setContentTitle("剪贴桥无障碍服务已断开")
+                    .setContentText("自动发送可能受影响，可在「后台权限」重新开启或设置守护。")
+                    .setContentIntent(open).setAutoCancel(true).setOnlyAlertOnce(true).build())
+            warned = true
+        } catch (_: SecurityException) {
+            // Permission may have changed while posting.
+        }
+    }
+
     fun createChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

@@ -14,6 +14,7 @@ struct FaultRecord: Identifiable, Equatable {
 enum DashboardTab: String, CaseIterable, Identifiable {
     case overview = "概览"
     case room = "房间与设备"
+    case transfers = "文件传输"
     case settings = "设置"
     case faults = "故障日志"
 
@@ -23,6 +24,7 @@ enum DashboardTab: String, CaseIterable, Identifiable {
         switch self {
         case .overview: return "bolt.horizontal.circle"
         case .room: return "qrcode"
+        case .transfers: return "arrow.up.arrow.down.circle"
         case .settings: return "gearshape"
         case .faults: return "exclamationmark.triangle"
         }
@@ -36,6 +38,12 @@ final class AppStore: ObservableObject {
     let control = AgentControlClient()
     let cliPath: String?
 
+    @Published var transfersEnabled = UserDefaults.standard.bool(forKey: "fileTransferEnabled") {
+        didSet {
+            UserDefaults.standard.set(transfersEnabled, forKey: "fileTransferEnabled")
+            if !transfersEnabled && selectedTab == .transfers { selectedTab = .overview }
+        }
+    }
     @Published var selectedTab: DashboardTab = .overview
     @Published var status: AgentStatus?
     @Published var statusFailed = false
@@ -321,17 +329,18 @@ final class AppStore: ObservableObject {
         }
     }
 
-    func leaveRoom() async {
+    func leaveRoom(dissolving roomID: String? = nil) async {
         roomLoading = true
         roomMessage = nil
         defer { roomLoading = false }
-        let outcome = await makeCLI(timeout: 12).run(["room", "leave"])
+        let args = roomID.map { ["room", "dissolve", "--confirm", $0] } ?? ["room", "leave"]
+        let outcome = await makeCLI(timeout: 12).run(args)
         switch outcome {
         case .success:
             roomInfo = nil
             inviteURI = nil
             inviteQRImage = nil
-            roomMessage = "已退出房间。"
+            roomMessage = roomID == nil ? "已退出房间。" : "已解散房间，所有邀请均已失效。"
             await refreshFast()
         case .failure(let error):
             roomMessage = friendlyError(error)
@@ -451,6 +460,9 @@ final class AppStore: ObservableObject {
             let text = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
             if text.contains("No managed room configured") {
                 return "当前尚未加入新版房间。"
+            }
+            if text.contains("Room operation unsupported") {
+                return "中转尚不支持该操作，请更新服务端。"
             }
             if text.contains("Room administrator required") {
                 return "只有房间管理员可以执行此操作。"

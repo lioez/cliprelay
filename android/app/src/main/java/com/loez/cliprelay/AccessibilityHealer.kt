@@ -153,6 +153,7 @@ object AccessibilityHealer {
                 log("2s 内已自行恢复，不介入（来源=" + source + "）")
                 return@launch
             }
+            if (!serviceConnected) NotificationHelper.remindGuard(app)
             if (!stillEnabled) {
                 log("2s 复查：仍不在无障碍列表，准备修复（来源=" + source + "）")
                 checkAndHeal(app, source + "_2s", force = false)
@@ -167,7 +168,9 @@ object AccessibilityHealer {
     /** force=true is used by the Settings button; it bypasses all limits. */
     fun checkAndHeal(context: Context, source: String, force: Boolean = false) {
         val app = context.applicationContext
-        if (!force && !ConfigStore(app).lastEnabled) return
+        val store = ConfigStore(app)
+        if (source == "service_30s" && !serviceConnected) NotificationHelper.remindGuard(app)
+        if (!force && !(store.lastEnabled && store.wasBound && store.guardEnabled)) return
         scope.launch {
             val now = SystemClock.elapsedRealtime()
             if (!force) {

@@ -12,7 +12,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import org.json.JSONObject
-import android.app.ActivityManager
 import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -124,7 +123,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AppContext.install(this)
-        excludeFromRecents()
+        updateRecents(ConfigStore(this).hideInRecents)
         val light = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) !=
             android.content.res.Configuration.UI_MODE_NIGHT_YES
         androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -132,7 +131,7 @@ class MainActivity : ComponentActivity() {
             isAppearanceLightNavigationBars = light
         }
         setContent {
-            ClipRelayTheme { ClipRelayRoot() }
+            ClipRelayTheme { ClipRelayRoot(intent.getBooleanExtra("open_files", false)) }
         }
     }
 
@@ -162,7 +161,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         AppVisibility.foreground = true
-        excludeFromRecents()
+        updateRecents(ConfigStore(this).hideInRecents)
         val store = ConfigStore(this)
         if (store.lastEnabled && !RelayService.running.value) {
             RelayService.start(this)
@@ -174,18 +173,11 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 
-    private fun excludeFromRecents() {
-        try {
-            val manager = getSystemService(ActivityManager::class.java)
-            manager.appTasks.forEach { it.setExcludeFromRecents(true) }
-        } catch (t: Throwable) {
-            LogBus.log("设置 excludeFromRecents 失败：" + t.javaClass.simpleName)
-        }
-    }
+
 }
 
 @Composable
-private fun ClipRelayTheme(content: @Composable () -> Unit) {
+internal fun ClipRelayTheme(content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
     val colors = if (dark) {
         darkColorScheme(
@@ -219,7 +211,7 @@ private fun ClipRelayTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun SettingsCard(
+internal fun SettingsCard(
     modifier: Modifier = Modifier,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
 ) {
@@ -232,7 +224,7 @@ private fun SettingsCard(
 }
 
 @Composable
-private fun ClipRelayRoot() {
+private fun ClipRelayRoot(openFiles: Boolean) {
     val context = LocalContext.current
     val store = remember { ConfigStore(context) }
     val state by RelayState.state.collectAsStateWithLifecycle()
@@ -240,7 +232,8 @@ private fun ClipRelayRoot() {
     val running by RelayService.running.collectAsStateWithLifecycle()
     val a11yTick by RelayA11yService.ticks.collectAsStateWithLifecycle()
 
-    var page by rememberSaveable { mutableStateOf("home") }
+    var files by remember { mutableStateOf(store.transfersEnabled) }
+    var page by rememberSaveable { mutableStateOf(if (openFiles && files) "files" else "home") }
     var tab by rememberSaveable { mutableStateOf("控制") }
     var permTick by remember { mutableIntStateOf(0) }
     var permissions by remember { mutableStateOf(quickPermissions(context)) }
@@ -257,10 +250,30 @@ private fun ClipRelayRoot() {
         }
     }
 
+    var explainNotifications by rememberSaveable { mutableStateOf(false) }
+    if (explainNotifications) AlertDialog(
+        onDismissRequest = { explainNotifications = false },
+        title = { Text("在通知栏查看同步状态？") },
+        text = {
+            val logs = context.checkSelfPermission(Permissions.READ_LOGS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            Text("常驻通知有助于保持后台连接，也方便查看同步状态。此权限只用于显示通知，不会读取其他应用的消息。跳过后仍可同步，后台连接可能中断。" +
+                if (logs) "\n\n本机此前已授予日志权限。系统可能另行询问是否允许读取设备日志，用于识别复制动作，可单独拒绝。" else "")
+        },
+        confirmButton = { TextButton(onClick = {
+            explainNotifications = false
+            requestNotifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }) { Text("继续授权") } },
+        dismissButton = { TextButton(onClick = {
+            explainNotifications = false
+            store.setNotifyEnabled(false)
+            RelayService.start(context)
+        }) { Text("暂不开启并同步") } }
+    )
+
     fun handleStartService() {
         if (store.notifyEnabled() && !Permissions.hasNotifications(context)) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                requestNotifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                explainNotifications = true
             } else {
                 showNotifyPrompt = true
             }
@@ -278,7 +291,7 @@ private fun ClipRelayRoot() {
     if (showNotifyPrompt) {
         AlertDialog(
             onDismissRequest = { showNotifyPrompt = false },
-            title = { Text("需要通知权限或开启无障碍") },
+            title = { Text("选择后台运行方式") },
             text = {
                 Text("未开启无障碍服务时，剪贴桥默认使用常驻通知保持后台连接。你可以开启通知权限、前往开启无障碍服务，或先以无通知模式直接启动。")
             },
@@ -313,6 +326,15 @@ private fun ClipRelayRoot() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    var lost by remember { mutableStateOf(false) }
+    val bound = remember(a11yTick, permTick) { RelayA11yService.connected }
+    LaunchedEffect(bound, running, permTick) {
+        lost = false
+        if (!bound && running && store.wasBound) {
+            kotlinx.coroutines.delay(3000)
+            lost = !RelayA11yService.connected
+        }
+    }
     LaunchedEffect(permTick, running, a11yTick) {
         permissions = withContext(Dispatchers.IO) { Permissions.status(context) }
     }
@@ -343,6 +365,7 @@ private fun ClipRelayRoot() {
                     tab = "控制"
                     page = "home"
                 })
+            "files" -> if (files) TransferPage(null) { page = "home" } else LaunchedEffect(Unit) { page = "home" }
             "sync" -> SyncSettingsPage(store, onBack = { page = "home" })
             "keepalive" -> KeepAlivePage(
                 permissions = permissions,
@@ -353,7 +376,7 @@ private fun ClipRelayRoot() {
                 store = store,
                 onBack = { page = "home" },
                 onRefresh = { permTick++ },
-                onCopy = { copyToClipboard(context, it) }
+                onCopy = { copyToClipboard(context, it, suppressRelay = true) }
             )
             "qs" -> QuickSettingsPage(onBack = { page = "home" })
             "logs" -> LogsPage(logs, onBack = { page = "home" })
@@ -364,6 +387,9 @@ private fun ClipRelayRoot() {
                 onTab = { tab = it },
                 state = state,
                 running = running,
+                files = files,
+                toggleFiles = { store.transfersEnabled = it; files = store.transfersEnabled },
+                hint = backgroundHint(lost, permissions.writeSecureSettings, bound, permissions.notifications, permissions.batteryIgnored),
                 config = store.load(),
                 onSync = { ClipboardWatcher.forceSync("manual") },
                 onStart = { handleStartService() },
@@ -390,6 +416,9 @@ private fun quickPermissions(context: Context): PermissionStatus {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HomePage(
+    files: Boolean,
+    toggleFiles: (Boolean) -> Unit,
+    hint: String,
     tab: String,
     onTab: (String) -> Unit,
     state: UiState,
@@ -448,24 +477,58 @@ private fun HomePage(
                             StatusCard(state, running, onSync, onStart)
                             SettingsCard {
                                 if (config.managedRoomId != null) {
-                                    NavRow("房间与设备", "查看成员和在线状态") { onNavigate("room") }
-                                    SettingsDivider()
-                                    NavRow("邀请设备", "管理员可生成一次性二维码") { onNavigate("invite") }
+                                    RoomShortcuts(config, state.status, onNavigate)
                                 } else {
                                     NavRow("连接设置", "查看或更换配对信息") { onNavigate("connection") }
                                 }
                                 SettingsDivider()
-                                NavRow("后台权限", "开启无障碍服务，帮助识别复制动作") { onNavigate("keepalive") }
+                                if (files && config.managedRoomId != null) {
+                                    NavRow("文件传输", "原图、视频、接收目录与共享报告") { onNavigate("files") }
+                                    SettingsDivider()
+                                }
+                                NavRow("后台权限", hint) { onNavigate("keepalive") }
                             }
                             FirstSyncGuide()
                         }
                     }
                     "记录" -> RecentSyncCard(state.recent)
-                    "设置" -> SettingsGroup(config.managedRoomId != null, running, onStop, onNavigate)
+                    "设置" -> SettingsGroup(config.managedRoomId != null, running, onStop, onNavigate, files, toggleFiles)
                 }
                 Spacer(Modifier.height(8.dp))
             }
         }
+    }
+}
+
+private fun isAdmin(room: JSONObject): Boolean {
+    val members = room.optJSONArray("members") ?: return false
+    val self = room.optString("self").takeIf { it.isNotBlank() } ?: return false
+    return (0 until members.length()).any { index ->
+        val member = members.optJSONObject(index) ?: return@any false
+        member.optString("id") == self && member.optBoolean("admin")
+    }
+}
+
+@Composable
+private fun RoomShortcuts(config: AppConfig, status: ConnStatus, navigate: (String) -> Unit) {
+    var room by remember(config) { mutableStateOf<JSONObject?>(null) }
+    LaunchedEffect(config, status) {
+        room = try {
+            ManagedRooms.request(ManagedRooms.endpoint(config), "info", config.token)
+                .takeIf { it.optJSONArray("members") != null && it.optString("name").isNotBlank() }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) { null }
+    }
+    val current = room
+    val admin = current?.let(::isAdmin)
+    NavRow(current?.optString("name") ?: "房间与设备",
+        if (current == null) "查看成员和在线状态"
+        else "${current.getJSONArray("members").length()} 台设备 · 本机是${if (admin == true) "管理员" else "成员"} · 管理房间"
+    ) { navigate("room") }
+    if (admin == true) {
+        SettingsDivider()
+        NavRow("邀请设备", "生成一次性二维码") { navigate("invite") }
     }
 }
 
@@ -604,7 +667,9 @@ private fun SettingsGroup(
     managed: Boolean,
     running: Boolean,
     onStop: () -> Unit,
-    onNavigate: (String) -> Unit
+    onNavigate: (String) -> Unit,
+    files: Boolean,
+    toggleFiles: (Boolean) -> Unit
 ) {
     var confirmStop by remember { mutableStateOf(false) }
     if (confirmStop) {
@@ -633,6 +698,16 @@ private fun SettingsGroup(
             if (running) {
                 SettingsDivider()
                 NavRow("停止服务", "关闭此手机的同步服务") { confirmStop = true }
+            }
+        }
+        Text("高级功能", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        SettingsCard {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                SwitchRow("文件传输与报告共享", "按需发送原图、视频和文件。双方都需开启，接收前确认。", files, toggleFiles)
+            }
+            if (files && managed) {
+                SettingsDivider()
+                NavRow("文件传输", "设置保存位置或下载诊断报告") { onNavigate("files") }
             }
         }
         Text("支持与诊断", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
@@ -676,7 +751,7 @@ private fun NavRow(title: String, subtitle: String, onClick: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PageScaffold(
+internal fun PageScaffold(
     title: String,
     onBack: () -> Unit,
     content: @Composable (Modifier) -> Unit
@@ -891,6 +966,17 @@ private fun KeepAlivePage(
 ) {
     val context = LocalContext.current
     var notifyEnabled by remember { mutableStateOf(store.notifyEnabled()) }
+    val activity = androidx.activity.compose.LocalActivity.current as? MainActivity
+    var hidden by remember { mutableStateOf(store.hideInRecents) }
+    var pendingNotify by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(permissions.notifications, pendingNotify) {
+        if (pendingNotify && permissions.notifications) {
+            pendingNotify = false
+            notifyEnabled = true
+            store.setNotifyEnabled(true)
+            if (RelayService.running.value) RelayService.applyNotificationMode(context)
+        }
+    }
     var bootEnabled by remember { mutableStateOf(store.bootEnabled()) }
     var showA11yHelp by remember { mutableStateOf(false) }
     var showAdvanced by rememberSaveable { mutableStateOf(false) }
@@ -909,7 +995,7 @@ private fun KeepAlivePage(
                         subtitle = when {
                             accessibilityBound -> "已连接 · 用于识别复制动作和后台保活"
                             accessibilityEnabled -> "系统开关已打开，服务尚未连接"
-                            else -> "未开启 · 点击前往系统设置"
+                            else -> "用于识别复制动作。打开系统设置后选择剪贴桥并启用"
                         },
                         checked = accessibilityEnabled,
                         onChange = { openAccessibilitySettings(context) }
@@ -919,22 +1005,8 @@ private fun KeepAlivePage(
 
             SettingsCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PermissionRow(
-                        title = "悬浮窗权限",
-                        subtitle = if (!permissions.overlay && accessibilityBound) {
-                            "无障碍已接管后台读取；开启后可在无障碍未就绪时兜底"
-                        } else {
-                            "允许应用在后台读取剪贴板"
-                        },
-                        checked = permissions.overlay,
-                        onChange = { openOverlaySettings(context) }
-                    )
-                    PermissionRow(
-                        title = "通知使用权",
-                        subtitle = "协助系统恢复后台服务",
-                        checked = permissions.notificationListener,
-                        onChange = { openNotificationListenerSettings(context) }
-                    )
+                    Text("后台运行建议", style = MaterialTheme.typography.titleMedium)
+                    Text("锁屏后经常断开？请允许后台耗电，并在手机的应用管理中允许剪贴桥自启动。放宽限制可能增加耗电。")
                     PermissionRow(
                         title = "忽略电池优化",
                         subtitle = if (permissions.batteryIgnored) "已忽略" else "未忽略，后台可能被冻结",
@@ -944,18 +1016,23 @@ private fun KeepAlivePage(
                     HorizontalDivider()
                     SwitchRow(
                         title = "常驻通知",
-                        subtitle = "在通知栏显示同步服务状态",
-                        checked = notifyEnabled,
+                        subtitle = "显示连接状态，帮助维持后台同步。开启时需允许发送通知。",
+                        checked = notifyEnabled && permissions.notifications,
                         onChange = {
-                            notifyEnabled = it
-                            store.setNotifyEnabled(it)
-                            if (RelayService.running.value) RelayService.applyNotificationMode(context)
-                            if (it && !Permissions.hasNotifications(context)) {
-                                Toast.makeText(context, "请先允许通知权限", Toast.LENGTH_LONG).show()
-                                openNotificationSettings(context)
+                            pendingNotify = it && !Permissions.hasNotifications(context)
+                            if (pendingNotify) openNotificationSettings(context)
+                            else {
+                                notifyEnabled = it
+                                store.setNotifyEnabled(it)
+                                if (RelayService.running.value) RelayService.applyNotificationMode(context)
                             }
                         }
                     )
+                    SwitchRow("在最近任务中隐藏剪贴桥", "只隐藏任务卡片，不影响同步", hidden) {
+                        hidden = it
+                        store.hideInRecents = it
+                        activity?.updateRecents(it)
+                    }
                     SwitchRow(
                         title = "开机自启",
                         subtitle = "重启手机后恢复之前开启的同步",
@@ -968,6 +1045,32 @@ private fun KeepAlivePage(
                 }
             }
 
+            SettingsCard {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    GuardOptions(store, permissions.writeSecureSettings, accessibilityBound, onRefresh, onCopy)
+                }
+            }
+            SettingsCard {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("其他可选权限", style = MaterialTheme.typography.titleMedium)
+                    PermissionRow(
+                        title = "悬浮窗权限",
+                        subtitle = if (!permissions.overlay && accessibilityBound) {
+                            "无障碍已接管后台读取；开启后可在无障碍未就绪时兜底"
+                        } else {
+                            "允许应用在后台读取剪贴板"
+                        },
+                        checked = permissions.overlay,
+                        onChange = { openOverlaySettings(context) }
+                    )
+                    PermissionRow(
+                        title = "通知使用权",
+                        subtitle = "可访问其他应用的通知，仅在需要辅助恢复后台服务时开启",
+                        checked = permissions.notificationListener,
+                        onChange = { openNotificationListenerSettings(context) }
+                    )
+                }
+            }
             SettingsCard {
                 NavRow(
                     if (showAdvanced) "收起故障排查" else "故障排查",
@@ -992,53 +1095,6 @@ private fun KeepAlivePage(
                                     modifier = Modifier.fillMaxWidth()
                                 ) { Text("打开应用详情页（允许受限制的设置）") }
                             }
-                            val healerLabel = if (permissions.writeSecureSettings) {
-                                AccessibilityHealer.statusLabel(context)
-                            } else {
-                                "需要授权"
-                            }
-                            Text(
-                                "无障碍守护：" + healerLabel,
-                                color = if (permissions.writeSecureSettings) MaterialTheme.colorScheme.secondary
-                                else MaterialTheme.colorScheme.error,
-                                fontWeight = FontWeight.Medium
-                            )
-                            if (permissions.writeSecureSettings) {
-                                val healerDetail = AccessibilityHealer.statusDetail(context)
-                                if (healerDetail.isNotBlank()) {
-                                    Text(
-                                        healerDetail,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                            if (!permissions.writeSecureSettings) {
-                                Text(
-                                    "执行一次下面的命令，vivo 抹掉无障碍后可自动写回：",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        "adb shell pm grant com.loez.cliprelay android.permission.WRITE_SECURE_SETTINGS",
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 10.sp,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    TextButton(onClick = {
-                                        onCopy("adb shell pm grant com.loez.cliprelay android.permission.WRITE_SECURE_SETTINGS")
-                                    }) { Text("复制") }
-                                }
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    AccessibilityHealer.checkAndHeal(context, "manual", force = true)
-                                    Toast.makeText(context, "已发起无障碍修复，查看日志", Toast.LENGTH_SHORT).show()
-                                },
-                                enabled = permissions.writeSecureSettings,
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text("立即修复无障碍") }
                         }
                     }
                     TextButton(onClick = onRefresh) { Text("刷新权限状态") }
@@ -1321,7 +1377,7 @@ private fun ConfirmAction(
 }
 
 @Composable
-private fun SwitchRow(
+internal fun SwitchRow(
     title: String,
     subtitle: String,
     checked: Boolean,
@@ -1494,6 +1550,7 @@ private fun RoomPage(
     var candidate by remember { mutableStateOf<ManagedRooms.Invitation?>(null) }
     var showingCreate by rememberSaveable { mutableStateOf(startCreating) }
     var revoked by remember { mutableStateOf(false) }
+    var confirmDissolve by remember { mutableStateOf(false) }
     var confirmRemoval by remember { mutableStateOf<Pair<String, String>?>(null) }
     var server by remember { mutableStateOf(config.server.replace("wss://", "https://").substringBefore("/v2/ws").removeSuffix("/ws")) }
     var roomName by remember { mutableStateOf("") }
@@ -1528,6 +1585,7 @@ private fun RoomPage(
                 FaultJournal.record("room_request_failed", e.status)
                 message = when (e.status) {
                     401 -> "房间成员身份已失效。"
+                    422 -> "中转服务尚不支持此操作，请联系管理员更新服务。"
                     403 -> "只有管理员可以执行这个操作。"
                     409 -> "邀请不可用。请让管理员生成新邀请。"
                     503 -> "服务器未启用房间管理，或房间已满。"
@@ -1548,9 +1606,11 @@ private fun RoomPage(
         invitation = null
         revoked = false
         if (RelayService.running.value) RelayService.reload(context) else onStart()
+        KeepAlive.scheduleRestart(context, 330000)
     }
 
     val scanner = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (store.lastEnabled) KeepAlive.scheduleRestart(context, 330000)
         val scanned = result.data?.getStringExtra(QrScannerActivity.EXTRA_QR_TEXT)
         if (!scanned.isNullOrBlank()) {
             candidate = runCatching { ManagedRooms.decode(scanned) }.getOrNull()
@@ -1625,14 +1685,7 @@ private fun RoomPage(
         )
     }
 
-    fun isAdmin(room: JSONObject): Boolean {
-        val members = room.getJSONArray("members")
-        val self = room.getString("self")
-        return (0 until members.length()).any { index ->
-            val member = members.getJSONObject(index)
-            member.getString("id") == self && member.getBoolean("admin")
-        }
-    }
+
 
     suspend fun generateInvite() {
         val base = ManagedRooms.endpoint(config)
@@ -1645,7 +1698,7 @@ private fun RoomPage(
     var invitePending by rememberSaveable { mutableStateOf(startInvite) }
     LaunchedEffect(config, revoked) {
         while (config.managedRoomId != null && !revoked) {
-            if (!busy) runRoomAction {
+            if (!busy && !confirmDissolve && confirmRemoval == null && invitation == null) runRoomAction {
                 val requested = invitePending
                 invitePending = false
                 refresh(config)
@@ -1689,7 +1742,13 @@ private fun RoomPage(
                         if (admin) Button(enabled = !busy, onClick = {
                             runRoomAction { generateInvite() }
                         }) { Text("生成邀请二维码") }
-                        TextButton(onClick = { confirmRemoval = self to "" }) { Text("退出房间") }
+                        if (rows.size == 1) Text("仅剩本机时，连续离线 30 天后房间会自动清理。", style = MaterialTheme.typography.bodySmall)
+                        Row {
+                            TextButton(enabled = !busy, onClick = { confirmRemoval = self to "" }) { Text("退出房间") }
+                            if (admin) TextButton(enabled = !busy, onClick = { confirmDissolve = true }) {
+                                Text("解散房间", color = MaterialTheme.colorScheme.error)
+                            }
+                        }
                     }
                 }
             } else if ((config.managedRoomId == null || revoked) && !(startCreating && showingCreate)) {
@@ -1787,20 +1846,40 @@ private fun RoomPage(
             }
         )
     }
+    suspend fun depart(op: String) {
+        ManagedRooms.request(ManagedRooms.endpoint(config), op, config.token)
+        RelayService.stop(context)
+        config = AppConfig(device = config.device)
+        store.save(config)
+        info = null
+        invitation = null
+        onBack()
+    }
+    if (confirmDissolve) {
+        val room = info
+        if (room != null && isAdmin(room)) {
+            ConfirmAction("解散「${room.getString("name")}」？",
+                "全部 ${room.getJSONArray("members").length()} 台设备将断开，邀请和房间缓存失效。此操作无法撤销。",
+                "确认解散", onDismiss = { confirmDissolve = false }, onConfirm = {
+                    confirmDissolve = false
+                    runRoomAction { depart("dissolve") }
+                })
+        }
+    }
     confirmRemoval?.let { (id, name) ->
         val leaving = name.isEmpty()
         ConfirmAction(if (leaving) "退出房间？" else "移除 $name？",
-            if (leaving) "重新加入需要管理员发出新邀请。" else "此设备将断开，重新加入需要新邀请。",
+            if (leaving) when {
+                info?.getJSONArray("members")?.length() == 1 -> "本机是最后一台设备，退出会删除房间。"
+                info?.let(::isAdmin) == true -> "本机退出后，最早加入的其他设备将接任管理员。重新加入需要新邀请。"
+                else -> "仅本机退出，重新加入需要管理员发出新邀请。"
+            } else "此设备将断开，重新加入需要新邀请。",
             if (leaving) "退出" else "移除",
             onDismiss = { confirmRemoval = null }, onConfirm = {
                 runRoomAction {
                     val base = ManagedRooms.endpoint(config)
                     if (leaving) {
-                        ManagedRooms.request(base, "leave", config.token)
-                        RelayService.stop(context)
-                        config = AppConfig(device = config.device)
-                        store.save(config)
-                        info = null
+                        depart("leave")
                     } else {
                         ManagedRooms.request(base, "kick", config.token, JSONObject().put("member", id))
                         refresh(config)

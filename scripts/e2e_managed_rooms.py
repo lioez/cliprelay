@@ -62,12 +62,12 @@ class Relay:
                 self.process.kill()
                 self.process.wait()
 
-    def request(self, op, token=None, status=200, **fields):
+    def request(self, op, token=None, status=200, endpoint="rooms", **fields):
         headers = {"Content-Type": "application/json"}
         if token:
             headers["Authorization"] = "Bearer " + token
         request = Request(
-            f"http://127.0.0.1:{self.port}/v2/rooms",
+            f"http://127.0.0.1:{self.port}/v2/{endpoint}",
             json.dumps(dict(op=op, **fields)).encode(), headers, method="POST",
         )
         try:
@@ -114,12 +114,28 @@ async def check(relay):
     assert relay.request("join", **join)["self"] == member
     assert relay.request("join", **join)["self"] == member
     relay.request("join", status=409, **(join | {"member": other, "secret": other_secret}))
+    relay.request("dissolve", token, status=403)
     relay.request("invite", token, status=403)
     relay.request("kick", token, status=403, member=admin)
     other_room = secrets.token_hex(16)
     outsider, outsider_secret, outsider_token = credential(other_room)
     relay.request("create", room=other_room, member=outsider, secret=outsider_secret,
                   name="separate room", device="outsider")
+    transfer_id = secrets.token_hex(16)
+    def transfer(op, auth, expected=200, **fields):
+        return relay.request(op, auth, expected, "transfers", id=transfer_id, **fields)
+
+    transfer("offer", admin_token, to=member, meta="sealed")
+    transfer("put", admin_token, 403, index=0, data="premature")
+    transfer("accept", admin_token, 403, route="relay")
+    transfer("accept", outsider_token, 404, route="relay")
+    assert transfer("list", outsider_token)["items"] == []
+    transfer("cancel", token)
+    transfer("put", admin_token, 404, index=0, data="declined")
+    transfer("report", token, meta="encrypted-report")
+    assert transfer("list", admin_token)["items"][0]["meta"] == "encrypted-report"
+    transfer("cancel", admin_token, 403)
+    transfer("cancel", token)
     report = {
         "component": "android", "level": "WARN", "fault": "clipboard_write_failed",
         "version": "0.2.2", "time_ms": int(time.time() * 1000), "http_status": 401,
@@ -200,6 +216,12 @@ async def check(relay):
     new_member, candidate_secret, _ = credential(fresh_room)
     relay.request("join", status=409, room=fresh_room, member=new_member,
                   secret=candidate_secret, code=expired, device="expired")
+    pending = relay.request("invite", owner_token)["code"]
+    relay.request("dissolve", owner_token)
+    relay.request("info", owner_token, status=401)
+    assert fresh_room not in json.loads(relay.state.read_text())
+    relay.request("join", status=409, room=fresh_room, member=new_member,
+                  secret=candidate_secret, code=pending, device="late")
 
 
 if __name__ == "__main__":

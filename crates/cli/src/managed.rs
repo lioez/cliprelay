@@ -1,3 +1,4 @@
+mod transfer;
 use crate::{client, envfile};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use clap::Subcommand;
@@ -16,6 +17,11 @@ const INVITE_PREFIX: &str = "cliprelay://join#";
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum RoomCommand {
+    /// Exchange original files or publish a scrubbed diagnostic report
+    Transfer {
+        #[command(subcommand)]
+        action: transfer::Action,
+    },
     /// Create a managed room on an HTTPS relay
     ///
     /// Examples:
@@ -51,6 +57,11 @@ pub enum RoomCommand {
     Kick { member: String },
     /// Leave the managed room and clear local pairing
     Leave,
+    /// Permanently dissolve the current room for all devices (administrator only)
+    Dissolve {
+        #[arg(long)]
+        confirm: String,
+    },
 }
 
 #[derive(Deserialize, Serialize)]
@@ -159,6 +170,7 @@ fn request(server: &str, bearer: Option<&str>, data: Value) -> Result<Value> {
     let response = match request.send_json(data) {
         Ok(response) => response,
         Err(ureq::Error::Status(401, _)) => return Err("Room membership no longer valid".into()),
+        Err(ureq::Error::Status(422, _)) => return Err("Room operation unsupported".into()),
         Err(ureq::Error::Status(403, _)) => return Err("Room administrator required".into()),
         Err(ureq::Error::Status(409, _)) => {
             return Err("Invitation unavailable; request a new invitation".into())
@@ -395,7 +407,10 @@ pub fn run(command: RoomCommand) -> Result<()> {
     let path = envfile::env_path();
     let changes_config = matches!(
         &command,
-        RoomCommand::Create { .. } | RoomCommand::Join | RoomCommand::Leave
+        RoomCommand::Create { .. }
+            | RoomCommand::Join
+            | RoomCommand::Leave
+            | RoomCommand::Dissolve { .. }
     );
     let _lock = changes_config
         .then(|| envfile::lock_updates(&path))
@@ -413,6 +428,9 @@ pub fn run(command: RoomCommand) -> Result<()> {
         .unwrap_or_else(crate::default_device_name);
 
     match command {
+        RoomCommand::Transfer { action } => {
+            return transfer::run(action, &config, &device).map_err(|e| e.to_string())
+        }
         RoomCommand::Create {
             first,
             second,
@@ -522,10 +540,19 @@ pub fn run(command: RoomCommand) -> Result<()> {
             )?;
             println!("Member removed: {target_label}");
         }
-        RoomCommand::Leave => {
-            let (server, token, _) = active(&config)?;
-            if let Err(error) = request(&server, Some(token), json!({"op":"leave"})) {
-                if error != "Room membership no longer valid" {
+        RoomCommand::Leave | RoomCommand::Dissolve { .. } => {
+            let (server, token, room) = active(&config)?;
+            let dissolve = if let RoomCommand::Dissolve { confirm } = command {
+                if confirm != room {
+                    return Err("Room changed; refresh before dissolving".into());
+                }
+                true
+            } else {
+                false
+            };
+            let op = if dissolve { "dissolve" } else { "leave" };
+            if let Err(error) = request(&server, Some(token), json!({"op":op})) {
+                if dissolve || error != "Room membership no longer valid" {
                     return Err(error);
                 }
             }
@@ -533,7 +560,14 @@ pub fn run(command: RoomCommand) -> Result<()> {
                 ("CLIPRELAY_TOKEN", String::new()),
                 ("CLIPRELAY_PASSPHRASE", String::new()),
             ])?;
-            println!("Left managed room");
+            println!(
+                "{}",
+                if dissolve {
+                    "Room dissolved"
+                } else {
+                    "Left managed room"
+                }
+            );
         }
     }
     Ok(())

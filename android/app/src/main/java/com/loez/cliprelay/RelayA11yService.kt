@@ -23,7 +23,10 @@ class RelayA11yService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         AppContext.install(this)
+        ConfigStore(this).wasBound = true
+        Trace.record("a11y_bound")
         connected = true
+        NotificationHelper.clearGuardHint(this)
         instance = this
         AccessibilityHealer.onServiceConnected()
         keepAliveLog("[保活] 无障碍服务已连接（系统已绑定）")
@@ -200,6 +203,7 @@ class RelayA11yService : AccessibilityService() {
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
+        Trace.record("a11y_unbound")
         connected = false
         instance = null
         keepAliveLog("[保活] 无障碍服务 onUnbind")

@@ -35,7 +35,8 @@ object Wire {
             "\",\"c\":\"" + blob.c + "\"}}"
     }
 
-    fun pongFrame(): String = "{\"v\":1,\"type\":\"pong\"}"
+    fun pongFrame(): String =
+        """{"v":1,"type":"pong","id":"${randomId()}","ts":${nowMs()}}"""
 
     fun parse(text: String): IncomingFrame? {
         return try {

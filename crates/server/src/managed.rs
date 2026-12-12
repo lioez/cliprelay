@@ -32,6 +32,8 @@ struct ManagedRoom {
     name: String,
     members: Vec<Member>,
     invites: Vec<Invite>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    solo_since: Option<i64>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -46,6 +48,21 @@ struct Invite {
     digest: String,
     expires_at: i64,
     used_by: Option<String>,
+}
+
+const SOLO_GRACE_MS: i64 = 30 * 24 * 60 * 60 * 1000;
+
+impl ManagedRoom {
+    fn expired(&mut self, online: bool, now: i64) -> bool {
+        if self.members.is_empty() {
+            return true;
+        }
+        if self.members.len() != 1 || online || !self.invites.is_empty() {
+            self.solo_since = None;
+            return false;
+        }
+        now.saturating_sub(*self.solo_since.get_or_insert(now)) >= SOLO_GRACE_MS
+    }
 }
 
 pub(super) struct Managed {
@@ -64,6 +81,52 @@ impl Managed {
             path,
             data: Mutex::new(data),
         })
+    }
+
+    pub(super) async fn prune(&self, app: &App, now: i64) {
+        let Some(path) = &self.path else { return };
+        let mut db = self.data.lock().await;
+        let mut rooms = app.rooms.lock().await;
+        let mut next = db.clone();
+        let mut changed = false;
+        let mut expired = Vec::new();
+        next.0.retain(|id, room| {
+            let key = relay_key(id);
+            let online = rooms.get(&key).is_some_and(|r| !r.peers.is_empty());
+            let previous = (room.invites.len(), room.solo_since);
+            room.invites
+                .retain(|i| i.used_by.is_none() && i.expires_at > now);
+            if room.expired(online, now) {
+                expired.push(key);
+                return false;
+            }
+            changed |= previous != (room.invites.len(), room.solo_since);
+            true
+        });
+        if !changed && expired.is_empty() {
+            return;
+        }
+        if save(path, &next).is_err() {
+            tracing::error!("failed to persist managed room cleanup");
+            return;
+        }
+        *db = next;
+        for key in expired {
+            rooms.remove(&key);
+        }
+    }
+
+    pub(super) async fn transfer_members(
+        &self,
+        token: &str,
+    ) -> Result<(String, String, Vec<String>), StatusCode> {
+        let db = self.data.lock().await;
+        let (room, member) = authenticate(&db, token).map_err(|_| StatusCode::UNAUTHORIZED)?;
+        Ok((
+            room.to_owned(),
+            member.id.clone(),
+            db.0[room].members.iter().map(|m| m.id.clone()).collect(),
+        ))
     }
 
     pub(super) async fn admit(&self, token: &str) -> Result<(String, Member), ApiError> {
@@ -93,6 +156,7 @@ pub(super) enum Operation {
     Info,
     Invite,
     Leave,
+    Dissolve,
     Kick {
         member: String,
     },
@@ -211,6 +275,7 @@ pub(super) async fn manage(
                         name: label(name)?,
                         members: vec![who],
                         invites: vec![],
+                        solo_since: None,
                     },
                 );
                 changed = true;
@@ -278,6 +343,15 @@ pub(super) async fn manage(
                     changed = true;
                     Some(json!({"code":code,"expires_at":expires_at}))
                 }
+                Operation::Dissolve => {
+                    if !admin {
+                        return Err(DENIED);
+                    }
+                    next.0.remove(room);
+                    removed = Some(id.clone());
+                    changed = true;
+                    Some(json!({}))
+                }
                 Operation::Leave | Operation::Kick { .. } => {
                     let member = match action {
                         Operation::Kick { member } => {
@@ -307,6 +381,9 @@ pub(super) async fn manage(
 
     let mut rooms = app.rooms.lock().await;
     if changed {
+        if let Some(room) = next.0.get_mut(&room_id) {
+            room.solo_since = None;
+        }
         save(path, &next).map_err(|error| {
             tracing::error!(fault = "room_state_write_failed", %error, "cannot save room management state");
             (StatusCode::INTERNAL_SERVER_ERROR, "cannot save room state")
@@ -362,7 +439,38 @@ fn registration(
 }
 
 pub(super) async fn admission_guard<'a>(app: &'a App, token: &str) -> Option<impl Drop + 'a> {
-    let db = app.managed.data.lock().await;
-    authenticate(&db, token).ok()?;
+    let mut db = app.managed.data.lock().await;
+    let (room, _) = authenticate(&db, token).ok()?;
+    // A brief connection between sweeps also resets the persisted grace period.
+    if db.0.get_mut(room)?.solo_since.take().is_some() {
+        if let Some(path) = &app.managed.path {
+            if save(path, &db).is_err() {
+                tracing::error!("failed to persist room activity");
+            }
+        }
+    }
     Some(db)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_abandoned_singletons_expire() {
+        let mut room: ManagedRoom = serde_json::from_str(
+            r#"{"name":"old","members":[{"id":"a","device":"Mac","digest":"x"}],"invites":[]}"#,
+        )
+        .unwrap();
+        let t = SOLO_GRACE_MS * 2;
+        assert!(!room.expired(false, t));
+        assert!(!room.expired(false, t + SOLO_GRACE_MS - 1));
+        assert!(room.expired(false, t + SOLO_GRACE_MS));
+        assert!(!room.expired(true, t + SOLO_GRACE_MS));
+        assert!(!room.expired(false, t + SOLO_GRACE_MS + 1));
+        room.members.push(room.members[0].clone());
+        assert!(!room.expired(false, t * 3));
+        room.members.clear();
+        assert!(room.expired(false, t * 3));
+    }
 }

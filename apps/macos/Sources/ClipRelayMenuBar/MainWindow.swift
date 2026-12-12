@@ -116,7 +116,7 @@ private struct DashboardView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(DashboardTab.allCases, selection: $store.selectedTab) { tab in
+            List(DashboardTab.allCases.filter { $0 != .transfers || store.transfersEnabled }, selection: $store.selectedTab) { tab in
                 Label(tab.rawValue, systemImage: tab.systemImage)
                     .padding(.vertical, 4)
                     .tag(tab)
@@ -156,6 +156,8 @@ private struct DashboardView: View {
                     RoomTab(store: store)
                 case .settings:
                     SettingsTab(store: store)
+                case .transfers:
+                    if store.transfersEnabled { TransfersTab(store: store) }
                 case .faults:
                     FaultsTab(store: store)
                 }
@@ -191,6 +193,7 @@ private struct DashboardView: View {
 // MARK: - 概览
 
 private struct OverviewTab: View {
+    @State private var pendingFiles = 0
     @AppStorage("hasSeenAgentStatus") private var hasSeenAgentStatus = false
     @State private var showGuide = false
     @ObservedObject var store: AppStore
@@ -206,6 +209,10 @@ private struct OverviewTab: View {
                             .buttonStyle(.link)
                     }
                 }
+                if store.transfersEnabled && pendingFiles > 0 {
+                    Button("有 \(pendingFiles) 个文件等待接收，选择保存位置…") { store.selectedTab = .transfers }
+                        .buttonStyle(.borderedProminent)
+                }
                 if (!hasSeenAgentStatus && store.statusFailed) || showGuide {
                     PairingGuide { store.selectedTab = .room }
                 }
@@ -215,6 +222,14 @@ private struct OverviewTab: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Label(store.statusLine, systemImage: "arrow.triangle.2.circlepath")
                                     .font(.title2.weight(.semibold))
+                                if let info = store.roomInfo {
+                                    Button {
+                                        store.selectedTab = .room
+                                    } label: {
+                                        Text("\(info.name) · \(info.members.count) 台设备 · 本机是\(info.isSelfAdmin ? "管理员" : "成员")")
+                                    }
+                                    .buttonStyle(.link)
+                                }
                                 if let server = store.status?.server {
                                     Text(server)
                                         .font(.caption)
@@ -239,17 +254,18 @@ private struct OverviewTab: View {
                             .buttonStyle(.borderedProminent)
                             .disabled(store.status == nil)
 
-                            Button("邀请设备") {
-                                store.selectedTab = .room
-                                Task {
-                                    await store.refreshRoomInfo()
-                                    if store.roomInfo?.isSelfAdmin == true {
-                                        await store.generateInvite()
+                            if store.roomInfo?.isSelfAdmin == true {
+                                Button("邀请设备") {
+                                    store.selectedTab = .room
+                                    Task {
+                                        await store.refreshRoomInfo()
+                                        if store.roomInfo?.isSelfAdmin == true {
+                                            await store.generateInvite()
+                                        }
                                     }
                                 }
+                                .buttonStyle(.bordered)
                             }
-                            .buttonStyle(.bordered)
-
                             Button("房间与设备") { store.selectedTab = .room }
                                 .buttonStyle(.bordered)
                             Button("重启服务") {
@@ -305,6 +321,19 @@ private struct OverviewTab: View {
             }
             .padding(24)
         }
+        .task {
+            while !Task.isCancelled {
+                if store.transfersEnabled && store.roomInfo != nil && NSApp.isActive {
+                    if case .success(let data) = await store.makeCLI().run(["room","transfer","pending"]) {
+                        pendingFiles = (try? JSONDecoder().decode([String].self, from:data))?.count ?? 0
+                    } else { pendingFiles = 0 }
+                }
+                try? await Task.sleep(nanoseconds: 15_000_000_000)
+            }
+        }
+        .task(id: store.status?.server) {
+            if store.status != nil && !store.roomLoading { await store.refreshRoomInfo() }
+        }
         .onAppear {
             if store.status != nil { hasSeenAgentStatus = true }
         }
@@ -325,6 +354,7 @@ private struct RoomTab: View {
     @State private var showJoinSection = false
     @State private var pendingKick: RoomMember?
     @State private var confirmLeave = false
+    @State private var pendingDissolution: RoomInfo?
     @State private var copiedNotice = false
 
     var body: some View {
@@ -422,6 +452,15 @@ private struct RoomTab: View {
 
                             Divider()
 
+                            if info.isSelfAdmin {
+                                HStack {
+                                    Text(info.members.count == 1 ? "目前只有本机。连续离线 30 天后房间会自动清理。" : "退出后，最早加入的其他设备将接任管理员。")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                    Spacer()
+                                    Button("解散房间", role: .destructive) { pendingDissolution = info }
+                                        .disabled(store.roomLoading)
+                                }
+                            }
                             ForEach(info.members, id: \.id) { member in
                                 HStack {
                                     Circle()
@@ -541,7 +580,18 @@ private struct RoomTab: View {
                 Task { await store.leaveRoom() }
             }
         } message: {
-            Text("退出后会清空本机房间凭据，重新加入需要管理员发出新邀请。")
+            Text(store.roomInfo?.members.count == 1 ? "本机是最后一台设备，退出会删除房间。" : "仅本机退出。管理员退出后由最早加入的其他设备接任。重新加入需要新邀请。")
+        }
+        .alert("解散房间？", isPresented: Binding(
+            get: { pendingDissolution != nil },
+            set: { if !$0 { pendingDissolution = nil } }
+        ), presenting: pendingDissolution) { room in
+            Button("取消", role: .cancel) {}
+            Button("确认解散", role: .destructive) {
+                Task { await store.leaveRoom(dissolving: room.room) }
+            }
+        } message: { room in
+            Text("「\(room.name)」的全部 \(room.members.count) 台设备将断开，邀请和房间缓存失效。此操作无法撤销。")
         }
     }
 }
@@ -578,6 +628,12 @@ private struct SettingsTab: View {
                         Text("\(mib) MiB").tag(mib)
                     }
                 }
+            }
+
+            Section("高级功能") {
+                Toggle("文件传输与报告共享", isOn: $store.transfersEnabled)
+                Text("按需发送原图、视频和文件。双方都需开启，接收前确认。")
+                    .font(.caption).foregroundStyle(.secondary)
             }
 
             Section("运行与轻量模式") {

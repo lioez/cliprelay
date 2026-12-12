@@ -28,6 +28,8 @@ class OverlayReader(private val context: Context, private val clipboard: Clipboa
             onDone(null)
             return
         }
+        val started = android.os.SystemClock.elapsedRealtime()
+        Trace.record("overlay_start", started)
         busy = true
         handler.post { showAndRead(onDone) }
     }
@@ -95,6 +97,8 @@ class OverlayReader(private val context: Context, private val clipboard: Clipboa
         fun finish(snapshot: ClipSnapshot?) {
             if (finished) return
             finished = true
+            Trace.record(if (snapshot == null) "overlay_empty" else "overlay_success",
+                if (view.hasWindowFocus()) 1 else 0, attempts.toLong())
             try {
                 windowManager.removeViewImmediate(view)
             } catch (_: Throwable) {

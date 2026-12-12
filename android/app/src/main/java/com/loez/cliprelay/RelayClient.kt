@@ -126,6 +126,7 @@ class RelayClient(
                     attempts = 0
                     socket = webSocket
                 }
+                Trace.record("connected")
                 LogBus.log("WebSocket 已连接")
                 onStatus(ConnStatus.CONNECTED, "已连接")
             }
@@ -144,6 +145,7 @@ class RelayClient(
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                Trace.record("socket_closed", code.toLong())
                 if (code != 1000) FaultJournal.record("relay_closed")
                 LogBus.log("WebSocket 关闭 code=" + code + " " + reason)
                 if (gen == generation) {
@@ -153,6 +155,13 @@ class RelayClient(
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                Trace.record(when (t) {
+                    is java.net.UnknownHostException -> "dns_failure"
+                    is java.net.SocketTimeoutException -> "socket_timeout"
+                    is javax.net.ssl.SSLException -> "tls_failure"
+                    is java.io.EOFException -> "socket_eof"
+                    else -> "connect_failed"
+                }, response?.code?.toLong() ?: 0)
                 FaultJournal.record("relay_connect_failed", response?.code)
                 LogBus.log("WebSocket 失败：" + t.javaClass.simpleName + " " + (t.message ?: ""))
                 if (gen == generation) {
@@ -216,6 +225,7 @@ class RelayClient(
         val delayMs = minOf(30_000L, 500L * (1L shl minOf(attempts, 6)))
         attempts++
         socket = null
+        Trace.record("retry", attempts.toLong(), delayMs)
         onStatus(ConnStatus.RECONNECTING, reason)
         LogBus.log("断线（" + reason + "），" + delayMs + " ms 后重连，第 " + attempts + " 次")
         reconnectJob = scope.launch {

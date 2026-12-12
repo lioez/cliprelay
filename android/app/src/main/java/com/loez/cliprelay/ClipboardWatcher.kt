@@ -298,7 +298,8 @@ class ClipboardWatcher(
         val now = SystemClock.elapsedRealtime()
         if (now - lastCopyActionAt < 2000) return
         lastCopyActionAt = now
-        keepAliveLog("[触发] 检测到复制动作（文本=" + label.take(40) + "）→ 抢读")
+        Trace.record("copy_detected")
+        keepAliveLog("[触发] 检测到复制动作，尝试读取")
         scope.launch {
             delay(250)
             val direct = clipboard.read()
@@ -313,7 +314,8 @@ class ClipboardWatcher(
             }
             overlay.read { snapshot ->
                 if (snapshot == null) {
-                    keepAliveLog("[触发] 复制动作 → 读取失败（null）")
+                    Trace.record("copy_empty")
+                    keepAliveLog("[触发] 复制后未读到内容，可点磁贴重试或到应用内点立即同步")
                 } else {
                     keepAliveLog("[触发] 复制动作 → 读取=" + describe(snapshot))
                     scope.launch { mutex.withLock { handle(snapshot, "复制动作") } }

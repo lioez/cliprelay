@@ -7,6 +7,17 @@ import org.junit.Test
 
 class WireTest {
     @Test
+    fun wakeProbeHasRequiredFrameFields() {
+        val before = System.currentTimeMillis()
+        val probe = Wire.pongFrame()
+        val frame = requireNotNull(Wire.parse(probe))
+        assertEquals("pong", frame.type)
+        org.junit.Assert.assertTrue(frame.id.matches(Regex("[0-9a-f]{32}")))
+        org.junit.Assert.assertTrue(frame.ts in before..System.currentTimeMillis())
+        org.junit.Assert.assertNotEquals(frame.id, Wire.parse(Wire.pongFrame())?.id)
+    }
+
+    @Test
     fun parsesWelcomeWithLatestBlob() {
         val text = "{\"v\":1,\"type\":\"welcome\",\"id\":\"abc\",\"ts\":123," +
             "\"seq\":7,\"blob\":{\"n\":\"nn\",\"c\":\"cc\"}}"

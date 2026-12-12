@@ -584,6 +584,16 @@ fn poll(
     max_bytes: usize,
     last_hash: &mut String,
 ) -> Option<ClipPayload> {
+    #[cfg(target_os = "macos")]
+    if objc2::rc::autoreleasepool(|_| {
+        use objc2_app_kit::{NSPasteboard, NSPasteboardTypeFileURL};
+        NSPasteboard::generalPasteboard()
+            .dataForType(unsafe { NSPasteboardTypeFileURL })
+            .is_some()
+    }) {
+        // Never leak a local file path as text after receiving an original.
+        return None;
+    }
     if let Ok(text) = clipboard.get_text() {
         if !text.is_empty() {
             let hash = hash_text(&text);

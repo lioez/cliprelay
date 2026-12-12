@@ -183,6 +183,33 @@ class ConfigStore(context: Context) {
             .apply()
     }
 
+    // Use Android's actual share target state as the only source of truth.
+    private val transferTarget = android.content.ComponentName(appContext, TransferActivity::class.java)
+    var transfersEnabled: Boolean
+        get() = appContext.packageManager.getComponentEnabledSetting(transferTarget) ==
+            android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        set(value) {
+            appContext.packageManager.setComponentEnabledSetting(
+                transferTarget,
+                if (value) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                android.content.pm.PackageManager.DONT_KILL_APP
+            )
+            if (!value) appContext.getSystemService(android.app.NotificationManager::class.java).cancel(102)
+        }
+
+    var hideInRecents: Boolean
+        get() = prefs.getBoolean("hideInRecents", false)
+        set(value) { prefs.edit().putBoolean("hideInRecents", value).apply() }
+
+    var wasBound: Boolean
+        get() = prefs.getBoolean("wasBound", false)
+        set(value) { prefs.edit().putBoolean("wasBound", value).apply() }
+
+    var guardEnabled: Boolean
+        get() = prefs.getBoolean("guardEnabled", false)
+        set(value) { prefs.edit().putBoolean("guardEnabled", value).apply() }
+
     var lastEnabled: Boolean
         get() = prefs.getBoolean("lastEnabled", false) && (bootEnabled() ||
             prefs.getInt("enabledBoot", -1) == android.provider.Settings.Global.getInt(appContext.contentResolver, "boot_count", -2))

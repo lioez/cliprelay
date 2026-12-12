@@ -10,6 +10,7 @@
 
 mod diagnostics;
 mod managed;
+mod transfers;
 
 use std::{collections::HashMap, net::SocketAddr, sync::Arc, time::Duration};
 
@@ -55,6 +56,7 @@ const ROOM_TTL_MS: i64 = 24 * 60 * 60 * 1000;
 const PRUNE_INTERVAL: Duration = Duration::from_secs(10 * 60);
 
 struct App {
+    transfers: transfers::Transfers,
     rooms: Mutex<HashMap<String, Room>>,
     managed: managed::Managed,
     diagnostics: diagnostics::Reports,
@@ -112,6 +114,7 @@ async fn main() {
         .min(DEFAULT_MAX_BLOB_BYTES);
 
     let app = Arc::new(App {
+        transfers: Default::default(),
         rooms: Mutex::new(HashMap::new()),
         diagnostics: diagnostics::Reports::new(journal),
         managed: managed::Managed::load(std::env::var_os("CLIPRELAY_ROOM_STATE").map(Into::into))
@@ -129,6 +132,10 @@ async fn main() {
         .route_layer(middleware::from_fn(require_token));
 
     let router = Router::new()
+        .route(
+            "/v2/transfers",
+            post(transfers::handle).layer(DefaultBodyLimit::max(1100000)),
+        )
         .route("/v2/rooms", post(managed::manage))
         .route("/v2/ws", get(managed_ws))
         .route(
@@ -509,8 +516,10 @@ async fn prune_rooms(app: Arc<App>) {
     ticker.tick().await;
     loop {
         ticker.tick().await;
-        let mut rooms = app.rooms.lock().await;
         let now = now_ms();
+        app.transfers.prune().await;
+        app.managed.prune(&app, now).await;
+        let mut rooms = app.rooms.lock().await;
         let before = rooms.len();
         rooms.retain(|_, r| !r.peers.is_empty() || now - r.last_activity < ROOM_TTL_MS);
         let after = rooms.len();

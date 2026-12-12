@@ -221,6 +221,9 @@ The JSON request field `op` selects an operation:
 - `join`: `room`, `member`, `secret`, `code` (invite), `device`.
 - `info`, `leave`: member authentication only.
 - `invite`: administrator authentication only.
+- `dissolve`: administrator only. Returns an empty JSON object, disconnects all
+  peers, discards the snapshot and revokes all memberships and invitations.
+  Older servers reject this operation. Never fall back to leave.
 - `kick`: administrator authentication and `member` (target ID).
 
 Create, join and info return `{room,name,self,members:[{id,device,admin,online}]}`.
@@ -246,6 +249,11 @@ in-memory. A kicked client is disconnected and can no longer send or receive
 through the relay. Previously authorized devices may retain plaintext and key
 material already received.
 
+A managed room with a single registered device expires after 30 days offline.
+Reconnection or a new invitation resets the grace period. Old metadata starts
+with a full grace period. The server persists the offline start time only for
+singletons. Rooms with multiple members are retained even when all are offline.
+
 ## Room diagnostics
 
 `POST /v2/diagnostics` accepts `{events:[{time_ms,component,level,version,fault,http_status?}]}`
@@ -255,3 +263,34 @@ at 100 entries. Both use the normal room Authorization header. A legacy room
 must still have a connected peer. A managed room requires a current member
 credential. Client events are validated and mapped to fixed levels,
 components and fault codes before storage. Older relays can return 404.
+
+## Explicit transfers (2026-12-12)
+
+POST /v2/transfers with a v2 member bearer token. No clipboard sequence or snapshot
+changes. A sender posts offer(id, to, meta), where id is fresh 128-bit hex and
+to is a member ID. list returns the caller's incoming offers and room reports.
+An offer contains only sealed metadata. Only the recipient may accept or reject.
+Until accept the relay refuses content. status returns the next requested block.
+put(index,data) and get(index) form a bounded one-block relay. Advancing get
+acknowledges the previous block. done or cancel ends the session. Offers expire
+after 10 minutes of inactivity. Reports use report(id,meta), readable by the
+room for up to seven days, removable by the publisher. All transfer state is
+volatile and bounded. Recheck membership on every request.
+
+Seal JSON as v1 text with a distinct KDF salt input "transfer-v1/" + room ID.
+Bind metadata and 512 KiB chunks to id, sender, recipient and index (-1 for
+metadata). Verify final byte count and SHA-256 before publishing a local file.
+For direct delivery, encrypted metadata may include a private IPv4 endpoint
+and random per-transfer capability. The receiver connects after explicit choice;
+TCP requests are capability + space + decimal index + LF, responses are single
+lines of sealed block JSON. Never send a membership credential over LAN.
+No automatic switch from direct to relayed data after a failed connection.
+
+pending returns a list of incoming file IDs only. A recipient resuming a
+partial download can send the next complete block number as start in accept.
+Active LAN sessions refresh their lease via status. The encrypted metadata
+object contains id, from, to (empty for a report), index, name, size, time,
+device and either report text or sha (lowercase hex). Optional host, port and
+cap advertise the sender's LAN socket. Block data is standard padded Base64.
+The server caps offers and reports at eight each per room, 48 total. Restart
+discards offers and reports. Rejection is cancel by the recipient.
