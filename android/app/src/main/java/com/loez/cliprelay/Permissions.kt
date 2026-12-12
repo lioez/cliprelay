@@ -77,6 +77,7 @@ object Permissions {
     fun hasOverlay(context: Context): Boolean = Settings.canDrawOverlays(context)
 
     fun hasNotifications(context: Context): Boolean {
+        if (!androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
         return context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
