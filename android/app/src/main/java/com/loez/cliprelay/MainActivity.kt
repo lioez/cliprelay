@@ -11,8 +11,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
-import com.journeyapps.barcodescanner.ScanContract
-import com.journeyapps.barcodescanner.ScanOptions
 import org.json.JSONObject
 import android.app.ActivityManager
 import android.content.BroadcastReceiver
@@ -233,6 +231,65 @@ private fun ClipRelayRoot() {
     var tab by rememberSaveable { mutableStateOf("控制") }
     var permTick by remember { mutableIntStateOf(0) }
     var permissions by remember { mutableStateOf(quickPermissions(context)) }
+    var showNotifyPrompt by remember { mutableStateOf(false) }
+
+    val requestNotifyPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        permTick++
+        if (granted && Permissions.hasNotifications(context)) {
+            RelayService.start(context)
+        } else {
+            showNotifyPrompt = true
+        }
+    }
+
+    fun handleStartService() {
+        if (store.notifyEnabled() && !Permissions.hasNotifications(context)) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                requestNotifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                showNotifyPrompt = true
+            }
+            return
+        }
+        if (store.notifyEnabled() && !RelayService.canUseSpecialUse(context)) {
+            store.setNotifyEnabled(false)
+            Toast.makeText(context, "系统限制前台通知服务，已切换为无通知模式启动", Toast.LENGTH_SHORT).show()
+        }
+        if (!RelayService.start(context)) {
+            showNotifyPrompt = true
+        }
+    }
+
+    if (showNotifyPrompt) {
+        AlertDialog(
+            onDismissRequest = { showNotifyPrompt = false },
+            title = { Text("需要通知权限或开启无障碍") },
+            text = {
+                Text("未开启无障碍服务时，剪贴桥默认使用常驻通知保持后台连接。你可以开启通知权限、前往开启无障碍服务，或先以无通知模式直接启动。")
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = {
+                        showNotifyPrompt = false
+                        page = "keepalive"
+                    }) { Text("去开无障碍") }
+                    TextButton(onClick = {
+                        showNotifyPrompt = false
+                        store.setNotifyEnabled(false)
+                        RelayService.start(context)
+                    }) { Text("无通知启动") }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showNotifyPrompt = false
+                    openNotificationSettings(context)
+                }) { Text("开启通知") }
+            }
+        )
+    }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -290,7 +347,7 @@ private fun ClipRelayRoot() {
                 running = running,
                 configured = store.load().ready(),
                 onSync = { ClipboardWatcher.forceSync("manual") },
-                onStart = { RelayService.start(context) },
+                onStart = { handleStartService() },
                 onStop = { RelayService.stop(context) },
                 onNavigate = { page = it }
             )
@@ -418,7 +475,15 @@ private fun StatusCard(
                     onClick = onSync,
                     enabled = state.status == ConnStatus.CONNECTED && !state.paused,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
-                ) { Text("立即同步") }
+                ) {
+                    val buttonLabel = when {
+                        state.paused -> "同步已暂停"
+                        state.status == ConnStatus.CONNECTING -> "正在初始化并连接…"
+                        state.status == ConnStatus.RECONNECTING -> "正在重新连接…"
+                        else -> "立即同步"
+                    }
+                    Text(buttonLabel)
+                }
             }
             if (running) {
                 TextButton(onClick = { confirmStop = true }) { Text("停止服务") }
@@ -761,7 +826,11 @@ private fun KeepAlivePage(
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     PermissionRow(
                         title = "悬浮窗权限",
-                        subtitle = "允许应用在后台读取剪贴板",
+                        subtitle = if (!permissions.overlay && accessibilityBound) {
+                            "无障碍已接管后台读取；开启后可在无障碍未就绪时兜底"
+                        } else {
+                            "允许应用在后台读取剪贴板"
+                        },
                         checked = permissions.overlay,
                         onChange = { openOverlaySettings(context) }
                     )
@@ -1220,11 +1289,18 @@ private fun lastSyncText(last: SyncEvent?): String {
     return "最近同步：" + formatter.format(Date(last.at)) + " " + last.direction
 }
 
-private fun copyToClipboard(context: Context, text: String) {
+private fun copyToClipboard(context: Context, text: String, suppressRelay: Boolean = false) {
     val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     manager.setPrimaryClip(ClipData.newPlainText("cliprelay", text))
-    ClipboardIO.markSuppressed(ClipboardIO.hashText(text))
-    Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
+    if (suppressRelay) {
+        ClipboardIO.markSuppressed(ClipboardIO.hashText(text))
+        Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
+    } else if (RelayService.running.value) {
+        ClipboardWatcher.forceSync("manual")
+        Toast.makeText(context, "已复制并同步", Toast.LENGTH_SHORT).show()
+    } else {
+        Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
+    }
 }
 
 private fun openAppDetails(context: Context) {
@@ -1371,8 +1447,9 @@ private fun RoomPage(store: ConfigStore, onBack: () -> Unit) {
         if (RelayService.running.value) RelayService.reload(context) else RelayService.start(context)
     }
 
-    val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
-        result.contents?.let { scanned ->
+    val scanner = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val scanned = result.data?.getStringExtra(QrScannerActivity.EXTRA_QR_TEXT)
+        if (!scanned.isNullOrBlank()) {
             candidate = runCatching { ManagedRooms.decode(scanned) }.getOrNull()
             if (candidate == null) message = "这不是有效的剪贴桥邀请二维码。"
         }
@@ -1389,13 +1466,7 @@ private fun RoomPage(store: ConfigStore, onBack: () -> Unit) {
         PermissionChecker.PERMISSION_GRANTED
 
     fun launchScanner() {
-        scanner.launch(
-            ScanOptions()
-                .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                .setOrientationLocked(false)
-                .setPrompt("扫描剪贴桥邀请二维码")
-                .setBeepEnabled(false)
-        )
+        scanner.launch(Intent(context, QrScannerActivity::class.java))
     }
 
     val requestCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->

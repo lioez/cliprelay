@@ -103,3 +103,10 @@ WebSocket 服务。首页提供停止入口，保活设置分别显示系统开�
 ## 10. 双源更新检查与公开下载站分发（2026-12-12）
 
 Android 与 macOS 客户端并行查询公开软件下载站（`https://apps.lioez.top/api/updates`）和 GitHub Releases（`releases/latest`）。单源不可达时不阻断另一源结果；有更新时同时提供下载站直链与 GitHub 发布页入口，并在关于/设置页常驻两个渠道的版本下载入口。Android `deviceTest` 沿用测试签名对应下载站 `debug` 渠道，macOS 一体化应用为 ad-hoc 签名对应下载站 `stable`（`unsigned`）渠道，两端构建号同步递增。
+
+## 11. Android 无障碍抢读兜底、长待机重连与高灵敏扫码（2026-12-12）
+
+1. **无障碍悬浮窗抢读**：当 `RelayA11yService` 已绑定时，`OverlayReader` 优先使用 `TYPE_ACCESSIBILITY_OVERLAY` 临时取得焦点读取剪贴板，不强依赖 `SYSTEM_ALERT_WINDOW`。
+2. **离线待发与唤醒重连**：Android 服务对齐桌面端「离线待发只保留最新一条、暂停失效、重连补发」，并在发送后 8 秒内断线时自动回收到待发队列；结合 `NetworkCallback` 与亮屏（熄屏超 10 分钟主动换新连接）消除长待机半开死连接。
+3. **启动与日志同步**：未开无障碍且缺通知权限时，点击「启动服务」主动请求 `POST_NOTIFICATIONS` 或提供无通知启动入口，不再静默拦截；日志页「复制全部」取消回声抑制并触发同步，便于跨端排查。
+4. **扫码引擎**：替换为 `CameraX`（1080p 全帧分析）+ `zxing-cpp`（原生 C++ 解码、反色支持、局部定位自动放大、双指/双击变焦、点按对焦、手电筒与相册识图），保持 Apache-2.0 / AGPL 开源兼容。

@@ -72,6 +72,43 @@ class RelayClient(
         }
     }
 
+    /**
+     * Immediately wakes reconnect backoff when network returns or screen turns on.
+     * If forceCycle is true (e.g. after long screen-off Doze), replaces a potentially
+     * half-open socket with a fresh WebSocket connection.
+     */
+    @Synchronized
+    fun nudgeReconnect(reason: String, forceCycle: Boolean = false) {
+        if (closed || url.isBlank()) return
+        if (socket == null) {
+            reconnectJob?.cancel()
+            reconnectJob = null
+            attempts = 0
+            LogBus.log("触发立即重连（$reason）")
+            open()
+            return
+        }
+        if (forceCycle) {
+            reconnectJob?.cancel()
+            reconnectJob = null
+            attempts = 0
+            val stale = socket
+            socket = null
+            try {
+                stale?.close(1000, "wake refresh")
+            } catch (_: Throwable) {
+            }
+            LogBus.log("唤醒刷新长待机连接（$reason）")
+            open()
+        } else {
+            // Poke the TCP write path so a half-open dead socket fails fast.
+            try {
+                socket?.send(Wire.pongFrame())
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
     @Synchronized
     private fun open() {
         if (closed) return

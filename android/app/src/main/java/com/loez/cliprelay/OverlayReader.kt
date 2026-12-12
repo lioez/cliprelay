@@ -10,8 +10,10 @@ import android.view.View
 import android.view.WindowManager
 
 /**
- * Last-resort clipboard read: show a 1x1 transparent, focusable overlay, let
- * it take window focus, read the clipboard, remove it. Hard-capped at 290 ms.
+ * Focus-grabbing 1x1 transparent overlay for background clipboard reads on Android 10+:
+ * - Prefers TYPE_ACCESSIBILITY_OVERLAY via RelayA11yService when bound (no SYSTEM_ALERT_WINDOW needed).
+ * - Falls back to TYPE_APPLICATION_OVERLAY when SYSTEM_ALERT_WINDOW is granted.
+ * Hard-capped at 290 ms so focus returns immediately.
  */
 class OverlayReader(private val context: Context, private val clipboard: ClipboardIO) {
     private val handler = Handler(Looper.getMainLooper())
@@ -19,7 +21,7 @@ class OverlayReader(private val context: Context, private val clipboard: Clipboa
     @Volatile
     private var busy = false
 
-    fun available(): Boolean = Settings.canDrawOverlays(context)
+    fun available(): Boolean = RelayA11yService.instance != null || Settings.canDrawOverlays(context)
 
     fun read(onDone: (ClipSnapshot?) -> Unit) {
         if (busy || !available()) {
@@ -31,22 +33,61 @@ class OverlayReader(private val context: Context, private val clipboard: Clipboa
     }
 
     private fun showAndRead(onDone: (ClipSnapshot?) -> Unit) {
-        val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        val view = View(context)
-        val params = WindowManager.LayoutParams(
-            1,
-            1,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.TRANSLUCENT
-        )
-        params.gravity = Gravity.TOP or Gravity.START
-        params.x = 0
-        params.y = 0
-        params.alpha = 0.01f
-        params.setTitle("cliprelay-focus")
+        val a11y = RelayA11yService.instance
+        val canAppOverlay = Settings.canDrawOverlays(context)
+
+        val candidates = buildList {
+            if (a11y != null) {
+                add(a11y as Context to WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+            }
+            if (canAppOverlay) {
+                add(context to WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+            }
+        }
+        if (candidates.isEmpty()) {
+            busy = false
+            onDone(null)
+            return
+        }
+
+        var activeWm: WindowManager? = null
+        var activeView: View? = null
+        for ((hostContext, windowType) in candidates) {
+            val wm = hostContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            val candidateView = View(hostContext)
+            val params = WindowManager.LayoutParams(
+                1,
+                1,
+                windowType,
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.START
+                x = 0
+                y = 0
+                alpha = 0.01f
+                title = "cliprelay-focus"
+            }
+            try {
+                wm.addView(candidateView, params)
+                activeWm = wm
+                activeView = candidateView
+                break
+            } catch (t: Throwable) {
+                LogBus.log("悬浮窗抢焦点尝试失败（type=$windowType）：" + t.javaClass.simpleName)
+            }
+        }
+
+        val windowManager = activeWm
+        val view = activeView
+        if (windowManager == null || view == null) {
+            FaultJournal.record("overlay_failed")
+            busy = false
+            onDone(null)
+            return
+        }
 
         var finished = false
         var attempts = 0
@@ -56,21 +97,11 @@ class OverlayReader(private val context: Context, private val clipboard: Clipboa
             finished = true
             try {
                 windowManager.removeViewImmediate(view)
-            } catch (t: Throwable) {
+            } catch (_: Throwable) {
                 // already detached
             }
             busy = false
             onDone(snapshot)
-        }
-
-        try {
-            windowManager.addView(view, params)
-        } catch (t: Throwable) {
-            FaultJournal.record("overlay_failed")
-            LogBus.log("悬浮窗创建失败：" + t.javaClass.simpleName)
-            busy = false
-            onDone(null)
-            return
         }
 
         val poll = object : Runnable {

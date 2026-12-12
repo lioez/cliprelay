@@ -2,12 +2,17 @@ package com.loez.cliprelay
 
 import android.app.AppOpsManager
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Build
 import android.os.IBinder
 import android.os.Process
+import android.os.SystemClock
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -42,6 +47,40 @@ class RelayService : Service() {
 
     @Volatile
     private var lastNotificationText = "正在启动…"
+
+    @Volatile
+    private var pendingOutbound: Pair<ClipSnapshot, String>? = null
+
+    @Volatile
+    private var inFlightOutbound: Triple<ClipSnapshot, String, Long>? = null
+
+    @Volatile
+    private var screenOffAtElapsed: Long = 0L
+
+    private var wakeSignalsRegistered = false
+    private var connectivityCallback: ConnectivityManager.NetworkCallback? = null
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    screenOffAtElapsed = SystemClock.elapsedRealtime()
+                }
+                Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
+                    val sleptMs = if (screenOffAtElapsed > 0L) {
+                        SystemClock.elapsedRealtime() - screenOffAtElapsed
+                    } else {
+                        0L
+                    }
+                    if (intent.action == Intent.ACTION_SCREEN_ON) {
+                        screenOffAtElapsed = 0L
+                    }
+                    watcher?.ensureLogcatAlive()
+                    client?.nudgeReconnect("screen_wake", forceCycle = sleptMs >= 10 * 60_000L)
+                }
+            }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -140,6 +179,7 @@ class RelayService : Service() {
         }
         KeepAlive.ensureOverlay(this)
         KeepAlive.scheduleWatchdog(this)
+        registerWakeSignals()
         startHealerLoop()
         launchBoot(config)
     }
@@ -191,12 +231,34 @@ class RelayService : Service() {
         RelayState.status(status)
         when (status) {
             ConnStatus.CONNECTED -> {
+                inFlightOutbound = null
                 updateNotification("已连接 · 设备 " + config.device, paused)
                 flushPendingShare()
+                flushPendingOutbound()
             }
-            ConnStatus.RECONNECTING -> updateNotification("重连中…", paused)
+            ConnStatus.RECONNECTING -> {
+                val recent = inFlightOutbound
+                if (recent != null && !paused && SystemClock.elapsedRealtime() - recent.third <= 8_000L) {
+                    inFlightOutbound = null
+                    if (pendingOutbound == null) {
+                        pendingOutbound = recent.first to recent.second
+                        LogBus.log("发送后连接中断，已转入待发队列等待重连补发")
+                    }
+                }
+                updateNotification("重连中…", paused)
+            }
             ConnStatus.CONNECTING -> updateNotification("连接中…", paused)
             ConnStatus.STOPPED -> Unit
+        }
+    }
+
+    private fun flushPendingOutbound() {
+        val pending = pendingOutbound ?: return
+        pendingOutbound = null
+        if (paused) return
+        scope.launch {
+            LogBus.log("连接已恢复，自动补发暂存的剪贴板内容")
+            onLocalClipboard(pending.first, pending.second)
         }
     }
 
@@ -230,7 +292,12 @@ class RelayService : Service() {
             if (copyAction) keepAliveLog("[触发] 复制动作：图片同步已关闭")
             return
         }
-        val key = cryptoKey ?: return
+        val key = cryptoKey
+        if (key == null) {
+            pendingOutbound = snapshot to source
+            LogBus.log("密钥初始化中，已暂存最新剪贴板等待就绪补发")
+            return
+        }
         try {
             val payload = when (snapshot.kind) {
                 ClipSnapshot.Kind.TEXT -> ClipPayload.Text(snapshot.text ?: return)
@@ -255,6 +322,7 @@ class RelayService : Service() {
             }
             val frame = Wire.pushFrame(config.device, blob)
             if (client?.send(frame) == true) {
+                inFlightOutbound = Triple(snapshot, source, SystemClock.elapsedRealtime())
                 RelayState.sync("发送", snapshot.preview())
                 val kindLabel = if (snapshot.kind == ClipSnapshot.Kind.IMAGE) "图片 " else "文本 "
                 if (forced) {
@@ -271,10 +339,12 @@ class RelayService : Service() {
                 }
                 updateNotification("已连接 · 最近发送 " + snapshot.kind.name, paused)
             } else {
+                pendingOutbound = snapshot to source
+                client?.nudgeReconnect("pending_outbound")
                 if (forced) {
-                    keepAliveLog(forceLabel + "：发送失败（未连接）")
+                    keepAliveLog(forceLabel + "：当前未连接，已暂存等待重连自动补发")
                 } else {
-                    LogBus.log("当前未连接，本地内容未发送：" + snapshot.kind.name)
+                    LogBus.log("当前未连接，已暂存最新内容等待重连补发：" + snapshot.kind.name)
                 }
             }
         } catch (t: Throwable) {
@@ -352,6 +422,10 @@ class RelayService : Service() {
 
     private fun setPaused(value: Boolean) {
         paused = value
+        if (value) {
+            pendingOutbound = null
+            inFlightOutbound = null
+        }
         RelayState.setPaused(value)
         LogBus.log(if (value) "已暂停：不推送也不写入（连接保持）" else "已恢复同步")
         val text = if (value) "已暂停 · 连接保持" else "已连接 · 设备 " + config.device
@@ -378,6 +452,9 @@ class RelayService : Service() {
 
     private fun shutdown() {
         startupJob?.cancel()
+        unregisterWakeSignals()
+        pendingOutbound = null
+        inFlightOutbound = null
         store.lastEnabled = false
         running.value = false
         healerJob?.cancel()
@@ -402,6 +479,53 @@ class RelayService : Service() {
         }
         cancelNotification()
         stopSelf()
+    }
+
+    private fun registerWakeSignals() {
+        if (!wakeSignalsRegistered) {
+            try {
+                val filter = IntentFilter().apply {
+                    addAction(Intent.ACTION_SCREEN_ON)
+                    addAction(Intent.ACTION_SCREEN_OFF)
+                    addAction(Intent.ACTION_USER_PRESENT)
+                }
+                ContextCompat.registerReceiver(this, screenReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+                wakeSignalsRegistered = true
+            } catch (t: Throwable) {
+                LogBus.log("注册屏幕唤醒监听失败：" + t.javaClass.simpleName)
+            }
+        }
+        if (connectivityCallback == null) {
+            try {
+                val cm = getSystemService(ConnectivityManager::class.java)
+                val cb = object : ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: Network) {
+                        client?.nudgeReconnect("network_available")
+                    }
+                }
+                cm.registerDefaultNetworkCallback(cb)
+                connectivityCallback = cb
+            } catch (t: Throwable) {
+                LogBus.log("注册网络状态监听失败：" + t.javaClass.simpleName)
+            }
+        }
+    }
+
+    private fun unregisterWakeSignals() {
+        if (wakeSignalsRegistered) {
+            wakeSignalsRegistered = false
+            try {
+                unregisterReceiver(screenReceiver)
+            } catch (_: Throwable) {
+            }
+        }
+        connectivityCallback?.let { cb ->
+            connectivityCallback = null
+            try {
+                getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(cb)
+            } catch (_: Throwable) {
+            }
+        }
     }
 
     private fun startHealerLoop() {
@@ -491,6 +615,9 @@ class RelayService : Service() {
 
     override fun onDestroy() {
         if (activeInstance === this) activeInstance = null
+        unregisterWakeSignals()
+        pendingOutbound = null
+        inFlightOutbound = null
         healerJob?.cancel()
         healerJob = null
         KeepAlive.hideOverlay()

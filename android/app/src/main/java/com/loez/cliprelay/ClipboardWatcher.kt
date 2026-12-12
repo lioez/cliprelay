@@ -98,6 +98,16 @@ class ClipboardWatcher(
         }
     }
 
+    fun ensureLogcatAlive() {
+        if (!running) return
+        val proc = logcat
+        if (proc != null && proc.isAlive) return
+        if (Permissions.hasReadLogs(context)) {
+            LogBus.log("检测到 logcat 未运行，重新挂载日志订阅")
+            startLogcat(announce = false)
+        }
+    }
+
     fun restartLogcat() {
         if (!running) return
         logcat?.destroy()
@@ -145,7 +155,12 @@ class ClipboardWatcher(
                 LogBus.log("logcat 读取结束：" + t.javaClass.simpleName)
             }
             if (running) {
-                LogBus.log("logcat 进程结束（共 " + stats.logcatLines + " 行），轮询继续")
+                LogBus.log("logcat 进程结束（共 " + stats.logcatLines + " 行），3 秒后尝试自动恢复")
+                delay(3000)
+                if (running && Permissions.hasReadLogs(context) && logcat === process) {
+                    logcat = null
+                    startLogcat(announce = false)
+                }
             }
         }
         if (!announce) return

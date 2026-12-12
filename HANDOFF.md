@@ -4,22 +4,22 @@
 
 - **最后更新**：2026-12-12
 - **更新工具**：Antigravity
-- **基线提交**：`v0.2.4` 发布态 (`main`)
+- **基线提交**：`v0.2.5` 发布态 (`main`)
 
 ## 1. 当前目标与状态
 
-- **阶段**：`v0.2.4` 已实现 Android 与 macOS 双源更新检查与双源版本下载（公开下载站 `apps.lioez.top` + GitHub Releases），并完成全端验证、代码提交、下载站上架与 GitHub Release 发布。
+- **阶段**：`v0.2.5` 已修复 Android 首次启动静默拦截、无障碍免悬浮窗后台抢读、长待机半开连接待发补发、日志复制抑制，并升级 CameraX + `zxing-cpp` 自动变焦高灵敏扫码，完成 vivo X100 Ultra 真机实测与双渠道发布。
 
-## 2. 最近改动（v0.2.4）
+## 2. 最近改动（v0.2.5）
 
-- **Android 双源更新与下载**：`AppUpdates.kt` 改为并行查询 `https://apps.lioez.top/api/updates` 与 GitHub `releases/latest`；`build.gradle.kts` 注入 `BuildConfig.UPDATE_CHANNEL`（`deviceTest`/`debug` 走 `debug`，正式签名 `release` 走 `stable`）；`MainActivity.kt` 的「关于」页展示双源检查汇总、可用更新双渠道按钮，以及常驻「从下载站下载」和「在 GitHub 查看」入口。
-- **macOS 双源更新与下载**：`ClipRelayCore` 新增 `UpdateChecker.swift` 并行检查 `apps.lioez.top`（`platform=macos`, `channel=stable`, `build=CFBundleVersion`）与 GitHub Releases；`MainWindow.swift`「设置」页新增「关于与更新」区块，支持检查更新、下载站下载与 GitHub 查看；`build-app.sh` 写入整数 `BUILD_NUMBER` 到 `CFBundleVersion`（与 Android `versionCode=12` 同步）。
-- **版本与文档**：Workspace、Android（`versionCode=12`）、macOS（`VERSION=0.2.4`, `BUILD_NUMBER=12`）同步升至 `0.2.4`，补充 `README.md` 与 `docs/decisions.md`。
+- **后台同步与长待机恢复**：`OverlayReader.kt` 在无障碍已连接时优先用 `TYPE_ACCESSIBILITY_OVERLAY` 抢焦点读取（无需单独开 `SYSTEM_ALERT_WINDOW`）；`RelayService.kt` + `RelayClient.kt` 新增离线待发最新值缓存（含半开连接 8s 内断线回收补发）、`NetworkCallback` 及长熄屏唤醒主动重连；`ClipboardWatcher.kt` 自动守护恢复 `logcat` 订阅。
+- **启动引导与日志复制**：未开无障碍且无通知权限时点击「启动服务」主动申请通知权限或提供无通知启动选项；日志页「复制全部」取消回声抑制并立即触发同步。
+- **高灵敏扫码（`QrScannerActivity.kt`）**：升级为 `CameraX`（1080p 全画面）+ `zxing-cpp` C++ 解码（支持暗色反色码、远距离局部定位自动拉近、1x/2x/3x 与双指/双击变焦、点按对焦、手电筒、相册识图）。
 
 ## 3. 验证状态
 
-- **已通过**：`make verify` 全绿（Rust 35 tests + clippy、macOS Swift 46 tests + release 编译、Android 单测含 6 项 `AppUpdatesTest`）。
-- **待办**：M3 Windows 托盘与安装包、M4 文件同步尚未开始；脱离 USB 长待机保活与整机重启待长测。
+- **已通过**：`make verify` 全绿；vivo X100 Ultra (`V2366HA`) 真机验证覆盖安装、无 `SYSTEM_ALERT_WINDOW` 下无障碍后台复制同步、日志复制同步与新扫码器启动识别。
+- **待办**：M3 Windows 托盘与安装包、M4 文件同步尚未开始。
 
 ## 4. 不要碰 / 已踩坑红线
 
@@ -29,5 +29,4 @@
 
 ## 5. 下一步建议
 
-1. 如需同步更新 GitHub Releases，按 `v0.2.4` 打 tag 并上传产物。
-2. 如需开启新里程碑（Windows 托盘或文件同步），先核对 `docs/decisions.md` 与 `docs/protocol.md`。
+1. 如需开启新里程碑（Windows 托盘或文件同步），先核对 `docs/decisions.md` 与 `docs/protocol.md`。
