@@ -652,22 +652,43 @@ fn macos_png() -> Option<ImageData<'static>> {
 }
 
 #[cfg(target_os = "macos")]
+fn macos_set_text(text: &str) -> bool {
+    use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString};
+    use objc2_foundation::NSData;
+    objc2::rc::autoreleasepool(|_| {
+        let board = NSPasteboard::generalPasteboard();
+        // Pollers can consume the new changeCount as soon as clearContents returns.
+        let data = NSData::with_bytes(text.as_bytes());
+        board.clearContents();
+        // The immutable AppKit pasteboard type constant is available on supported macOS versions.
+        board.setData_forType(Some(&data), unsafe { NSPasteboardTypeString })
+    })
+}
+
+#[cfg(target_os = "macos")]
 fn macos_set_png(png: &[u8]) -> bool {
     use objc2_app_kit::{NSPasteboard, NSPasteboardTypePNG};
     use objc2_foundation::NSData;
     objc2::rc::autoreleasepool(|_| {
         let board = NSPasteboard::generalPasteboard();
-        board.clearContents();
         let data = NSData::with_bytes(png);
+        board.clearContents();
         // The immutable AppKit pasteboard type constant is available on supported macOS versions.
         board.setData_forType(Some(&data), unsafe { NSPasteboardTypePNG })
     })
 }
 
 fn apply(clipboard: &mut Clipboard, payload: ClipPayload) -> Option<String> {
+    #[cfg(target_os = "macos")]
+    let _ = clipboard;
     match payload {
         ClipPayload::Text { t } => {
             let hash = hash_text(&t);
+            #[cfg(target_os = "macos")]
+            if !macos_set_text(&t) {
+                return None;
+            }
+            #[cfg(not(target_os = "macos"))]
             clipboard.set_text(t).ok()?;
             Some(hash)
         }

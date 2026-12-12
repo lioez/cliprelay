@@ -94,8 +94,8 @@ class RelayA11yService : AccessibilityService() {
             val viewId = node?.viewIdResourceName.orEmpty()
 
             if (text.isNotBlank() || description.isNotBlank() || viewId.isNotBlank()) {
-                if (node?.isEnabled != false && isCopyLabel(text, description, viewId)) {
-                    triggerCopy(labelOf(text, description, viewId, node?.className?.toString()))
+                if (node?.isEnabled != false) {
+                    CopySignalMatcher.copyLabel(text, description, viewId)?.let(::triggerCopy)
                 }
                 return
             }
@@ -109,9 +109,7 @@ class RelayA11yService : AccessibilityService() {
             }
             val eventDescription = event.contentDescription?.toString().orEmpty()
             if (eventText.isNotBlank() || eventDescription.isNotBlank()) {
-                if (isCopyLabel(eventText, eventDescription, "")) {
-                    triggerCopy(labelOf(eventText, eventDescription, "", null))
-                }
+                CopySignalMatcher.copyLabel(eventText, eventDescription, "")?.let(::triggerCopy)
                 return
             }
 
@@ -152,8 +150,8 @@ class RelayA11yService : AccessibilityService() {
         val text = node.text?.toString().orEmpty()
         val description = node.contentDescription?.toString().orEmpty()
         val viewId = node.viewIdResourceName.orEmpty()
-        if (node.isEnabled && isCopyLabel(text, description, viewId)) {
-            return labelOf(text, description, viewId, node.className?.toString())
+        if (node.isEnabled) {
+            CopySignalMatcher.copyLabel(text, description, viewId)?.let { return it }
         }
         for (i in 0 until node.childCount) {
             val child = try {
@@ -165,25 +163,6 @@ class RelayA11yService : AccessibilityService() {
             if (matched != null) return matched
         }
         return null
-    }
-
-    private fun isCopyLabel(text: String, description: String, viewId: String): Boolean {
-        val haystack = (text + " " + description + " " + viewId).lowercase()
-        return haystack.contains("复制") ||
-            haystack.contains("剪切") ||
-            haystack.contains("拷贝") ||
-            Regex("\\b(copy|cut)\\b").containsMatchIn(haystack)
-    }
-
-    private fun labelOf(
-        text: String,
-        description: String,
-        viewId: String,
-        className: String?
-    ): String {
-        return listOf(text, description, viewId)
-            .firstOrNull { it.isNotBlank() }
-            ?: className.orEmpty()
     }
 
     private fun triggerCopy(label: String) {
@@ -294,6 +273,18 @@ internal object CopySignalMatcher {
         "cut to clipboard"
     )
     private val copiedWord = Regex("\\bcopied\\b")
+
+    private val copyAction = Regex("""复制|剪切|拷贝|\b(copy|cut)\b""", RegexOption.IGNORE_CASE)
+
+    // Return only the matching label so a button's description or ID never logs a long note.
+    fun copyLabel(text: String, description: String, viewId: String): String? {
+        for (label in listOf(text, description)) {
+            val trimmed = label.trim()
+            if (trimmed.length <= 24 && copyAction.containsMatchIn(trimmed)) return trimmed
+        }
+        val resource = viewId.substringAfterLast('/')
+        return resource.takeIf { copyAction.containsMatchIn(it.replace('_', ' ')) }
+    }
 
     fun isCopyToast(text: String): Boolean {
         val normalized = text.trim().lowercase()

@@ -229,6 +229,6 @@ AGPL-3.0-or-later。想拿去做收费 SaaS，请把改动同样开源。
 
 ## 版本
 
-当前版本为 **0.2.5**。发布时同步更新 Cargo workspace 版本、Android
+当前版本为 **0.2.6**。发布时同步更新 Cargo workspace 版本、Android
 `versionName` 和递增的 `versionCode`，以及 macOS 应用打包版本与构建号。
 Android 测试包由 `./gradlew :app:assembleDeviceTest` 构建。
