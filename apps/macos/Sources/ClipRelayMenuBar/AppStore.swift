@@ -8,6 +8,8 @@ struct FaultRecord: Identifiable, Equatable {
     let source: String
     let version: String
     let fault: String
+    let summary: String
+    let advice: String
     let httpStatus: Int?
 }
 
@@ -378,9 +380,11 @@ final class AppStore: ObservableObject {
                 return FaultRecord(
                     id: "\(idx)-\(Int64(ms))-\(fault)",
                     timeText: timeText,
-                    source: source,
+                    source: item["device_label"] as? String ?? source,
                     version: version,
                     fault: fault,
+                    summary: item["summary"] as? String ?? "未识别的故障",
+                    advice: item["advice"] as? String ?? "请记下时间和故障码，更新应用后重试。",
                     httpStatus: httpStatus
                 )
             }

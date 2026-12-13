@@ -127,6 +127,19 @@ Android 首次启动同步可选择允许通知或跳过。点击「后台权限
 
 ## 高级功能（默认关闭）
 
+### USB 文字增强
+
+适用于 Android 10 以上主用户，需有通知权限和运行中的同步服务。手机端不需要 Root 或 Shizuku。Mac 需安装 [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools)，支持 Homebrew 和默认 Android SDK 目录。只在信任的电脑上允许 USB 调试。
+
+1. 手机进入「设置 → 高级功能」，打开「USB 文字增强」，确认允许本次监听。
+2. 用数据线只连接一台手机，允许这台 Mac 调试。在两分钟内点击 Mac 端「设置 → 高级功能 → 激活手机增强」。
+3. 手机显示「增强已启用」后，可以结束电脑连接。运行状态以手机通知和设置页为准。点击通知中的「关闭增强」或关闭开关即可停止。
+
+在亮屏解锁时，新复制的文字通过手机端已有的加密通道同步到整个房间。增强服务跳过系统标记敏感的内容，但应用未标记的密码等也可能同步，复制私密内容前请暂停同步。激活不会补发当前剪贴板。图片仍可能需要悬浮窗，手动磁贴保留原行为。
+手机重启、应用进程重建、停止服务或辅助进程退出后恢复普通模式，需要时重新激活。此功能依赖系统版本与厂商实现，遇到不兼容可关闭。它与无障碍自动守护相互独立。
+
+### 文件传输与报告共享
+
 日常复制粘贴无需开启文件传输。在手机和 Mac 的「设置 → 高级功能」分别开启「文件传输与报告共享」，使用同一新版房间和支持传输的中转。
 
 - 发送时选择文件和接收设备，保持传输页面打开。Android 系统分享中「剪贴桥」沿用原有文字和图片同步，「剪贴桥 · 发送原文件」保留分享来源提供的字节。
@@ -141,8 +154,12 @@ Android 的「设置 → 故障日志」可切换本机和当前房间，也可�
 Mac 菜单栏有对应入口，CLI 可运行 `cliprelay diagnostics` 查看本机，
 或运行 `cliprelay diagnostics --remote` 查看当前房间。
 
-故障码会在联网后自动上报到你配置的中转。房间成员可以查阅同一房间的记录。
-日志包含时间、版本、故障码和状态码，剪贴板内容、口令和邀请不会上报。
+连接安全中转（`wss://`）后，客户端约每 30 秒检查一次待上报的故障码。普通成员和管理员都可查看本房间最近 100 条记录，包括中转处理本房间消息时的错误。
+更换中转或房间凭据后，客户端不会把之前的记录补传到新房间。升级前没有归属标记的本机记录仍可在「本机」查看。
+排查时先对照出错时间和来源。遇到 `relay_connect_failed` 先检查网络和中转地址，`decrypt_failed` 请核对两端口令，`clipboard_write_failed` 请检查接收端剪贴板写入权限。
+故障日志同时显示中文说明、建议和原始故障码。托管房间用成员列表中的设备名标注来源，建议为每台设备取不同的名字。
+旧记录、已离开的成员和旧式房间可能只显示平台。设备名称由中转在查询时匹配，导出日志可能包含设备名，对外分享前请检查。
+自动上报包含时间、平台、版本、故障码和状态码，剪贴板内容、口令和邀请不会上报。
 服务端的本机读取接口和部署设置见 [故障日志](docs/deploy.md#fault-logs)。
 
 ## 本机控制面（agent + CLI + 菜单栏）
@@ -214,7 +231,9 @@ cargo run -p cliprelay-server  # 本地起服务，默认 127.0.0.1:8080
 apps/macos/     Swift Package：可执行 target ClipRelayMenuBar + 纯逻辑库 ClipRelayCore
 ~~~
 
-极简 NSStatusItem 菜单栏 App（LSUIElement，无 Dock 图标），只调 `cliprelay` CLI 取数据，
+完整打包另需 JDK 21、Android SDK Platform 36 和 Build Tools 36.0.0，供 `android/usb/build.sh` 生成独立增强组件。可用 JAVA_HOME 和 ANDROID_HOME 指定位置。
+
+菜单栏 App（LSUIElement，无 Dock 图标）通过 `cliprelay` CLI 取数据，激活手机增强时调用本机 ADB，
 不直连服务器、不读密钥文件。
 
 ~~~
@@ -243,6 +262,6 @@ AGPL-3.0-or-later。想拿去做收费 SaaS，请把改动同样开源。
 
 ## 版本
 
-当前版本为 **0.2.7**。发布时同步更新 Cargo workspace 版本、Android
+当前版本为 **0.2.10**。发布时同步更新 Cargo workspace 版本、Android
 `versionName` 和递增的 `versionCode`，以及 macOS 应用打包版本与构建号。
 Android 测试包由 `./gradlew :app:assembleDeviceTest` 构建。

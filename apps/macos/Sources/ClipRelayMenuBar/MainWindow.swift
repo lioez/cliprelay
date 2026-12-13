@@ -599,6 +599,8 @@ private struct RoomTab: View {
 // MARK: - 设置
 
 private struct SettingsTab: View {
+    @State private var usbBusy = false
+    @State private var usbMessage = ""
     @ObservedObject var store: AppStore
     @State private var deviceName = ""
 
@@ -631,6 +633,20 @@ private struct SettingsTab: View {
             }
 
             Section("高级功能") {
+                VStack(alignment: .leading, spacing: 5) {
+                    Button(usbBusy ? "正在激活…" : "激活手机增强") {
+                        usbBusy = true
+                        usbMessage = ""
+                        Task {
+                            usbMessage = await USBActivation.activate()
+                            usbBusy = false
+                        }
+                    }
+                    .disabled(usbBusy)
+                    Text("先在 Android 剪贴桥的设置中打开「USB 文字增强」，再用数据线连接已允许 USB 调试的手机。")
+                        .font(.caption).foregroundStyle(.secondary)
+                    if !usbMessage.isEmpty { Text(usbMessage).font(.callout) }
+                }
                 Toggle("文件传输与报告共享", isOn: $store.transfersEnabled)
                 Text("按需发送原图、视频和文件。双方都需开启，接收前确认。")
                     .font(.caption).foregroundStyle(.secondary)
@@ -778,7 +794,7 @@ private struct FaultsTab: View {
                 }
             }
 
-            Text("已联网时会自动上报脱敏故障码与版本，同房间所有设备均可查看排查。")
+            Text("联网后自动上报故障码和版本。房间成员可查看设备名和故障记录。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
@@ -797,8 +813,8 @@ private struct FaultsTab: View {
                 List(store.faults) { record in
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            Text(record.fault)
-                                .font(.body.monospaced().weight(.medium))
+                            Text(record.summary)
+                                .font(.headline).layoutPriority(1)
                             if let code = record.httpStatus {
                                 Text("HTTP \(code)")
                                     .font(.caption.monospaced())
@@ -813,7 +829,9 @@ private struct FaultsTab: View {
                                 .padding(.vertical, 2)
                                 .background(.quaternary, in: Capsule())
                         }
-                        Text("\(record.timeText) · v\(record.version)")
+                        Text(record.advice)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text("\(record.timeText) · \(record.fault) · v\(record.version)")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

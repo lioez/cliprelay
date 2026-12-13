@@ -99,6 +99,10 @@ class RelayService : Service() {
             return if (running.value) START_STICKY else START_NOT_STICKY
         }
         when (intent.action) {
+            UsbSync.STOP -> {
+                UsbSync.stop(this)
+                if (!running.value) stopSelf()
+            }
             ACTION_STOP -> {
                 shutdown()
                 return START_NOT_STICKY

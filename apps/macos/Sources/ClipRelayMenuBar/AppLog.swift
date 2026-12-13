@@ -31,19 +31,23 @@ extension AppLog {
     }
 
     static func fault(_ code: String) {
+        let tag = try? String(contentsOf: journalDirectory.appendingPathComponent("menu-route"), encoding: .utf8)
         journalQueue.async {
             do {
                 try makeJournalDirectory()
                 let files = FileManager.default
                 let current = journalDirectory.appendingPathComponent("menubar.jsonl")
                 let previous = journalDirectory.appendingPathComponent("menubar.previous.jsonl")
-                let row: [String: Any] = [
+                var row: [String: Any] = [
                     "time_ms": Int64(Date().timeIntervalSince1970 * 1000),
                     "component": "macos_menubar",
                     "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0",
                     "level": "WARN",
                     "fault": code
                 ]
+                if let tag, tag.count == 24, tag.allSatisfy({ $0.isHexDigit }) {
+                    row["_route"] = tag
+                }
                 var line = try JSONSerialization.data(withJSONObject: row)
                 line.append(10)
                 let size = (try? files.attributesOfItem(atPath: current.path)[.size] as? Int) ?? 0

@@ -262,7 +262,13 @@ in batches of up to 32 events and returns HTTP 204. `GET /v2/diagnostics` return
 at 100 entries. Both use the normal room Authorization header. A legacy room
 must still have a connected peer. A managed room requires a current member
 credential. Client events are validated and mapped to fixed levels,
-components and fault codes before storage. Older relays can return 404.
+components and fault codes before storage. Automatic retries are limited to
+events recorded under the same relay and credential. Local routing tags are
+never transmitted. Each newly created managed room has a separate persistent
+diagnostic namespace, even when an old room ID is reused. GET events may include a device string resolved from the current authenticated
+membership roster. Ignore client-supplied device names and identifiers on POST.
+Do not expose internal attribution tags to room clients. Legacy records and
+former memberships omit device. Older relays can return 404.
 
 ## Explicit transfers (2026-12-12)
 
@@ -294,3 +300,12 @@ device and either report text or sha (lowercase hex). Optional host, port and
 cap advertise the sender's LAN socket. Block data is standard padded Base64.
 The server caps offers and reports at eight each per room, 48 total. Restart
 discards offers and reports. Rejection is cancel by the recipient.
+
+## Optional local USB text helper
+
+No relay changes. On the primary Android profile an explicitly armed app accepts
+one local socket pair through a Binder callback from UID 2000. The helper checks the app UID before
+registering a listener. Big-endian int 0x43524231 starts the session, app byte
+1 authorizes it. For each change the helper sends int 0 and waits for the
+app's byte (1 read, 0 skip). Helper int -2 confirms registration. Positive lengths carry UTF-8 text up to 2 MiB,
+-1 requests ordinary image handling. EOF ends the session. No startup replay.

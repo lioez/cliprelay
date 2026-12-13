@@ -7,13 +7,14 @@ plugins {
 android {
     namespace = "com.loez.cliprelay"
     compileSdk = 36
+    sourceSets["main"].assets.srcDir("../../crates/diagnostics/assets")
 
     defaultConfig {
         applicationId = "com.loez.cliprelay"
         minSdk = 26
         targetSdk = 36
-        versionCode = 15
-        versionName = "0.2.7"
+        versionCode = 18
+        versionName = "0.2.10"
         buildConfigField("String", "UPDATE_CHANNEL", "\"stable\"")
     }
 

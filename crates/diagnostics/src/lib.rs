@@ -19,14 +19,21 @@ pub struct Journal {
     dir: Option<PathBuf>,
     writing: Mutex<()>,
     report_failure: Once,
+    route: Option<String>,
 }
 
 impl Journal {
+    pub fn with_route(mut self, route: Option<String>) -> Self {
+        self.route = route;
+        self
+    }
+
     pub fn new(dir: Option<PathBuf>) -> Self {
         Self {
             dir,
             writing: Mutex::new(()),
             report_failure: Once::new(),
+            route: None,
         }
     }
 }
@@ -99,7 +106,7 @@ impl<S: Subscriber> Layer<S> for Journal {
             .and_then(|value| Path::new(value).file_name())
             .and_then(|value| value.to_str())
             .unwrap_or("unknown");
-        let row = serde_json::json!({
+        let mut row = serde_json::json!({
             "time_ms": now.as_millis() as u64,
             "version": env!("CARGO_PKG_VERSION"),
             "level": metadata.level().as_str(),
@@ -109,6 +116,9 @@ impl<S: Subscriber> Layer<S> for Journal {
             "fault": fields.code.as_deref().unwrap_or("reported_warning"),
             "http_status": fields.http_status,
         });
+        if let Some(route) = &self.route {
+            row["_route"] = serde_json::Value::String(route.clone());
+        }
         // If a panic occurs while writing, its panic hook must not wait on this lock.
         let guard = if std::thread::panicking() {
             self.writing.try_lock().ok()

@@ -78,6 +78,7 @@ class ClipboardWatcher(
     fun stop() {
         if (active === this) active = null
         running = false
+        if (UsbSync.enabled) UsbSync.stop(context)
         clipboard.removePrimaryClipListener(clipListener)
         fallbackPoller?.cancel()
         logcat?.destroy()
@@ -195,6 +196,7 @@ class ClipboardWatcher(
     }
 
     private fun trigger(source: String) {
+        if (UsbSync.active) return
         val now = SystemClock.elapsedRealtime()
         if (now - lastTriggerAt < 250) return
         lastTriggerAt = now
@@ -256,7 +258,7 @@ class ClipboardWatcher(
             while (running && isActive) {
                 delay(3000)
                 if (!running) break
-                if (!store.backgroundPollEnabled()) continue
+                if (UsbSync.active || !store.backgroundPollEnabled()) continue
                 if (AppVisibility.foreground) continue
                 if (!screenInteractive()) continue
                 if (!overlay.available()) continue
@@ -294,6 +296,7 @@ class ClipboardWatcher(
 
     /** Called from RelayA11yService when a Copy/Cut click is observed. */
     fun onCopyAction(label: String) {
+        if (UsbSync.active) return
         if (!running) return
         val now = SystemClock.elapsedRealtime()
         if (now - lastCopyActionAt < 2000) return
@@ -394,6 +397,25 @@ class ClipboardWatcher(
     companion object {
         @Volatile
         private var active: ClipboardWatcher? = null
+
+        suspend fun usbText(text: String) {
+            val watcher = active ?: return
+            val snapshot = ClipSnapshot(ClipSnapshot.Kind.TEXT, text, null, 0, 0, ClipboardIO.hashText(text))
+            watcher.mutex.withLock {
+                if (watcher.running && UsbSync.active && !RelayState.state.value.paused)
+                    watcher.handle(snapshot, "USB 文字增强")
+            }
+        }
+
+        fun usbImage() {
+            val watcher = active ?: return
+            if (RelayState.state.value.paused || watcher.clipboard.wroteRecently()) return
+            watcher.overlay.read { snapshot ->
+                if (snapshot?.kind == ClipSnapshot.Kind.IMAGE) watcher.scope.launch {
+                    watcher.mutex.withLock { watcher.handle(snapshot, "USB 图片") }
+                }
+            }
+        }
 
         fun triggerCopyAction(label: String) {
             active?.onCopyAction(label)

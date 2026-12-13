@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit
 /** Private, bounded fault history. Call sites provide a fixed code, never an exception message. */
 internal object FaultJournal {
     private const val LIMIT = 256 * 1024
+    private var configStore: ConfigStore? = null
     private var directory: File? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val http = OkHttpClient.Builder().callTimeout(8, TimeUnit.SECONDS).followRedirects(false).build()
@@ -36,19 +37,20 @@ internal object FaultJournal {
             else android.os.Process.killProcess(android.os.Process.myPid())
         }
         val store = ConfigStore(context)
+        configStore = store
         scope.launch {
             val sent = HashSet<String>()
             var lastTarget: String? = null
             while (isActive) {
                 val config = store.load()
                 val target = endpoint(config)
-                // Keep upload deduplication tied to the active room.
-                if (lastTarget != config.token) {
+                val tag = routingTag(config)
+                if (lastTarget != tag) {
                     sent.clear()
-                    lastTarget = config.token
+                    lastTarget = tag
                 }
-                if (RelayState.state.value.status == ConnStatus.CONNECTED && target != null) {
-                    val existing = localLines()
+                if (tag != null && RelayState.state.value.status == ConnStatus.CONNECTED && target != null) {
+                    val existing = localLines(tag)
                     sent.retainAll(existing.toSet())
                     val batch = existing.asSequence().filterNot(sent::contains).take(32).toList()
                     if (batch.isNotEmpty()) {
@@ -81,6 +83,7 @@ internal object FaultJournal {
             .put("version", BuildConfig.VERSION_NAME)
             .put("fault", code)
         if (status != null && status in 100..599) row.put("http_status", status)
+        configStore?.load()?.let(::routingTag)?.let { row.put("_route", it) }
         val line = row.toString() + "\n"
         try {
             dir.mkdirs()
@@ -98,17 +101,50 @@ internal object FaultJournal {
         }
     }
 
+    internal fun routingTag(config: AppConfig): String? {
+        if (config.token.isBlank() || endpoint(config) == null) return null
+        val bytes = (config.server + "\u0000" + config.token).encodeToByteArray()
+        return java.util.Base64.getEncoder().encodeToString(
+            java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+        )
+    }
+
+    internal fun visibleLine(line: String, tag: String?): String? {
+        val row = runCatching { JSONObject(line) }.getOrNull() ?: return null
+        val route = row.remove("_route")
+        if (tag != null && route != tag) return null
+        return row.toString()
+    }
+
+    fun localLines(): List<String> = localLines(null)
+
     @Synchronized
-    fun localLines(): List<String> {
+    private fun localLines(tag: String?): List<String> {
         val dir = directory ?: return emptyList()
         return listOf("faults.previous.jsonl", "faults.jsonl").flatMap { name ->
             val file = File(dir, name)
             try {
-                if (file.isFile) file.readLines().takeLast(2048).filter {
-                    runCatching { JSONObject(it) }.isSuccess
+                if (file.isFile) file.readLines().takeLast(2048).mapNotNull {
+                    visibleLine(it, tag)
                 } else emptyList()
             } catch (_: java.io.IOException) { emptyList() }
         }
+    }
+
+    fun describe(event: JSONObject, catalog: JSONObject, localName: String?): JSONObject {
+        val source = event.optString("source", event.optString("component"))
+        val platform = when (source) {
+            "server" -> "中转服务器"
+            "android" -> "Android"
+            "desktop" -> "电脑"
+            "macos_menubar" -> "Mac 菜单栏"
+            else -> "未知设备"
+        }
+        val name = localName ?: event.optString("device", "")
+        val help = catalog.optJSONArray("http_" + event.optInt("http_status"))
+            ?: catalog.optJSONArray(event.optString("fault")) ?: catalog.getJSONArray("unknown")
+        return event.put("device_label", if (name.isBlank()) platform else "$name · $platform")
+            .put("summary", help.getString(0)).put("advice", help.getString(1))
     }
 
     suspend fun roomLines(config: AppConfig): List<String> = withContext(Dispatchers.IO) {

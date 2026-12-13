@@ -11,8 +11,8 @@ cd "$SCRIPT_DIR/.."
 APP_NAME="ClipRelayMenuBar"
 DISPLAY_NAME="剪贴桥"
 BUNDLE_ID="com.loez.cliprelay.menubar"
-VERSION="0.2.7"
-BUILD_NUMBER="15"
+VERSION="0.2.10"
+BUILD_NUMBER="18"
 APP_DIR="build/$DISPLAY_NAME.app"
 
 CLI_BIN="${CLIPRELAY_CLI_BIN:-$REPO_ROOT/target/release/cliprelay}"
@@ -38,6 +38,7 @@ fi
 echo "==> 组装独立一体化 $APP_DIR"
 rm -rf "$APP_DIR"
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
+bash "$REPO_ROOT/android/usb/build.sh" "$APP_DIR/Contents/Resources/ClipRelayUsb.dex"
 mkdir -p build/ClipRelay.iconset
 swiftc scripts/render-icon.swift Sources/ClipRelayMenuBar/RelayMark.swift -o build/render-icon
 build/render-icon build/ClipRelay.iconset

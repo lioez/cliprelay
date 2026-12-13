@@ -703,6 +703,20 @@ private fun SettingsGroup(
         Text("高级功能", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         SettingsCard {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                if (Build.VERSION.SDK_INT >= 29) {
+                    val context = LocalContext.current
+                    val usb by UsbSync.status.collectAsStateWithLifecycle()
+                    var confirmUsb by remember { mutableStateOf(false) }
+                    SwitchRow("USB 文字增强", usb.ifBlank { "用 Mac 激活，减少后台复制漏发和抢焦点" }, UsbSync.enabled) {
+                        if (it) confirmUsb = true else UsbSync.stop(context)
+                    }
+                    if (confirmUsb) ConfirmAction(
+                        "开启 USB 文字增强？",
+                        "解锁后，新复制的文字会自动同步给当前房间，包括没有标记为敏感的私人内容。请只连接信任的电脑，在 Mac 剪贴桥的设置中点击「激活手机增强」。重启后需重新激活，可随时在此关闭。",
+                        "允许并等待激活", { confirmUsb = false }, { UsbSync.start(context) }
+                    )
+                    SettingsDivider()
+                }
                 SwitchRow("文件传输与报告共享", "按需发送原图、视频和文件。双方都需开启，接收前确认。", files, toggleFiles)
             }
             if (files && managed) {
@@ -894,6 +908,7 @@ private fun SyncSettingsPage(store: ConfigStore, onBack: () -> Unit) {
     var images by remember { mutableStateOf(store.imagesEnabled()) }
     var maxBytes by remember { mutableStateOf(store.maxPayloadBytes()) }
     var bgPoll by remember { mutableStateOf(store.backgroundPollEnabled()) }
+    val usbState by UsbSync.status.collectAsStateWithLifecycle()
 
     PageScaffold("同步设置", onBack) { modifier ->
         Column(
@@ -943,7 +958,7 @@ private fun SyncSettingsPage(store: ConfigStore, onBack: () -> Unit) {
                         }
                     )
                     Text(
-                        "当前触发方式：复制/剪切点击后抢读一次",
+                        if (usbState.isNotBlank() && UsbSync.active) "USB 文字增强运行中，已暂停后台轮询" else "普通模式会在检测到复制或剪切动作后尝试读取",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1941,8 +1956,15 @@ private fun FaultLogPage(store: ConfigStore, onBack: () -> Unit) {
         message = null
         lines = emptyList()
         try {
-            lines = if (room) FaultJournal.roomLines(store.load())
-                else withContext(Dispatchers.IO) { FaultJournal.localLines().takeLast(100).reversed() }
+            val remote = room
+            lines = withContext(Dispatchers.IO) {
+                val config = store.load()
+                val catalog = context.assets.open("faults-zh.json").bufferedReader().use { JSONObject(it.readText()) }
+                val rows = if (remote) FaultJournal.roomLines(config)
+                    else FaultJournal.localLines().takeLast(100).reversed()
+                val localName = if (remote) null else config.device
+                rows.map { FaultJournal.describe(JSONObject(it), catalog, localName).toString() }
+            }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -1957,7 +1979,7 @@ private fun FaultLogPage(store: ConfigStore, onBack: () -> Unit) {
                 FilterChip(selected = !room, onClick = { room = false }, label = { Text("本机") })
                 FilterChip(selected = room, onClick = { room = true }, label = { Text("当前房间") })
             }
-            Text("已联网时会上报故障码和版本。房间成员可以查看。", style = MaterialTheme.typography.bodySmall)
+            Text("房间成员可查看设备名和故障码。导出文件也包含显示的设备名。", style = MaterialTheme.typography.bodySmall)
             if (busy) Text("正在读取…")
             message?.let { Text(it) }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1966,12 +1988,16 @@ private fun FaultLogPage(store: ConfigStore, onBack: () -> Unit) {
                 for (line in lines) {
                     val event = JSONObject(line)
                     val time = formatter.format(Date(event.optLong("time_ms")))
-                    val source = event.optString("source", event.optString("component"))
+                    val source = event.getString("device_label")
                     val status = event.optInt("http_status", 0)
                     SettingsCard {
-                        Column(Modifier.padding(12.dp)) {
-                            Text(event.optString("fault") + if (status > 0) " · HTTP $status" else "")
-                            Text("$time · $source · ${event.optString("version")}", style = MaterialTheme.typography.bodySmall)
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(event.getString("summary"), style = MaterialTheme.typography.titleMedium)
+                            Text("$source · $time", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                            Text(event.getString("advice"), style = MaterialTheme.typography.bodyMedium)
+                            val http = if (status > 0) " · HTTP $status" else ""
+                            Text("${event.optString("fault")}$http · v${event.optString("version")}",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }

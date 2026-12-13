@@ -139,7 +139,7 @@ async def check(relay):
     report = {
         "component": "android", "level": "WARN", "fault": "clipboard_write_failed",
         "version": "0.2.2", "time_ms": int(time.time() * 1000), "http_status": 401,
-        "message": "must-not-be-saved-secret-sentinel"
+        "device": "Fake", "_sender": "Fake", "message": "must-not-be-saved-secret-sentinel"
     }
     relay.diagnostics(expected=401)
     relay.diagnostics(token, [report], expected=204)
@@ -147,14 +147,22 @@ async def check(relay):
     own = relay.diagnostics(admin_token)["events"]
     assert len(own) == 1 and own[0]["fault"] == "clipboard_write_failed"
     assert "must-not-be-saved" not in json.dumps(own)
+    assert own[0]["device"] == "Android" and "_sender" not in own[0]
+    assert "device" not in relay.diagnostics(local=True)["reported"][0]
     assert relay.diagnostics(outsider_token)["events"] == []
     assert relay.diagnostics(local=True)["reported"][0]["source"] == "android"
     relay.diagnostics(admin_token, [report | {"component": "desktop"}], expected=204)
     assert {row["source"] for row in relay.diagnostics(token)["events"]} == {"android", "desktop"}
+    assert relay.diagnostics(token)["events"][0]["device"] == "Mac"
     async with relay.websocket(admin_token) as mac, relay.websocket(token) as phone:
         await mac.recv()
         await phone.recv()
         assert all(m["online"] for m in relay.request("info", admin_token)["members"])
+        await phone.send("invalid test frame")
+        assert json.loads(await asyncio.wait_for(phone.recv(), 3))["type"] == "error"
+        server_event = relay.diagnostics(admin_token)["events"][0]
+        assert server_event["source"] == "server" and server_event["fault"] == "invalid_clipboard_frame"
+        assert relay.diagnostics(outsider_token)["events"] == []
         sent = blob()
         await phone.send(frame("push", blob=sent))
         assert json.loads(await asyncio.wait_for(mac.recv(), 3))["blob"] == sent
@@ -172,7 +180,9 @@ async def check(relay):
 
     relay.stop()
     relay.start()
-    assert relay.diagnostics(admin_token)["events"][0]["fault"] == "clipboard_write_failed"
+    relay.diagnostics(admin_token, [report | {"component": "desktop"}], expected=204)
+    assert len(relay.diagnostics(admin_token)["events"]) == 3
+    assert {e["source"] for e in relay.diagnostics(admin_token)["events"]} == {"android", "desktop", "server"}
     relay.request("info", token, status=401)
     relay.request("join", status=409, **join)
     assert relay.request("info", admin_token)["members"][0]["admin"]
@@ -183,7 +193,17 @@ async def check(relay):
     relay.request("leave", admin_token)
     assert relay.request("info", new_token)["members"][0]["admin"]
     relay.request("info", admin_token, status=401)
+    relay.diagnostics(admin_token, expected=401)
+    relay.diagnostics(admin_token, [report], expected=401)
+    previous = relay.diagnostics(new_token)["events"]
+    assert previous and all("device" not in event for event in previous)
     relay.request("leave", new_token)
+    relay.diagnostics(new_token, expected=401)
+    replacement, replacement_secret, replacement_token = credential(room)
+    relay.request("create", room=room, member=replacement, secret=replacement_secret,
+                  name="new room", device="replacement")
+    assert relay.diagnostics(replacement_token)["events"] == []
+    relay.request("leave", replacement_token)
     relay.request("info", new_token, status=401)
     assert all(value not in relay.state.read_text() for value in (secret, admin_secret, new_secret, invite))
 

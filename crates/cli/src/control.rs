@@ -399,6 +399,8 @@ $acl.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new($us
 Set-Acl -LiteralPath $item.FullName -AclObject $acl"#;
         let status = std::process::Command::new("powershell.exe")
             .args(["-NoProfile", "-NonInteractive", "-Command", script])
+            // Resolve Windows PowerShell modules, even when launched from PowerShell Core.
+            .env_remove("PSModulePath")
             .env("CLIPRELAY_ACL_PATH", path)
             .status()?;
         if !status.success() {

@@ -30,6 +30,11 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.ClipRelay">
 
+        <receiver
+            android:name=".UsbReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"

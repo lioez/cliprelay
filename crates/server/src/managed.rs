@@ -29,6 +29,8 @@ struct Database(HashMap<String, ManagedRoom>);
 
 #[derive(Clone, Deserialize, Serialize)]
 struct ManagedRoom {
+    #[serde(default)]
+    diagnostic_id: Option<String>,
     name: String,
     members: Vec<Member>,
     invites: Vec<Invite>,
@@ -53,6 +55,12 @@ struct Invite {
 const SOLO_GRACE_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 
 impl ManagedRoom {
+    fn diagnostic_scope(&self, room: &str) -> String {
+        self.diagnostic_id
+            .as_ref()
+            .map_or_else(|| relay_key(room), |id| format!("diagnostics:{id}"))
+    }
+
     fn expired(&mut self, online: bool, now: i64) -> bool {
         if self.members.is_empty() {
             return true;
@@ -129,10 +137,29 @@ impl Managed {
         ))
     }
 
-    pub(super) async fn admit(&self, token: &str) -> Result<(String, Member), ApiError> {
+    pub(super) async fn diagnostic_members(
+        &self,
+        token: &str,
+    ) -> Result<(String, String, HashMap<String, String>), ApiError> {
         let db = self.data.lock().await;
         let (room, member) = authenticate(&db, token)?;
-        Ok((room.to_owned(), member.clone()))
+        let scope = db.0[room].diagnostic_scope(room);
+        let tag = |m: &Member| {
+            cliprelay_protocol::room_id(&format!("fault:{}:{}:{}", scope, m.id, m.digest))
+        };
+        let names = db.0[room]
+            .members
+            .iter()
+            .map(|m| (tag(m), m.device.clone()))
+            .collect();
+        Ok((scope.clone(), tag(member), names))
+    }
+
+    pub(super) async fn admit(&self, token: &str) -> Result<(String, Member, String), ApiError> {
+        let db = self.data.lock().await;
+        let (room, member) = authenticate(&db, token)?;
+        let scope = db.0[room].diagnostic_scope(room);
+        Ok((room.to_owned(), member.clone(), scope))
     }
 }
 
@@ -272,6 +299,7 @@ pub(super) async fn manage(
                 next.0.insert(
                     room.clone(),
                     ManagedRoom {
+                        diagnostic_id: Some(random_id()),
                         name: label(name)?,
                         members: vec![who],
                         invites: vec![],

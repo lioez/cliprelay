@@ -10,6 +10,7 @@ class ClipRelayApp : Application() {
         Trace.install(this)
         FaultJournal.install(this)
         NotificationHelper.createChannel(this)
+        UsbSync.restore(this)
         AccessibilityHealer.checkAndHeal(this, "app_oncreate")
         val store = ConfigStore(this)
         if (store.lastEnabled && !RelayService.running.value) {

@@ -122,19 +122,25 @@ impl Agent {
 
 fn main() {
     use tracing_subscriber::{prelude::*, EnvFilter};
+    // ~/.config/cliprelay/env supplies CLIPRELAY_* for launchd, which has no
+    // shell to source it. Must happen before clap reads the environment.
+    envfile::load_into_env();
+
+    let args = Args::parse();
+    let route = args
+        .agent
+        .token
+        .as_deref()
+        .and_then(|token| diagnostics::route(&args.agent.server, token));
     let journal = cliprelay_diagnostics::directory("cliprelay");
     let console = tracing_subscriber::fmt::layer()
         .with_writer(std::io::stderr)
         .with_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "cliprelay=info".into()));
     tracing_subscriber::registry()
         .with(console)
-        .with(cliprelay_diagnostics::Journal::new(journal))
+        .with(cliprelay_diagnostics::Journal::new(journal).with_route(route))
         .init();
     cliprelay_diagnostics::install_panic_hook();
-
-    // ~/.config/cliprelay/env supplies CLIPRELAY_* for launchd, which has no
-    // shell to source it. Must happen before clap reads the environment.
-    envfile::load_into_env();
 
     // rustls 0.23 refuses to pick a crypto provider on its own when several are
     // linked; install one explicitly or wss:// panics at the first connect.
@@ -145,7 +151,6 @@ fn main() {
         tracing::debug!("crypto provider already installed");
     }
 
-    let args = Args::parse();
     if let Some(command) = args.command {
         std::process::exit(client::run(command));
     }
@@ -230,6 +235,7 @@ async fn agent_loop(agent: Agent, crypto: Crypto) -> i32 {
     tracing::info!(port, "control plane listening");
 
     let server = tokio::spawn(control::serve(listener, state.clone()));
+    diagnostics::publish_menu_route(&agent.server, &agent.token);
     let reporter = tokio::spawn(diagnostics::upload_loop(
         agent.server.clone(),
         agent.token.clone(),

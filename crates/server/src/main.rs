@@ -281,7 +281,7 @@ async fn ws_handler(
 
     let room = room_id(&token);
     ws.max_message_size(app.max_blob_bytes.saturating_add(64 * 1024))
-        .on_upgrade(move |socket| handle_socket(socket, app, room, device, None))
+        .on_upgrade(move |socket| handle_socket(socket, app, room.clone(), device, None, room))
         .into_response()
 }
 
@@ -293,7 +293,7 @@ async fn managed_ws(
     let Some(token) = bearer(&headers) else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
-    let Ok((room, member)) = app.managed.admit(&token).await else {
+    let Ok((room, member, diagnostic_scope)) = app.managed.admit(&token).await else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
     ws.max_message_size(app.max_blob_bytes.saturating_add(64 * 1024))
@@ -304,6 +304,7 @@ async fn managed_ws(
                 managed::relay_key(&room),
                 member.device,
                 Some((member.id, token)),
+                diagnostic_scope,
             )
         })
         .into_response()
@@ -315,6 +316,7 @@ async fn handle_socket(
     room: String,
     device: String,
     membership: Option<(String, String)>,
+    diagnostic_scope: String,
 ) {
     let (mut sink, mut stream) = socket.split();
     let (tx, mut rx) = watch::channel(None);
@@ -373,13 +375,13 @@ async fn handle_socket(
                             Ok(frame) => {
                                 if let Err(reason) = dispatch(&app, &room, &device, &peer_id, frame).await {
                                     tracing::warn!(fault = "clipboard_frame_rejected", "clipboard frame rejected");
-                                    app.diagnostics.room_fault(&room, "clipboard_frame_rejected").await;
+                                    app.diagnostics.room_fault(&diagnostic_scope, "clipboard_frame_rejected").await;
                                     let _ = send_frame(&mut sink, &Frame::error(reason)).await;
                                 }
                             }
                             Err(e) => {
                                 tracing::warn!(fault = "invalid_clipboard_frame", "invalid clipboard frame");
-                                app.diagnostics.room_fault(&room, "invalid_clipboard_frame").await;
+                                app.diagnostics.room_fault(&diagnostic_scope, "invalid_clipboard_frame").await;
                                 let _ = send_frame(&mut sink, &Frame::error(format!("bad json: {e}"))).await;
                             }
                         }

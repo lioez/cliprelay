@@ -195,7 +195,7 @@ pub fn run(cmd: Command) -> i32 {
             } else {
                 Ok(crate::diagnostics::local())
             };
-            value.map(|events| println!("{events}"))
+            value.map(|events| println!("{}", crate::diagnostics::describe(events, remote)))
         }
         Command::Restart => restart(),
     };
