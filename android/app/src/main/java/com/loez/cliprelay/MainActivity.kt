@@ -459,7 +459,8 @@ private fun ClipRelayRoot(openFiles: Boolean) {
             "diagnostics" -> DiagnosticsPage(store = store, logs = logs, onBack = { page = "home" })
             "logs" -> LogsPage(logs, onBack = { page = "home" })
             "faults" -> FaultLogPage(store, onBack = { page = "home" })
-            "about" -> AboutPage(onBack = { page = "home" })
+            "about" -> AboutPage(onNavigate = { page = it }, onBack = { page = "home" })
+            "changelog" -> ChangelogPage(onBack = { page = "about" })
             else -> HomePage(
                 tab = tab,
                 onTab = { tab = it },
@@ -1767,7 +1768,7 @@ private fun RunLogsContent(logs: List<String>, modifier: Modifier = Modifier) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AboutPage(onBack: () -> Unit) {
+private fun AboutPage(onNavigate: (String) -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var checking by remember { mutableStateOf(false) }
@@ -1879,6 +1880,10 @@ private fun AboutPage(onBack: () -> Unit) {
                 NavRow("在 GitHub 查看", "在 GitHub Releases 查看发布说明和源码") {
                     openExternal(AppUpdates.GITHUB_RELEASES)
                 }
+                SettingsDivider()
+                NavRow("更新日志", "按时间查看各版本更新内容") {
+                    onNavigate("changelog")
+                }
             }
             val currentReport = report
             if (currentReport != null && currentReport.hasUpdate) {
@@ -1966,6 +1971,70 @@ private fun AboutPage(onBack: () -> Unit) {
                 }
             }
             message?.let { Text(it, Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChangelogPage(onBack: () -> Unit) {
+    var changelog by remember { mutableStateOf(AppUpdates.builtinChangelog) }
+    LaunchedEffect(Unit) {
+        changelog = AppUpdates.fetchChangelog()
+    }
+    PageScaffold("更新日志", onBack) { modifier ->
+        Column(
+            modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            SettingsCard(Modifier.fillMaxWidth()) {
+                Column {
+                    changelog.forEachIndexed { index, entry ->
+                        if (index > 0) SettingsDivider()
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        entry.version,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    if (index == 0) {
+                                        RoomBadge("最新", MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                                Text(
+                                    entry.date,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            entry.notes.forEach { line ->
+                                Text(
+                                    "• $line",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -2312,15 +2381,26 @@ private fun RoomPage(
     }
 
     var invitePending by rememberSaveable { mutableStateOf(startInvite) }
+    var silentRefreshing by remember { mutableStateOf(false) }
+
     LaunchedEffect(config, revoked) {
         while (config.managedRoomId != null && !revoked) {
-            if (!busy && !confirmDissolve && confirmRemoval == null && invitation == null) runRoomAction {
-                val requested = invitePending
-                invitePending = false
-                refresh(config)
-                if (requested && !revoked) {
-                    if (isAdmin(checkNotNull(info))) generateInvite()
-                    else message = "请让房间管理员生成邀请二维码。"
+            if (!busy && !silentRefreshing && !confirmDissolve && confirmRemoval == null && invitation == null) {
+                silentRefreshing = true
+                try {
+                    val requested = invitePending
+                    invitePending = false
+                    refresh(config)
+                    if (requested && !revoked) {
+                        if (isAdmin(checkNotNull(info))) generateInvite()
+                        else message = "请让房间管理员生成邀请二维码。"
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    if (info == null) message = "暂时无法读取房间信息，请检查网络。"
+                } finally {
+                    silentRefreshing = false
                 }
             }
             kotlinx.coroutines.delay(5000)
@@ -2328,51 +2408,230 @@ private fun RoomPage(
     }
 
     PageScaffold("房间与设备", onBack) { modifier ->
-        Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            message?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        Column(
+            modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            message?.let {
+                SettingsCard(Modifier.fillMaxWidth()) {
+                    Text(
+                        it,
+                        modifier = Modifier.padding(14.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
             val current = info
             if (current != null) {
                 val members = current.getJSONArray("members")
                 val self = current.getString("self")
                 val rows = (0 until members.length()).map(members::getJSONObject)
+                val onlineCount = rows.count { it.optBoolean("online") }
                 val admin = isAdmin(current)
-                SettingsCard {
-                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(current.getString("name"), style = MaterialTheme.typography.headlineSmall)
-                        Text("成员 ${rows.size}")
-                        for (member in rows) {
-                            val id = member.getString("id")
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(member.getString("device"))
-                                    Text(listOfNotNull(
-                                        if (id == self) "本机" else null,
-                                        if (member.getBoolean("admin")) "管理员" else null,
-                                        if (member.getBoolean("online")) "在线" else "离线"
-                                    ).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
-                                }
-                                if (admin && id != self) TextButton(onClick = { confirmRemoval = id to member.getString("device") }) { Text("移除") }
+                val hostLabel = runCatching { Uri.parse(config.server).host }.getOrNull().orEmpty().ifBlank { config.server }
+
+                // 1. 房间概览卡片
+                SettingsCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    current.getString("name"),
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    listOfNotNull(
+                                        hostLabel.takeIf { it.isNotBlank() },
+                                        if (admin) "管理员" else "成员"
+                                    ).joinToString(" · "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f))
+                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    "$onlineCount/${rows.size} 在线",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
                             }
                         }
-                        if (admin) Button(enabled = !busy, onClick = {
-                            runRoomAction { generateInvite() }
-                        }) { Text("生成邀请二维码") }
-                        if (rows.size == 1) Text("仅剩本机时，连续离线 30 天后房间会自动清理。", style = MaterialTheme.typography.bodySmall)
-                        Row {
-                            TextButton(enabled = !busy, onClick = { confirmRemoval = self to "" }) { Text("退出房间") }
-                            if (admin) TextButton(enabled = !busy, onClick = { confirmDissolve = true }) {
-                                Text("解散房间", color = MaterialTheme.colorScheme.error)
+                        if (admin) {
+                            Button(
+                                enabled = !busy,
+                                onClick = { runRoomAction { generateInvite() } },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("生成邀请二维码")
+                            }
+                        }
+                    }
+                }
+
+                // 2. 房间设备列表卡片
+                val memberIps = rows.mapNotNull { it.optString("ip", "").trim().takeIf(String::isNotEmpty) }.distinct()
+                var ipLocations by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+                LaunchedEffect(memberIps) {
+                    if (memberIps.isEmpty()) return@LaunchedEffect
+                    val resolved = withContext(Dispatchers.IO) {
+                        memberIps.associateWith { IpGeoCache.resolve(it) }.filterValues { it.isNotEmpty() }
+                    }
+                    if (resolved.isNotEmpty()) {
+                        ipLocations = ipLocations + resolved
+                    }
+                }
+                val joinedFormatter = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
+
+                Text(
+                    "房间设备（${rows.size}）",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                SettingsCard(Modifier.fillMaxWidth()) {
+                    Column {
+                        rows.forEachIndexed { index, member ->
+                            if (index > 0) SettingsDivider()
+                            val id = member.getString("id")
+                            val isSelf = id == self
+                            val isMemberAdmin = member.optBoolean("admin")
+                            val isOnline = member.optBoolean("online")
+                            val joinedAt = member.optLong("joined_at", 0L)
+                            val ip = member.optString("ip", "").trim()
+                            val location = ipLocations[ip].orEmpty()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (isOnline) MaterialTheme.colorScheme.secondary
+                                            else MaterialTheme.colorScheme.outlineVariant
+                                        )
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            member.getString("device"),
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        if (isSelf) {
+                                            RoomBadge("本机", MaterialTheme.colorScheme.primary)
+                                        }
+                                        if (isMemberAdmin) {
+                                            RoomBadge("管理员", MaterialTheme.colorScheme.tertiary)
+                                        }
+                                    }
+                                    Text(
+                                        if (isOnline) "在线 · 同步就绪" else "离线",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (isOnline) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    if (joinedAt > 0L) {
+                                        Text(
+                                            "加入时间：${joinedFormatter.format(Date(joinedAt))}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    if (ip.isNotEmpty()) {
+                                        val ipText = if (location.isNotEmpty()) "$ip（$location）" else ip
+                                        Text(
+                                            "IP：$ipText",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                if (admin && !isSelf) {
+                                    TextButton(
+                                        enabled = !busy,
+                                        onClick = { confirmRemoval = id to member.getString("device") }
+                                    ) {
+                                        Text("移除", color = MaterialTheme.colorScheme.error)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 3. 房间管理操作卡片
+                Text(
+                    "房间管理",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                SettingsCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            "管理员可解散房间，解散后所有设备会断开同步。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (rows.size == 1) {
+                            Text(
+                                "当前仅剩本机，连续离线 30 天后房间会自动清理。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                enabled = !busy,
+                                onClick = { confirmRemoval = self to "" },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("退出房间") }
+                            if (admin) {
+                                OutlinedButton(
+                                    enabled = !busy,
+                                    onClick = { confirmDissolve = true },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("解散房间", color = MaterialTheme.colorScheme.error)
+                                }
                             }
                         }
                     }
                 }
             } else if ((config.managedRoomId == null || revoked) && !(startCreating && showingCreate)) {
-                SettingsCard {
-                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("加入或创建房间", style = MaterialTheme.typography.titleLarge)
-                        Button(onClick = { scanInvite() }) { Text("扫码加入") }
-                        TextButton(onClick = { showingCreate = !showingCreate }) { Text("创建房间") }
+                SettingsCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("加入或创建房间", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text(
+                            "加入同一个房间的手机和电脑会自动同步剪贴板。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Button(onClick = { scanInvite() }, modifier = Modifier.fillMaxWidth()) { Text("扫码加入房间") }
+                        OutlinedButton(onClick = { showingCreate = !showingCreate }, modifier = Modifier.fillMaxWidth()) { Text("创建新房间") }
                         if (revoked) TextButton(onClick = {
                             val standalone = AppConfig(device = config.device)
                             store.save(standalone)
@@ -2410,7 +2669,7 @@ private fun RoomPage(
                     }
                 }
             }
-            if (busy && current == null) Text("正在查询房间…")
+            if ((busy || silentRefreshing) && current == null) Text("正在查询房间…")
         }
     }
 
@@ -2526,6 +2785,72 @@ private fun RoomPage(
     }
 }
 
+
+private object IpGeoCache {
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val client = okhttp3.OkHttpClient.Builder()
+        .connectTimeout(4, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(4, java.util.concurrent.TimeUnit.SECONDS)
+        .callTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
+        .build()
+
+    fun resolve(ip: String): String {
+        val clean = ip.trim()
+        if (clean.isEmpty()) return ""
+        cache[clean]?.let { return it }
+        if (isPrivateOrLocal(clean)) {
+            cache[clean] = "局域网"
+            return "局域网"
+        }
+        val location = runCatching {
+            val req = okhttp3.Request.Builder()
+                .url("https://ipwho.is/${java.net.URLEncoder.encode(clean, "UTF-8")}?lang=zh-CN")
+                .header("Accept", "application/json")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use ""
+                val json = JSONObject(resp.body?.string().orEmpty())
+                if (!json.optBoolean("success", false)) return@use ""
+                listOf(
+                    json.optString("country", "").trim(),
+                    json.optString("region", "").trim(),
+                    json.optString("city", "").trim()
+                ).filter { it.isNotEmpty() }.distinct().joinToString(" ")
+            }
+        }.getOrDefault("")
+        if (location.isNotEmpty()) {
+            cache[clean] = location
+        }
+        return location
+    }
+
+    private fun isPrivateOrLocal(ip: String): Boolean {
+        val lower = ip.lowercase()
+        if (lower == "::1" || lower.startsWith("fe80:") || lower.startsWith("fc") || lower.startsWith("fd")) return true
+        val parts = lower.split('.')
+        if (parts.size != 4) return false
+        val a = parts[0].toIntOrNull() ?: return false
+        val b = parts[1].toIntOrNull() ?: return false
+        return a == 10 || a == 127 || (a == 192 && b == 168) || (a == 172 && b in 16..31) || (a == 100 && b in 64..127)
+    }
+}
+
+@Composable
+private fun RoomBadge(text: String, tint: Color) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(tint.copy(alpha = 0.14f))
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = tint,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
 
 @Composable
 private fun FaultLogPage(store: ConfigStore, onBack: () -> Unit) {

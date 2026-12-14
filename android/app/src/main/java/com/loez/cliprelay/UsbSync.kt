@@ -124,8 +124,8 @@ internal object UsbSync {
             PendingIntent.FLAG_IMMUTABLE)
         val notice = NotificationCompat.Builder(context, NotificationHelper.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat).setContentTitle("剪贴桥 · 文字增强")
-            .setContentText("解锁时监听新复制的文字，供当前房间同步")
-            .setContentIntent(open).setOnlyAlertOnce(true).setOngoing(true).addAction(0, "关闭增强", stop).build()
+            .setContentText("解锁时监听新复制的文字，供当前房间同步（清除通知不影响生效）")
+            .setContentIntent(open).setOnlyAlertOnce(true).addAction(0, "关闭增强", stop).build()
         synchronized(this) {
             check(peer === socket && visible(context))
             manager.notify(NOTICE, notice)

@@ -143,4 +143,30 @@ class AppUpdatesTest {
             AppUpdates.hubUpdateUrl("arm64", "debug", 12)
         )
     }
+
+    @Test
+    fun parsesAndMergesChangelogNewestFirst() {
+        val catalog = """
+            {
+              "software": [
+                {
+                  "id": "cliprelay",
+                  "releases": [
+                    {"version": "0.2.13+21", "date": "2026-12-15T10:00:00Z", "notes": ["新增更新日志"]},
+                    {"version": "0.2.13", "date": "2026-12-15T10:05:00Z", "notes": ["新增更新日志"]},
+                    {"version": "0.2.12", "date": "2026-12-14T08:15:00Z", "notes": ["自动更新公告"]}
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+        val parsed = AppUpdates.parseCatalogChangelog(catalog)
+        assertEquals(2, parsed.size)
+        assertEquals("v0.2.13", parsed.first().version)
+        assertEquals("2026-12-15", parsed.first().date)
+
+        val merged = AppUpdates.mergeChangelog(parsed, AppUpdates.builtinChangelog)
+        assertEquals("v0.2.13", merged.first().version)
+        assertEquals("v0.1.4", merged.last().version)
+    }
 }

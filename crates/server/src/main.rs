@@ -227,6 +227,18 @@ async fn shutdown_signal() {
     tracing::info!("shutting down");
 }
 
+pub(crate) fn client_ip(headers: &HeaderMap) -> Option<String> {
+    for name in ["cf-connecting-ip", "x-real-ip", "x-forwarded-for"] {
+        if let Some(raw) = headers.get(name).and_then(|v| v.to_str().ok()) {
+            let candidate = raw.split(',').next().unwrap_or("").trim();
+            if let Ok(addr) = candidate.parse::<std::net::IpAddr>() {
+                return Some(addr.to_string());
+            }
+        }
+    }
+    None
+}
+
 fn bearer(headers: &HeaderMap) -> Option<String> {
     if let Some(v) = headers.get(axum::http::header::AUTHORIZATION) {
         if let Ok(s) = v.to_str() {
@@ -296,6 +308,7 @@ async fn managed_ws(
     let Ok((room, member, diagnostic_scope)) = app.managed.admit(&token).await else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
+    app.managed.record_ip(&member.id, client_ip(&headers)).await;
     ws.max_message_size(app.max_blob_bytes.saturating_add(64 * 1024))
         .on_upgrade(move |socket| {
             handle_socket(

@@ -49,6 +49,12 @@ internal sealed interface InstallLaunchResult {
     data class Failed(val reason: String) : InstallLaunchResult
 }
 
+internal data class ChangelogEntry(
+    val version: String,
+    val date: String,
+    val notes: List<String>,
+)
+
 internal sealed interface SourceCheck {
     data class Available(val update: SourceUpdate) : SourceCheck
     data class UpToDate(val latestVersion: String?) : SourceCheck
@@ -108,6 +114,7 @@ internal object AppUpdates {
     const val HUB_PAGE = "https://apps.lioez.top/?app=cliprelay"
     private const val GITHUB_LATEST_API = "https://api.github.com/repos/lioez/cliprelay/releases/latest"
     private const val HUB_UPDATES_API = "https://apps.lioez.top/api/updates"
+    private const val HUB_CATALOG_API = "https://apps.lioez.top/api/catalog"
     private val client = OkHttpClient.Builder().callTimeout(10, TimeUnit.SECONDS).build()
     private val downloadClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -379,6 +386,186 @@ internal object AppUpdates {
             context.startActivity(intent)
         } catch (_: Throwable) {
         }
+    }
+
+    val builtinChangelog: List<ChangelogEntry> = listOf(
+        ChangelogEntry(
+            version = "v0.2.13",
+            date = "2026-12-14",
+            notes = listOf(
+                "重构「房间与设备」页面并修复退出房间按钮每隔几秒闪灰的问题，新增管理员解散提示。",
+                "房间设备列表支持显示加入时间、设备 IP 及中文归属地（需中转服务器升级至 v0.2.13）。",
+                "USB 文字增强通知现支持通知中心一键清除，清除后增强功能继续生效。",
+                "关于与更新页新增二级「更新日志」页面，按时间倒序展示历次更新内容。",
+            )
+        ),
+        ChangelogEntry(
+            version = "v0.2.12",
+            date = "2026-12-14",
+            notes = listOf(
+                "新增启动自动更新公告：发现新版本时自动弹窗提醒，支持一键忽略当前版本。",
+                "更新弹窗同时提供软件内快速下载安装、去下载站下载和 GitHub 下载三种方式。",
+                "macOS 端同步支持启动静默检查更新，并在同步概览顶部展示更新公告卡片。",
+            )
+        ),
+        ChangelogEntry(
+            version = "v0.2.11",
+            date = "2026-12-14",
+            notes = listOf(
+                "简化 Android 设置页并新增一键检测与预估同步率（最高 99%），支持应用内直接下载校验并安装更新。",
+                "修复手机重启后常驻通知卡在「正在启动…」的问题，无障碍绑定且同步连接后自动撤掉常驻通知。",
+                "新增息屏 2 分钟连接休眠与轮询降频省电优化，并开启 R8 压缩使 APK 体积由 18.8 MB 瘦身至 11 MB。",
+            )
+        ),
+        ChangelogEntry(
+            version = "v0.2.10",
+            date = "2026-12-13",
+            notes = listOf(
+                "新增可选的 USB 文字增强，开启后可用 Mac 激活监听后台文字复制（重启需重新激活）。",
+                "房间故障日志增加设备名、中文说明和排查建议，修复换房后旧记录可能被补传的问题。",
+                "新增可选的文件传输与诊断报告共享，改进后台恢复、快捷磁贴、房间管理及权限引导。",
+            )
+        ),
+        ChangelogEntry(
+            version = "v0.2.7",
+            date = "2026-12-12",
+            notes = listOf(
+                "Android 改用正式签名证书，支持同签名版本间直接覆盖升级。",
+                "新增首次配对引导，首页可快速同步、暂停和邀请设备，Mac 优先显示二维码。",
+                "更新暖白与青绿色界面，采用剪贴板桥拱线条图标。",
+            )
+        ),
+        ChangelogEntry(
+            version = "v0.2.6",
+            date = "2026-12-12",
+            notes = listOf(
+                "macOS 缩短写入剪贴板时的空白间隔，减少第三方剪贴板工具漏收同步文本的情况。",
+                "Android 修复点击含“复制”等字样的长便签时误触发剪贴板读取的问题。",
+            )
+        ),
+        ChangelogEntry(
+            version = "v0.2.5",
+            date = "2026-12-12",
+            notes = listOf(
+                "Android 升级 CameraX + zxing-cpp 高灵敏扫码，支持自动放大、双指变焦、点按对焦与相册识图。",
+                "修复无障碍已开启但未开悬浮窗权限时后台无法读取剪贴板的问题。",
+                "新增离线待发补发、半开连接断线回收与长待机亮屏/网络恢复自动重连。",
+                "修复首次启动缺通知权限无响应及日志页复制全部不同步的问题。",
+            )
+        ),
+        ChangelogEntry(
+            version = "v0.2.4",
+            date = "2026-12-11",
+            notes = listOf(
+                "Android 与 macOS 支持同时从下载站与 GitHub 检查更新。",
+                "关于与设置页新增下载站与 GitHub 双渠道版本下载入口。",
+                "macOS 打包构建号与 Android 同步，支持下载站增量更新检测。",
+            )
+        ),
+        ChangelogEntry(
+            version = "v0.2.3",
+            date = "2026-12-11",
+            notes = listOf(
+                "推出 macOS 独立一体化客户端与「轻量模式」，内置 Rust 后台内核，关闭窗口释放 UI 内存。",
+                "Android 接入系统分享菜单，支持相册等任意应用直接分享图片与文本到剪贴桥。",
+                "新增双向智能图片压缩（WebP / JPEG 自适应），自动纠偏竖拍照片方向。",
+            )
+        ),
+        ChangelogEntry(
+            version = "v0.2.2",
+            date = "2026-12-11",
+            notes = listOf(
+                "新增 v2 房间管理：支持创建房间、10 分钟单次有效二维码邀请、成员在线状态与管理员移出。",
+                "新增全端持久化故障日志与同房间跨设备故障互查。",
+                "补充扫码相机权限引导与页签过渡动效。",
+            )
+        ),
+        ChangelogEntry(
+            version = "v0.1.4",
+            date = "2026-12-11",
+            notes = listOf(
+                "Android 采用极简卡片风格，简化首次配对、后台权限与控制中心快捷磁贴。",
+                "新增设置 → 关于 → 检查更新，支持查询 GitHub 最新版本。",
+            )
+        ),
+    )
+
+    suspend fun fetchChangelog(): List<ChangelogEntry> = withContext(Dispatchers.IO) {
+        val remote = runCatching {
+            val request = Request.Builder()
+                .url(HUB_CATALOG_API)
+                .header("Accept", "application/json")
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use emptyList()
+                val body = response.body?.string().orEmpty()
+                parseCatalogChangelog(body)
+            }
+        }.getOrDefault(emptyList())
+        mergeChangelog(remote, builtinChangelog)
+    }
+
+    internal fun parseCatalogChangelog(body: String): List<ChangelogEntry> {
+        val root = JSONObject(body)
+        val software = root.optJSONArray("software") ?: return emptyList()
+        var cliprelay: JSONObject? = null
+        for (i in 0 until software.length()) {
+            val item = software.optJSONObject(i) ?: continue
+            if (item.optString("id") == "cliprelay") {
+                cliprelay = item
+                break
+            }
+        }
+        val releases = cliprelay?.optJSONArray("releases") ?: return emptyList()
+        val seen = LinkedHashMap<String, Pair<String, ChangelogEntry>>()
+        for (i in 0 until releases.length()) {
+            val rel = releases.optJSONObject(i) ?: continue
+            val rawVersion = rel.optString("version", "").trim()
+            if (rawVersion.isEmpty()) continue
+            val normalized = "v" + rawVersion.substringBefore('+').removePrefix("v")
+            val isoDate = rel.optString("date", "").trim()
+            val shortDate = isoDate.take(10).ifBlank { "未知日期" }
+            val notesArray = rel.optJSONArray("notes")
+            val notes = buildList {
+                if (notesArray != null) {
+                    for (j in 0 until notesArray.length()) {
+                        val line = notesArray.optString(j, "").trim()
+                        if (line.isNotEmpty()) add(line)
+                    }
+                }
+            }
+            if (notes.isEmpty()) continue
+            val existing = seen[normalized]
+            if (existing == null || isoDate > existing.first) {
+                seen[normalized] = isoDate to ChangelogEntry(normalized, shortDate, notes)
+            }
+        }
+        return seen.values
+            .sortedByDescending { it.first }
+            .map { it.second }
+    }
+
+    internal fun mergeChangelog(
+        remote: List<ChangelogEntry>,
+        builtin: List<ChangelogEntry>,
+    ): List<ChangelogEntry> {
+        val merged = LinkedHashMap<String, ChangelogEntry>()
+        for (entry in remote) {
+            merged[entry.version] = entry
+        }
+        for (entry in builtin) {
+            merged.putIfAbsent(entry.version, entry)
+        }
+        return merged.values.sortedWith(
+            compareByDescending<ChangelogEntry> { it.date }
+                .thenComparator { a, b ->
+                    when {
+                        isNewer(a.version, b.version) -> -1
+                        isNewer(b.version, a.version) -> 1
+                        else -> 0
+                    }
+                }
+        )
     }
 
     internal fun isNewer(candidate: String, current: String): Boolean {

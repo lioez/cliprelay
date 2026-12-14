@@ -1,6 +1,6 @@
 # HANDOFF — 剪贴桥
 
-- 2026-12-14。v0.2.12（20）双渠道发布基线。新增 Android 与 macOS 启动自动更新公告推送（支持软件内快速更新、下载站下载、GitHub 下载及忽略此版本），并新增 docs/release-playbook.md 固化发布流程与公告生成提示词。中转兼容 v0.2.9+。
+- 2026-12-14。v0.2.13（21）双渠道发布基线。重构 Android 房间与设备页并修复 5 秒静默刷新导致退出按钮闪灰，服务端新增成员加入时间与内存 IP 返回（Android 端展示加入时间、IP 与中文归属地），USB 文字增强通知支持一键清除，关于页新增二级更新日志页。
 - USB 文字增强默认关闭。手机开启并确认后两分钟内从 Mac 设置激活。仅主用户，需通知和运行中的同步服务。独立 Shell 组件通过 Binder 双向校验 UID，使用本机套接字传输。断开恢复普通模式。见 README、docs/protocol.md、docs/decisions.md §21。
 - vivo Android 17 实测直连抽象套接字被拒，改用 Binder 传递描述符。标准 getPrimaryClip 调用 Settings.Global 失败，改用 vivo 的 IClipboard 签名。系统升级需复测，勿记录真实验证码或剪贴板内容。
 - Mac 打包前先编译 release CLI。apps/macos/scripts/build-app.sh 需要 JDK 21、Android SDK 36 和 Build Tools 36.0.0。保持正式 APK 签名和双渠道校验。不要把私人部署资料及本地历史分支推到公开仓库。

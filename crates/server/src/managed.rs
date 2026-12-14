@@ -43,6 +43,8 @@ pub(super) struct Member {
     pub id: String,
     pub device: String,
     digest: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub joined_at: Option<i64>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -76,6 +78,7 @@ impl ManagedRoom {
 pub(super) struct Managed {
     pub(super) path: Option<PathBuf>,
     data: Mutex<Database>,
+    ips: Mutex<HashMap<String, String>>,
 }
 
 impl Managed {
@@ -88,7 +91,19 @@ impl Managed {
         Ok(Self {
             path,
             data: Mutex::new(data),
+            ips: Mutex::new(HashMap::new()),
         })
+    }
+
+    pub(super) async fn record_ip(&self, member_id: &str, ip: Option<String>) {
+        if let Some(ip) = ip {
+            let mut ips = self.ips.lock().await;
+            ips.insert(member_id.to_owned(), ip);
+        }
+    }
+
+    async fn remove_ip(&self, member_id: &str) {
+        self.ips.lock().await.remove(member_id);
     }
 
     pub(super) async fn prune(&self, app: &App, now: i64) {
@@ -420,16 +435,21 @@ pub(super) async fn manage(
     }
     let key = relay_key(&room_id);
     if let Some(id) = removed {
+        app.managed.remove_ip(&id).await;
         if !database.0.contains_key(&room_id) {
             rooms.remove(&key);
         } else if let Some(room) = rooms.get_mut(&key) {
             room.peers.retain(|peer, _| !is_peer(peer, &id));
         }
     }
+    app.managed
+        .record_ip(&self_id, super::client_ip(&headers))
+        .await;
     if let Some(response) = response {
         return Ok(Json(response));
     }
     let room = database.0.get(&room_id).ok_or(AUTH)?;
+    let ips = app.managed.ips.lock().await;
     let members: Vec<_> = room
         .members
         .iter()
@@ -438,7 +458,19 @@ pub(super) async fn manage(
             let online = rooms
                 .get(&key)
                 .is_some_and(|r| r.peers.keys().any(|p| is_peer(p, &member.id)));
-            json!({"id":member.id,"device":member.device,"admin":index==0,"online":online})
+            let mut obj = json!({
+                "id": member.id,
+                "device": member.device,
+                "admin": index == 0,
+                "online": online
+            });
+            if let Some(joined) = member.joined_at {
+                obj["joined_at"] = json!(joined);
+            }
+            if let Some(ip) = ips.get(&member.id) {
+                obj["ip"] = json!(ip);
+            }
+            obj
         })
         .collect();
     Ok(Json(
@@ -463,6 +495,7 @@ fn registration(
         id: member,
         device: label(device)?,
         digest: token_salt(secret),
+        joined_at: Some(now_ms()),
     })
 }
 
