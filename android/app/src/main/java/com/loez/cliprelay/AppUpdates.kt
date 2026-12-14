@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -47,6 +48,78 @@ internal sealed interface InstallLaunchResult {
     data object Launched : InstallLaunchResult
     data object NeedPermission : InstallLaunchResult
     data class Failed(val reason: String) : InstallLaunchResult
+}
+
+internal data class UpdateDownloadState(
+    val activeSource: UpdateSource? = null,
+    val version: String? = null,
+    val progress: DownloadProgress? = null,
+    val downloadedApk: File? = null,
+    val error: String? = null,
+) {
+    val isDownloading: Boolean get() = activeSource != null
+}
+
+/**
+ * Process-scoped APK downloader so swiping the app to background or closing the dialog
+ * never cancels an in-flight update download.
+ */
+internal object UpdateDownloader {
+    private val scope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + Dispatchers.IO
+    )
+    private val _state = kotlinx.coroutines.flow.MutableStateFlow(UpdateDownloadState())
+    val state: kotlinx.coroutines.flow.StateFlow<UpdateDownloadState> = _state
+
+    @Volatile
+    private var job: kotlinx.coroutines.Job? = null
+
+    fun start(
+        context: Context,
+        update: SourceUpdate,
+        onDownloaded: (File) -> Unit = {},
+    ) {
+        if (job?.isActive == true) return
+        val appContext = context.applicationContext
+        _state.value = UpdateDownloadState(
+            activeSource = update.source,
+            version = update.version,
+            progress = DownloadProgress(0L, -1L),
+            downloadedApk = null,
+            error = null,
+        )
+        job = scope.launch {
+            val res = AppUpdates.downloadApk(appContext, update) { p ->
+                _state.value = _state.value.copy(progress = p)
+            }
+            res.onSuccess { file ->
+                _state.value = UpdateDownloadState(
+                    activeSource = null,
+                    version = update.version,
+                    progress = null,
+                    downloadedApk = file,
+                    error = null,
+                )
+                kotlinx.coroutines.withContext(Dispatchers.Main) {
+                    onDownloaded(file)
+                }
+            }.onFailure { err ->
+                _state.value = UpdateDownloadState(
+                    activeSource = null,
+                    version = update.version,
+                    progress = null,
+                    downloadedApk = null,
+                    error = err.message ?: "下载失败，请稍后重试或改用另一个渠道。",
+                )
+            }
+        }
+    }
+
+    fun clearError() {
+        if (_state.value.error != null) {
+            _state.value = _state.value.copy(error = null)
+        }
+    }
 }
 
 internal data class ChangelogEntry(
@@ -389,6 +462,15 @@ internal object AppUpdates {
     }
 
     val builtinChangelog: List<ChangelogEntry> = listOf(
+        ChangelogEntry(
+            version = "v0.2.14",
+            date = "2026-12-14",
+            notes = listOf(
+                "更新公告改为每次回到前台自动提醒（未忽略当前版本时），不再需要重启应用才弹出。",
+                "软件内快速更新升级为后台不中断下载，切到后台或关闭弹窗仍会继续下载校验。",
+                "优化更新公告与更新日志的编号悬挂缩进排版，修复下载站按钮折行并补充 USB 增强重激活提示。",
+            )
+        ),
         ChangelogEntry(
             version = "v0.2.13",
             date = "2026-12-14",

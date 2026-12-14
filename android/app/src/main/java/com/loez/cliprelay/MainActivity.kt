@@ -325,10 +325,14 @@ private fun ClipRelayRoot(openFiles: Boolean) {
         )
     }
 
+    var resumeTick by remember { mutableIntStateOf(0) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) permTick++
+            if (event == Lifecycle.Event.ON_RESUME) {
+                permTick++
+                resumeTick++
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -380,9 +384,21 @@ private fun ClipRelayRoot(openFiles: Boolean) {
     }
     var autoUpdateReport by remember { mutableStateOf<UpdateCheckReport?>(null) }
     var showUpdateDialog by rememberSaveable { mutableStateOf(false) }
+    var lastAutoUpdateCheckAt by remember { mutableStateOf(0L) }
 
     LaunchedEffect(Unit) {
         LogAccessWizard.refresh(context, probe = false)
+    }
+
+    LaunchedEffect(resumeTick) {
+        if (resumeTick <= 0 || showUpdateDialog) return@LaunchedEffect
+        val cached = autoUpdateReport
+        if (cached != null && cached.hasUpdate && cached.shouldNotify(store.ignoredUpdateVersion)) {
+            showUpdateDialog = true
+        }
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (lastAutoUpdateCheckAt > 0L && now - lastAutoUpdateCheckAt < 10_000L) return@LaunchedEffect
+        lastAutoUpdateCheckAt = now
         try {
             val next = AppUpdates.checkAll(
                 currentVersion = BuildConfig.VERSION_NAME,
@@ -394,11 +410,13 @@ private fun ClipRelayRoot(openFiles: Boolean) {
                 if (next.shouldNotify(store.ignoredUpdateVersion)) {
                     showUpdateDialog = true
                 }
+            } else if (!next.allFailed) {
+                autoUpdateReport = next
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (_: Throwable) {
-            // Startup update check stays silent on network errors.
+            // Foreground update check stays silent on network errors.
         }
     }
 
@@ -861,22 +879,59 @@ private fun SettingsGroup(
 }
 
 @Composable
+private fun ReleaseNotesList(notes: List<String>, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        notes.forEachIndexed { index, line ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = (index + 1).toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontSize = 10.sp
+                    )
+                }
+                Text(
+                    text = line,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    lineHeight = 20.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun UpdateAnnouncementDialog(
     report: UpdateCheckReport,
     onDismiss: () -> Unit,
     onIgnore: () -> Unit
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var downloading by remember { mutableStateOf(false) }
-    var progress by remember { mutableStateOf<DownloadProgress?>(null) }
-    var downloadedApk by remember { mutableStateOf<java.io.File?>(null) }
+    val dlState by UpdateDownloader.state.collectAsStateWithLifecycle()
     var needInstallPermission by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
 
     val preferred = report.preferredInAppUpdate
-    val latestVersion = report.latestVersion ?: "最新版本"
-    val notes = report.announcementNotes
+    val rawLatest = report.latestVersion ?: "最新版本"
+    val displayLatest = "v" + rawLatest.substringBefore('+').removePrefix("v")
+    val notes = report.announcementNotes.ifEmpty {
+        listOf("包含体验优化与问题修复，建议更新到最新版本。")
+    }
 
     fun openExternal(url: String) {
         try {
@@ -903,12 +958,18 @@ private fun UpdateAnnouncementDialog(
     }
 
     AlertDialog(
-        onDismissRequest = { if (!downloading) onDismiss() },
+        onDismissRequest = onDismiss,
         title = {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("更新公告 · $latestVersion", fontWeight = FontWeight.Bold)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("发现新版本", fontWeight = FontWeight.Bold)
+                    RoomBadge(displayLatest, MaterialTheme.colorScheme.primary)
+                }
                 Text(
-                    "当前版本 ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                    "v${BuildConfig.VERSION_NAME} → $displayLatest",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -918,29 +979,37 @@ private fun UpdateAnnouncementDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 360.dp)
+                    .heightIn(max = 380.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                if (notes.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        notes.forEach { line ->
-                            Text("• $line", style = MaterialTheme.typography.bodyMedium)
-                        }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                        .padding(14.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            "本次更新",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        ReleaseNotesList(notes)
                     }
-                } else {
-                    Text("包含体验优化与问题修复，建议更新到最新版本。", style = MaterialTheme.typography.bodyMedium)
                 }
 
-                val currentProgress = progress
-                if (downloading && currentProgress != null) {
+                val currentProgress = dlState.progress
+                if (dlState.isDownloading && currentProgress != null) {
                     val fraction = currentProgress.fraction
                     if (fraction != null) {
                         LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
                         val doneMb = String.format(Locale.US, "%.1f", currentProgress.downloadedBytes / (1024f * 1024f))
                         val totalMb = String.format(Locale.US, "%.1f", currentProgress.totalBytes / (1024f * 1024f))
                         Text(
-                            "正在下载：${(fraction * 100).toInt()}%（$doneMb / $totalMb MB）",
+                            "正在后台下载：${(fraction * 100).toInt()}%（$doneMb / $totalMb MB，切后台不中断）",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -948,84 +1017,81 @@ private fun UpdateAnnouncementDialog(
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                         val doneMb = String.format(Locale.US, "%.1f", currentProgress.downloadedBytes / (1024f * 1024f))
                         Text(
-                            "正在下载：已下载 $doneMb MB…",
+                            "正在后台下载：已下载 $doneMb MB（切后台不中断）…",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
 
-                statusMessage?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                val displayMsg = dlState.error ?: statusMessage
+                displayMsg?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (dlState.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                    )
                 }
 
                 if (preferred != null) {
                     Button(
-                        enabled = !downloading,
-                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !dlState.isDownloading,
+                        modifier = Modifier.fillMaxWidth().height(44.dp),
                         onClick = {
-                            downloading = true
-                            progress = DownloadProgress(0L, -1L)
                             needInstallPermission = false
-                            statusMessage = "正在从${preferred.source.label}快速下载…"
-                            scope.launch {
-                                try {
-                                    val res = AppUpdates.downloadApk(context, preferred) { p -> progress = p }
-                                    res.onSuccess { file ->
-                                        downloadedApk = file
-                                        triggerInstall(file)
-                                    }.onFailure { err ->
-                                        statusMessage = err.message ?: "下载失败，可改用下方下载站或 GitHub 链接。"
-                                    }
-                                } catch (e: kotlinx.coroutines.CancellationException) {
-                                    throw e
-                                } finally {
-                                    downloading = false
-                                }
+                            statusMessage = "已开始从${preferred.source.label}下载（切到后台也会继续）…"
+                            UpdateDownloader.start(context, preferred) { file ->
+                                triggerInstall(file)
                             }
                         }
                     ) {
-                        Text(if (downloading) "正在软件内下载…" else "软件内快速更新")
+                        Text(
+                            if (dlState.isDownloading) "正在软件内下载…" else "软件内快速更新",
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
 
-                val readyApk = downloadedApk
-                if (readyApk != null && readyApk.exists() && !downloading) {
+                val readyApk = dlState.downloadedApk
+                if (readyApk != null && readyApk.exists() && !dlState.isDownloading) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (needInstallPermission) {
                             OutlinedButton(
                                 onClick = { AppUpdates.openUnknownSourcesSettings(context) },
-                                modifier = Modifier.weight(1f)
-                            ) { Text("去开启安装权限") }
+                                modifier = Modifier.weight(1f).height(40.dp),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp)
+                            ) { Text("开启安装权限", maxLines = 1, softWrap = false) }
                         }
                         FilledTonalButton(
                             onClick = { triggerInstall(readyApk) },
-                            modifier = Modifier.weight(1f)
-                        ) { Text("立即安装") }
+                            modifier = Modifier.weight(1f).height(40.dp),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp)
+                        ) { Text("立即安装", maxLines = 1, softWrap = false) }
                     }
                 }
 
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
-                        enabled = !downloading,
                         onClick = { openExternal(report.hubUpdate?.pageUrl ?: AppUpdates.HUB_PAGE) },
-                        modifier = Modifier.weight(1f)
-                    ) { Text("去下载站下载") }
+                        modifier = Modifier.weight(1f).height(40.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)
+                    ) { Text("下载站", maxLines = 1, softWrap = false) }
                     OutlinedButton(
-                        enabled = !downloading,
                         onClick = { openExternal(report.githubUpdate?.pageUrl ?: AppUpdates.GITHUB_RELEASES) },
-                        modifier = Modifier.weight(1f)
-                    ) { Text("GitHub 下载") }
+                        modifier = Modifier.weight(1f).height(40.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)
+                    ) { Text("GitHub", maxLines = 1, softWrap = false) }
                 }
             }
         },
         dismissButton = {
-            TextButton(enabled = !downloading, onClick = onIgnore) {
+            TextButton(onClick = onIgnore) {
                 Text("忽略此版本")
             }
         },
         confirmButton = {
-            TextButton(enabled = !downloading, onClick = onDismiss) {
+            TextButton(onClick = onDismiss) {
                 Text("稍后再说")
             }
         }
@@ -1373,9 +1439,14 @@ private fun AdvancedSettingsPage(
                     if (Build.VERSION.SDK_INT >= 29) {
                         SwitchRow(
                             title = "USB 文字增强",
-                            subtitle = usbState.ifBlank { "用 Mac 激活，捕获不弹提示的静默复制（重启需重激活）" },
+                            subtitle = usbState.ifBlank { "用 Mac 激活，捕获不弹提示的静默复制" },
                             checked = UsbSync.enabled,
                             onChange = { if (it) confirmUsb = true else UsbSync.stop(context) }
+                        )
+                        Text(
+                            "以下情况需要重新用 Mac 激活：重启手机、更新或重装剪贴桥、手动关闭此开关、或系统终止辅助进程。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         HorizontalDivider()
                     }
@@ -1772,9 +1843,10 @@ private fun AboutPage(onNavigate: (String) -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var checking by remember { mutableStateOf(false) }
-    var downloading by remember { mutableStateOf<UpdateSource?>(null) }
-    var progress by remember { mutableStateOf<DownloadProgress?>(null) }
-    var downloadedApk by remember { mutableStateOf<java.io.File?>(null) }
+    val dlState by UpdateDownloader.state.collectAsStateWithLifecycle()
+    val downloading = dlState.activeSource
+    val progress = dlState.progress
+    val downloadedApk = dlState.downloadedApk
     var needInstallPermission by remember { mutableStateOf(false) }
     var report by remember { mutableStateOf<UpdateCheckReport?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -1804,31 +1876,16 @@ private fun AboutPage(onNavigate: (String) -> Unit, onBack: () -> Unit) {
     }
 
     fun startInAppUpdate(update: SourceUpdate) {
-        if (downloading != null) return
+        if (dlState.isDownloading) return
         if (update.apkUrl == null) {
             openExternal(update.url)
             return
         }
-        downloading = update.source
-        progress = DownloadProgress(0L, -1L)
         needInstallPermission = false
-        message = "正在从${update.source.label}下载 ${update.version}…"
-        scope.launch {
-            try {
-                val res = AppUpdates.downloadApk(context, update) { p ->
-                    progress = p
-                }
-                res.onSuccess { file ->
-                    downloadedApk = file
-                    triggerInstall(file)
-                }.onFailure { err ->
-                    message = err.message ?: "下载失败，请稍后重试或改用另一个渠道。"
-                }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } finally {
-                downloading = null
-            }
+        UpdateDownloader.clearError()
+        message = "正在从${update.source.label}后台下载 ${update.version}（切后台不中断）…"
+        UpdateDownloader.start(context, update) { file ->
+            triggerInstall(file)
         }
     }
 
@@ -1890,13 +1947,9 @@ private fun AboutPage(onNavigate: (String) -> Unit, onBack: () -> Unit) {
                 SettingsCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("发现可用更新", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        val notes = currentReport.hubUpdate?.notes.orEmpty()
+                        val notes = currentReport.announcementNotes
                         if (notes.isNotEmpty()) {
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                notes.forEach { note ->
-                                    Text("• $note", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
+                            ReleaseNotesList(notes)
                         }
                         val activeDownload = downloading
                         val currentProgress = progress
@@ -1970,7 +2023,13 @@ private fun AboutPage(onNavigate: (String) -> Unit, onBack: () -> Unit) {
                     }
                 }
             }
-            message?.let { Text(it, Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            (dlState.error ?: message)?.let {
+                Text(
+                    it,
+                    Modifier.padding(horizontal = 12.dp),
+                    color = if (dlState.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
@@ -2024,13 +2083,7 @@ private fun ChangelogPage(onBack: () -> Unit) {
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            entry.notes.forEach { line ->
-                                Text(
-                                    "• $line",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                            ReleaseNotesList(entry.notes)
                         }
                     }
                 }
