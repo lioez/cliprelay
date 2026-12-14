@@ -63,6 +63,18 @@ internal data class UpdateCheckReport(
     val githubUpdate: SourceUpdate? get() = (github as? SourceCheck.Available)?.update
     val hasUpdate: Boolean get() = hubUpdate != null || githubUpdate != null
     val allFailed: Boolean get() = hub is SourceCheck.Failed && github is SourceCheck.Failed
+    val latestVersion: String? get() = hubUpdate?.version ?: githubUpdate?.version
+    val preferredInAppUpdate: SourceUpdate?
+        get() = hubUpdate?.takeIf { !it.apkUrl.isNullOrBlank() }
+            ?: githubUpdate?.takeIf { !it.apkUrl.isNullOrBlank() }
+    val announcementNotes: List<String>
+        get() = hubUpdate?.notes?.takeIf { it.isNotEmpty() }
+            ?: githubUpdate?.notes.orEmpty()
+
+    fun shouldNotify(ignoredVersion: String): Boolean {
+        val next = latestVersion ?: return false
+        return next.isNotBlank() && next != ignoredVersion.trim()
+    }
 
     fun summaryLine(): String {
         val hubAvail = hubUpdate
@@ -242,12 +254,19 @@ internal object AppUpdates {
                 if (name.contains("release", ignoreCase = true)) break
             }
         }
+        val bodyNotes = root.optString("body", "")
+            .lineSequence()
+            .map { it.trim().removePrefix("- ").removePrefix("* ").removePrefix("• ").trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("同步上架下载站") && !it.startsWith("http") }
+            .take(8)
+            .toList()
         return SourceCheck.Available(
             SourceUpdate(
                 source = UpdateSource.GITHUB,
                 version = tag,
                 url = apkUrl ?: htmlUrl,
                 pageUrl = htmlUrl,
+                notes = bodyNotes,
                 apkUrl = apkUrl,
                 sha256 = sha256,
             )

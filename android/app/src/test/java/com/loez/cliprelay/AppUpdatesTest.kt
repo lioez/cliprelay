@@ -99,7 +99,13 @@ class AppUpdatesTest {
     @Test
     fun reportSummarizesMixedAndFailureStates() {
         val hubAvail = SourceCheck.Available(
-            SourceUpdate(UpdateSource.HUB, "0.2.5+13", "https://apps.lioez.top/dl.apk", AppUpdates.HUB_PAGE)
+            SourceUpdate(
+                source = UpdateSource.HUB,
+                version = "0.2.5+13",
+                url = "https://apps.lioez.top/dl.apk",
+                pageUrl = AppUpdates.HUB_PAGE,
+                apkUrl = "https://apps.lioez.top/dl.apk"
+            )
         )
         val ghAvail = SourceCheck.Available(
             SourceUpdate(UpdateSource.GITHUB, "v0.2.5", "https://github.com/lioez/cliprelay/releases/tag/v0.2.5", AppUpdates.GITHUB_RELEASES)
@@ -121,6 +127,10 @@ class AppUpdatesTest {
 
         val failed = UpdateCheckReport(SourceCheck.Failed("err"), SourceCheck.Failed("err"))
         assertTrue(failed.allFailed)
+
+        assertTrue(both.shouldNotify(""))
+        assertFalse(both.shouldNotify("0.2.5+13"))
+        assertEquals(UpdateSource.HUB, both.preferredInAppUpdate?.source)
     }
 
     @Test

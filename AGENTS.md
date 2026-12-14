@@ -34,7 +34,7 @@
 | `apps/macos` | Swift Package 菜单栏 App，只调 CLI，不碰密钥文件 |
 | `android/` | Android 客户端，READ_LOGS + 悬浮窗抢焦点，**无 root** |
 | `deploy/` | docker compose + Caddyfile（自动 ACME） |
-| `docs/` | protocol.md / decisions.md / deploy.md |
+| `docs/` | protocol.md / decisions.md / deploy.md / release-playbook.md（发布流程与更新公告提示词） |
 
 ## 不可违反的约束
 

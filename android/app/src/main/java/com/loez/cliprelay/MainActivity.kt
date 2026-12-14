@@ -378,8 +378,40 @@ private fun ClipRelayRoot(openFiles: Boolean) {
     LaunchedEffect(permTick, running, a11yTick) {
         permissions = withContext(Dispatchers.IO) { Permissions.status(context) }
     }
+    var autoUpdateReport by remember { mutableStateOf<UpdateCheckReport?>(null) }
+    var showUpdateDialog by rememberSaveable { mutableStateOf(false) }
+
     LaunchedEffect(Unit) {
         LogAccessWizard.refresh(context, probe = false)
+        try {
+            val next = AppUpdates.checkAll(
+                currentVersion = BuildConfig.VERSION_NAME,
+                currentBuild = BuildConfig.VERSION_CODE,
+                channel = BuildConfig.UPDATE_CHANNEL,
+            )
+            if (next.hasUpdate) {
+                autoUpdateReport = next
+                if (next.shouldNotify(store.ignoredUpdateVersion)) {
+                    showUpdateDialog = true
+                }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            // Startup update check stays silent on network errors.
+        }
+    }
+
+    val pendingAnnouncement = autoUpdateReport
+    if (showUpdateDialog && pendingAnnouncement != null && pendingAnnouncement.hasUpdate) {
+        UpdateAnnouncementDialog(
+            report = pendingAnnouncement,
+            onDismiss = { showUpdateDialog = false },
+            onIgnore = {
+                pendingAnnouncement.latestVersion?.let { store.ignoredUpdateVersion = it }
+                showUpdateDialog = false
+            }
+        )
     }
     BackHandler(enabled = page == "home" && tab != "控制") { tab = "控制" }
     BackHandler(enabled = page != "home") { page = "home" }
@@ -436,6 +468,8 @@ private fun ClipRelayRoot(openFiles: Boolean) {
                 files = files,
                 store = store,
                 healthReport = healthReport,
+                updateReport = autoUpdateReport,
+                onOpenUpdateAnnouncement = { showUpdateDialog = true },
                 onRefreshHealth = { permTick++ },
                 hint = backgroundHint(lost, permissions.writeSecureSettings, bound, permissions.notifications, permissions.batteryIgnored),
                 config = currentConfig,
@@ -467,6 +501,8 @@ private fun HomePage(
     files: Boolean,
     store: ConfigStore,
     healthReport: SyncHealthReport,
+    updateReport: UpdateCheckReport?,
+    onOpenUpdateAnnouncement: () -> Unit,
     onRefreshHealth: () -> Unit,
     hint: String,
     tab: String,
@@ -521,6 +557,15 @@ private fun HomePage(
             ) {
                 when (visibleTab) {
                     "控制" -> {
+                        if (updateReport != null && updateReport.hasUpdate) {
+                            SettingsCard(Modifier.fillMaxWidth()) {
+                                NavRow(
+                                    title = "发现新版本 ${updateReport.latestVersion.orEmpty()}",
+                                    subtitle = updateReport.announcementNotes.firstOrNull()
+                                        ?: "点击查看更新公告，支持软件内快速更新"
+                                ) { onOpenUpdateAnnouncement() }
+                            }
+                        }
                         if (!config.ready()) {
                             PairingWelcome(onNavigate)
                         } else {
@@ -546,6 +591,8 @@ private fun HomePage(
                         store = store,
                         running = running,
                         healthReport = healthReport,
+                        updateReport = updateReport,
+                        onOpenUpdateAnnouncement = onOpenUpdateAnnouncement,
                         onRefreshHealth = onRefreshHealth,
                         onStart = onStart,
                         onStop = onStop,
@@ -725,6 +772,8 @@ private fun SettingsGroup(
     store: ConfigStore,
     running: Boolean,
     healthReport: SyncHealthReport,
+    updateReport: UpdateCheckReport?,
+    onOpenUpdateAnnouncement: () -> Unit,
     onRefreshHealth: () -> Unit,
     onStart: () -> Unit,
     onStop: () -> Unit,
@@ -794,9 +843,192 @@ private fun SettingsGroup(
             SettingsDivider()
             NavRow("日志与故障", "查看运行日志和房间故障记录") { onNavigate("diagnostics") }
             SettingsDivider()
-            NavRow("关于与更新", "版本 " + BuildConfig.VERSION_NAME) { onNavigate("about") }
+            val updateSubtitle = if (updateReport != null && updateReport.hasUpdate) {
+                "发现新版本 ${updateReport.latestVersion.orEmpty()} · 点击查看更新公告"
+            } else {
+                "版本 " + BuildConfig.VERSION_NAME
+            }
+            NavRow("关于与更新", updateSubtitle) {
+                if (updateReport != null && updateReport.hasUpdate) {
+                    onOpenUpdateAnnouncement()
+                } else {
+                    onNavigate("about")
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun UpdateAnnouncementDialog(
+    report: UpdateCheckReport,
+    onDismiss: () -> Unit,
+    onIgnore: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var downloading by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf<DownloadProgress?>(null) }
+    var downloadedApk by remember { mutableStateOf<java.io.File?>(null) }
+    var needInstallPermission by remember { mutableStateOf(false) }
+    var statusMessage by remember { mutableStateOf<String?>(null) }
+
+    val preferred = report.preferredInAppUpdate
+    val latestVersion = report.latestVersion ?: "最新版本"
+    val notes = report.announcementNotes
+
+    fun openExternal(url: String) {
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: android.content.ActivityNotFoundException) {
+            statusMessage = "无法打开浏览器，请手动访问 $url"
+        }
+    }
+
+    fun triggerInstall(apkFile: java.io.File) {
+        when (val result = AppUpdates.launchInstaller(context, apkFile)) {
+            InstallLaunchResult.Launched -> {
+                needInstallPermission = false
+                statusMessage = "安装包校验通过，已打开系统安装界面。"
+            }
+            InstallLaunchResult.NeedPermission -> {
+                needInstallPermission = true
+                statusMessage = "请先允许「剪贴桥」安装应用，授权后回来点「立即安装」即可。"
+            }
+            is InstallLaunchResult.Failed -> {
+                statusMessage = "无法拉起安装：${result.reason}"
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!downloading) onDismiss() },
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("更新公告 · $latestVersion", fontWeight = FontWeight.Bold)
+                Text(
+                    "当前版本 ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (notes.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        notes.forEach { line ->
+                            Text("• $line", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                } else {
+                    Text("包含体验优化与问题修复，建议更新到最新版本。", style = MaterialTheme.typography.bodyMedium)
+                }
+
+                val currentProgress = progress
+                if (downloading && currentProgress != null) {
+                    val fraction = currentProgress.fraction
+                    if (fraction != null) {
+                        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+                        val doneMb = String.format(Locale.US, "%.1f", currentProgress.downloadedBytes / (1024f * 1024f))
+                        val totalMb = String.format(Locale.US, "%.1f", currentProgress.totalBytes / (1024f * 1024f))
+                        Text(
+                            "正在下载：${(fraction * 100).toInt()}%（$doneMb / $totalMb MB）",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        val doneMb = String.format(Locale.US, "%.1f", currentProgress.downloadedBytes / (1024f * 1024f))
+                        Text(
+                            "正在下载：已下载 $doneMb MB…",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                statusMessage?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
+
+                if (preferred != null) {
+                    Button(
+                        enabled = !downloading,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            downloading = true
+                            progress = DownloadProgress(0L, -1L)
+                            needInstallPermission = false
+                            statusMessage = "正在从${preferred.source.label}快速下载…"
+                            scope.launch {
+                                try {
+                                    val res = AppUpdates.downloadApk(context, preferred) { p -> progress = p }
+                                    res.onSuccess { file ->
+                                        downloadedApk = file
+                                        triggerInstall(file)
+                                    }.onFailure { err ->
+                                        statusMessage = err.message ?: "下载失败，可改用下方下载站或 GitHub 链接。"
+                                    }
+                                } catch (e: kotlinx.coroutines.CancellationException) {
+                                    throw e
+                                } finally {
+                                    downloading = false
+                                }
+                            }
+                        }
+                    ) {
+                        Text(if (downloading) "正在软件内下载…" else "软件内快速更新")
+                    }
+                }
+
+                val readyApk = downloadedApk
+                if (readyApk != null && readyApk.exists() && !downloading) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (needInstallPermission) {
+                            OutlinedButton(
+                                onClick = { AppUpdates.openUnknownSourcesSettings(context) },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("去开启安装权限") }
+                        }
+                        FilledTonalButton(
+                            onClick = { triggerInstall(readyApk) },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("立即安装") }
+                    }
+                }
+
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        enabled = !downloading,
+                        onClick = { openExternal(report.hubUpdate?.pageUrl ?: AppUpdates.HUB_PAGE) },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("去下载站下载") }
+                    OutlinedButton(
+                        enabled = !downloading,
+                        onClick = { openExternal(report.githubUpdate?.pageUrl ?: AppUpdates.GITHUB_RELEASES) },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("GitHub 下载") }
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !downloading, onClick = onIgnore) {
+                Text("忽略此版本")
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !downloading, onClick = onDismiss) {
+                Text("稍后再说")
+            }
+        }
+    )
 }
 
 @Composable

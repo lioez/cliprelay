@@ -260,12 +260,19 @@ class ConfigStore(context: Context) {
         prefs.edit().putBoolean(KEY_BOOT, enabled).apply()
     }
 
+    var ignoredUpdateVersion: String
+        get() = prefs.getString(KEY_IGNORED_UPDATE, "").orEmpty()
+        set(value) {
+            prefs.edit().putString(KEY_IGNORED_UPDATE, value.trim()).apply()
+        }
+
     companion object {
         private const val KEY_NOTIFY = "notifyEnabled"
         private const val KEY_BG_POLL = "bgPollEnabled"
         private const val KEY_IMAGES = "imagesEnabled"
         private const val KEY_MAX_BYTES = "maxPayloadBytes"
         private const val KEY_BOOT = "bootEnabled"
+        private const val KEY_IGNORED_UPDATE = "ignoredUpdateVersion"
 
         fun defaultDevice(): String {
             val model = Build.MODEL ?: ""

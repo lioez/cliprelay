@@ -70,6 +70,7 @@ final class AppStore: ObservableObject {
     @Published var updateChecking = false
     @Published var updateReport: UpdateCheckReport?
     @Published var updateMessage: String?
+    @Published var showUpdateAnnouncement = false
     @Published var launchAtLogin = LaunchAtLogin.isEnabled
     @Published var autoLightweightMinutes: Int {
         didSet {
@@ -82,6 +83,8 @@ final class AppStore: ObservableObject {
     private var pollTask: Task<Void, Never>?
     private var lightweightCountdownTask: Task<Void, Never>?
     private var fastRefreshInFlight = false
+    private var hasAutoCheckedUpdates = false
+    private static let ignoredUpdateKey = "cliprelay.ignoredUpdateVersion"
 
     init() {
         self.cliPath = CLILocator.resolveDefault()
@@ -107,6 +110,7 @@ final class AppStore: ObservableObject {
             guard let self else { return }
             _ = await AgentDaemon.ensureRunning(cliPath: self.cliPath, control: self.control)
             await self.refreshFast()
+            await self.autoCheckUpdatesIfNeeded()
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
                 if Task.isCancelled { break }
@@ -412,6 +416,34 @@ final class AppStore: ObservableObject {
         return 0
     }
 
+    func autoCheckUpdatesIfNeeded() async {
+        guard !hasAutoCheckedUpdates else { return }
+        hasAutoCheckedUpdates = true
+        let report = await UpdateChecker.checkAll(
+            currentVersion: appVersion,
+            currentBuild: appBuildNumber
+        )
+        guard report.hasUpdate else { return }
+        updateReport = report
+        updateMessage = report.summaryLine()
+        let latest = report.hubUpdate?.version ?? report.githubUpdate?.version ?? ""
+        let ignored = UserDefaults.standard.string(forKey: Self.ignoredUpdateKey) ?? ""
+        if !latest.isEmpty && latest != ignored {
+            showUpdateAnnouncement = true
+        }
+    }
+
+    func dismissUpdateAnnouncement() {
+        showUpdateAnnouncement = false
+    }
+
+    func ignoreCurrentUpdate() {
+        if let latest = updateReport?.hubUpdate?.version ?? updateReport?.githubUpdate?.version, !latest.isEmpty {
+            UserDefaults.standard.set(latest, forKey: Self.ignoredUpdateKey)
+        }
+        showUpdateAnnouncement = false
+    }
+
     func checkForUpdates() async {
         guard !updateChecking else { return }
         updateChecking = true
@@ -423,6 +455,9 @@ final class AppStore: ObservableObject {
         )
         updateReport = report
         updateMessage = report.summaryLine()
+        if report.hasUpdate {
+            showUpdateAnnouncement = true
+        }
     }
 
     func openExternalURL(_ url: URL) {

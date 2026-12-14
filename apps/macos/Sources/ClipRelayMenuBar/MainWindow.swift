@@ -201,6 +201,58 @@ private struct OverviewTab: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                if store.showUpdateAnnouncement, let report = store.updateReport, report.hasUpdate {
+                    GroupBox {
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                Label(
+                                    "更新公告 · \(report.hubUpdate?.version ?? report.githubUpdate?.version ?? "新版本")",
+                                    systemImage: "sparkles"
+                                )
+                                .font(.headline)
+                                .foregroundStyle(RelayPalette.teal)
+                                Spacer()
+                                Button("忽略此版本") { store.ignoreCurrentUpdate() }
+                                    .buttonStyle(.borderless)
+                                    .foregroundStyle(.secondary)
+                                    .controlSize(.small)
+                                Button("稍后再说") { store.dismissUpdateAnnouncement() }
+                                    .buttonStyle(.borderless)
+                                    .controlSize(.small)
+                            }
+                            let notes = report.hubUpdate?.notes ?? []
+                            if !notes.isEmpty {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    ForEach(notes, id: \.self) { note in
+                                        Text("• \(note)")
+                                            .font(.callout)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                            } else {
+                                Text(report.summaryLine())
+                                    .font(.callout)
+                                    .foregroundStyle(.secondary)
+                            }
+                            HStack(spacing: 8) {
+                                if let hub = report.hubUpdate {
+                                    Button("下载站下载 \(hub.version)") {
+                                        store.openExternalURL(hub.url)
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .controlSize(.small)
+                                }
+                                if let github = report.githubUpdate {
+                                    Button("GitHub 下载 \(github.version)") {
+                                        store.openExternalURL(github.url)
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
+                                }
+                            }
+                        }
+                    }
+                }
                 HStack {
                     Text("同步概览").font(.title2.bold())
                     Spacer()
