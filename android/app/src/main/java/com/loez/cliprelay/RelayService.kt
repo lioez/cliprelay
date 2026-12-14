@@ -11,6 +11,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.os.Process
 import android.os.SystemClock
 import androidx.core.app.NotificationManagerCompat
@@ -37,6 +38,7 @@ class RelayService : Service() {
     private var cryptoKey: ByteArray? = null
     private var healerJob: Job? = null
     private var startupJob: Job? = null
+    private var idleSleepJob: Job? = null
     private var config: AppConfig = AppConfig()
 
     @Volatile
@@ -57,14 +59,29 @@ class RelayService : Service() {
     @Volatile
     private var screenOffAtElapsed: Long = 0L
 
+    @Volatile
+    private var screenOff = false
+
     private var wakeSignalsRegistered = false
     private var connectivityCallback: ConnectivityManager.NetworkCallback? = null
+
+    private fun scheduleIdleSleep() {
+        idleSleepJob?.cancel()
+        idleSleepJob = scope.launch {
+            delay(IDLE_SLEEP_DELAY_MS)
+            if (screenOff && running.value) {
+                client?.enterIdleSleep("screen_off_2m")
+            }
+        }
+    }
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
+                    screenOff = true
                     screenOffAtElapsed = SystemClock.elapsedRealtime()
+                    scheduleIdleSleep()
                 }
                 Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
                     val sleptMs = if (screenOffAtElapsed > 0L) {
@@ -72,11 +89,18 @@ class RelayService : Service() {
                     } else {
                         0L
                     }
+                    screenOff = false
+                    idleSleepJob?.cancel()
+                    idleSleepJob = null
                     if (intent.action == Intent.ACTION_SCREEN_ON) {
                         screenOffAtElapsed = 0L
                     }
                     watcher?.ensureLogcatAlive()
-                    client?.nudgeReconnect("screen_wake", forceCycle = sleptMs >= 10 * 60_000L)
+                    client?.wakeFromIdleSleep("screen_wake", forceCycle = sleptMs >= 10 * 60_000L)
+                    scope.launch {
+                        AccessibilityHealer.checkAndHeal(this@RelayService, "screen_wake")
+                        checkIncoming()
+                    }
                 }
             }
         }
@@ -346,7 +370,7 @@ class RelayService : Service() {
                 updateNotification("已连接 · 最近发送 " + snapshot.kind.name, paused)
             } else {
                 pendingOutbound = snapshot to source
-                client?.nudgeReconnect("pending_outbound")
+                client?.wakeFromIdleSleep("pending_outbound")
                 if (forced) {
                     keepAliveLog(forceLabel + "：当前未连接，已暂存等待重连自动补发")
                 } else {
@@ -491,6 +515,12 @@ class RelayService : Service() {
     private fun registerWakeSignals() {
         if (!wakeSignalsRegistered) {
             try {
+                val pm = getSystemService(PowerManager::class.java)
+                screenOff = pm != null && !pm.isInteractive
+                if (screenOff) {
+                    screenOffAtElapsed = SystemClock.elapsedRealtime()
+                    scheduleIdleSleep()
+                }
                 val filter = IntentFilter().apply {
                     addAction(Intent.ACTION_SCREEN_ON)
                     addAction(Intent.ACTION_SCREEN_OFF)
@@ -561,19 +591,49 @@ class RelayService : Service() {
     private fun startHealerLoop() {
         if (healerJob?.isActive == true) return
         healerJob = scope.launch {
+            var screenOffTicks = 0
             while (isActive) {
                 delay(30_000)
-                AccessibilityHealer.checkAndHeal(this@RelayService, "service_30s")
-                checkIncoming()
+                if (screenOff) {
+                    screenOffTicks++
+                    if (screenOffTicks >= 10) {
+                        screenOffTicks = 0
+                        AccessibilityHealer.checkAndHeal(this@RelayService, "service_5m_idle")
+                    }
+                } else {
+                    screenOffTicks = 0
+                    AccessibilityHealer.checkAndHeal(this@RelayService, "service_30s")
+                    checkIncoming()
+                }
             }
         }
     }
 
+    private fun stopForegroundNotification(reason: String) {
+        if (foregroundMode) {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            foregroundMode = false
+        }
+        cancelNotification()
+        LogBus.log(reason)
+    }
+
     private fun updateNotification(text: String, paused: Boolean) {
         lastNotificationText = text
-        if (!store.notifyEnabled()) return
-        if (!foregroundMode) return
-        NotificationHelper.update(this, text, paused)
+        when (
+            NotificationHelper.decideActiveNotification(
+                foregroundMode = foregroundMode,
+                notifyEnabled = store.notifyEnabled(),
+                hasExplicitNotifyPref = store.hasExplicitNotifyPref(),
+                status = RelayState.state.value.status
+            )
+        ) {
+            ActiveNotificationAction.NONE -> Unit
+            ActiveNotificationAction.UPDATE -> NotificationHelper.update(this, text, paused)
+            ActiveNotificationAction.REMOVE -> stopForegroundNotification(
+                "[通知] 无障碍已绑定且同步已连接，自动撤掉常驻通知"
+            )
+        }
     }
 
     private fun applyNotificationMode() {
@@ -596,12 +656,18 @@ class RelayService : Service() {
                 LogBus.log("[通知] 开启常驻通知失败")
             }
         } else {
-            if (foregroundMode) {
-                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-                foregroundMode = false
+            val explicit = store.hasExplicitNotifyPref()
+            if (explicit || RelayState.state.value.status == ConnStatus.CONNECTED) {
+                stopForegroundNotification(
+                    if (explicit) {
+                        "[通知] 常驻通知已关闭，不再调用 startForeground"
+                    } else {
+                        "[通知] 无障碍已绑定且同步已连接，自动撤掉常驻通知"
+                    }
+                )
+            } else if (foregroundMode) {
+                NotificationHelper.update(this, lastNotificationText, paused)
             }
-            cancelNotification()
-            LogBus.log("[通知] 常驻通知已关闭，不再调用 startForeground")
         }
     }
 
@@ -651,6 +717,8 @@ class RelayService : Service() {
         inFlightOutbound = null
         healerJob?.cancel()
         healerJob = null
+        idleSleepJob?.cancel()
+        idleSleepJob = null
         KeepAlive.hideOverlay()
         watcher?.stop()
         watcher = null
@@ -662,6 +730,7 @@ class RelayService : Service() {
     }
 
     companion object {
+        private const val IDLE_SLEEP_DELAY_MS = 2 * 60_000L
         const val ACTION_START = "com.loez.cliprelay.action.START"
         const val ACTION_STOP = "com.loez.cliprelay.action.STOP"
         const val ACTION_PAUSE = "com.loez.cliprelay.action.PAUSE"

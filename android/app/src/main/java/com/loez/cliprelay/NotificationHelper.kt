@@ -10,6 +10,12 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import android.os.Build
 
+enum class ActiveNotificationAction {
+    NONE,
+    UPDATE,
+    REMOVE
+}
+
 object NotificationHelper {
     /** Fixed channel id, matching the GKD-style setup the keep-alive notes describe. */
     const val CHANNEL_ID = "0"
@@ -82,6 +88,20 @@ object NotificationHelper {
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .addAction(0, "停止", stop)
             .build()
+    }
+
+    fun decideActiveNotification(
+        foregroundMode: Boolean,
+        notifyEnabled: Boolean,
+        hasExplicitNotifyPref: Boolean,
+        status: ConnStatus
+    ): ActiveNotificationAction {
+        if (!foregroundMode) return ActiveNotificationAction.NONE
+        if (notifyEnabled) return ActiveNotificationAction.UPDATE
+        if (hasExplicitNotifyPref || status == ConnStatus.CONNECTED) {
+            return ActiveNotificationAction.REMOVE
+        }
+        return ActiveNotificationAction.UPDATE
     }
 
     fun update(context: Context, text: String, paused: Boolean) {

@@ -30,7 +30,10 @@ class RelayA11yService : AccessibilityService() {
         instance = this
         AccessibilityHealer.onServiceConnected()
         keepAliveLog("[保活] 无障碍服务已连接（系统已绑定）")
-        if (RelayService.running.value) KeepAlive.ensureOverlay(this)
+        if (RelayService.running.value) {
+            KeepAlive.ensureOverlay(this)
+            RelayService.applyNotificationMode(this)
+        }
         val started = RelayService.restoreIfEnabled(this)
         keepAliveLog("[保活] a11y restoreIfEnabled -> " + started)
         sendStateBroadcast()

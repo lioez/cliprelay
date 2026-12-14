@@ -24,7 +24,7 @@ class RelayClient(
 ) {
     private val http = OkHttpClient.Builder()
         .followRedirects(false)
-        .pingInterval(25, TimeUnit.SECONDS)
+        .pingInterval(45, TimeUnit.SECONDS)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.MILLISECONDS)
         .build()
@@ -36,13 +36,18 @@ class RelayClient(
     private var attempts = 0
     private var generation = 0
     private var closed = true
+    private var sleeping = false
     private var reconnectJob: Job? = null
+
+    @Synchronized
+    fun isSleeping(): Boolean = sleeping
 
     @Synchronized
     fun connect(url: String, token: String) {
         this.url = url
         this.token = token
         this.closed = false
+        this.sleeping = false
         this.attempts = 0
         open()
     }
@@ -50,6 +55,7 @@ class RelayClient(
     @Synchronized
     fun close() {
         closed = true
+        sleeping = false
         generation++
         reconnectJob?.cancel()
         reconnectJob = null
@@ -60,6 +66,42 @@ class RelayClient(
         }
         socket = null
         onStatus(ConnStatus.STOPPED, "")
+    }
+
+    /**
+     * Gracefully closes the WebSocket while the screen is off so 25s server pings
+     * do not repeatedly wake the cellular radio during standby.
+     */
+    @Synchronized
+    fun enterIdleSleep(reason: String) {
+        if (closed || sleeping) return
+        sleeping = true
+        generation++
+        reconnectJob?.cancel()
+        reconnectJob = null
+        val active = socket
+        socket = null
+        try {
+            active?.close(1000, "idle sleep")
+        } catch (_: Throwable) {
+        }
+        Trace.record("idle_sleep")
+        LogBus.log("息屏待机休眠连接（$reason），亮屏自动恢复")
+    }
+
+    /** Resumes from idle sleep immediately or refreshes an active connection on wake. */
+    @Synchronized
+    fun wakeFromIdleSleep(reason: String, forceCycle: Boolean = false) {
+        if (closed || url.isBlank()) return
+        if (sleeping) {
+            sleeping = false
+            attempts = 0
+            Trace.record("idle_wake")
+            LogBus.log("唤醒恢复连接（$reason）")
+            open()
+            return
+        }
+        nudgeReconnect(reason, forceCycle = forceCycle)
     }
 
     @Synchronized
@@ -79,7 +121,7 @@ class RelayClient(
      */
     @Synchronized
     fun nudgeReconnect(reason: String, forceCycle: Boolean = false) {
-        if (closed || url.isBlank()) return
+        if (closed || sleeping || url.isBlank()) return
         if (socket == null) {
             reconnectJob?.cancel()
             reconnectJob = null
@@ -220,7 +262,7 @@ class RelayClient(
 
     @Synchronized
     private fun scheduleReconnect(reason: String) {
-        if (closed) return
+        if (closed || sleeping) return
         if (reconnectJob?.isActive == true) return
         val delayMs = minOf(30_000L, 500L * (1L shl minOf(attempts, 6)))
         attempts++
@@ -231,7 +273,7 @@ class RelayClient(
         reconnectJob = scope.launch {
             delay(delayMs)
             synchronized(this@RelayClient) {
-                if (!closed) open()
+                if (!closed && !sleeping) open()
             }
         }
     }

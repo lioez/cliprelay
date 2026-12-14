@@ -63,12 +63,31 @@ class AppUpdatesTest {
 
     @Test
     fun parsesGitHubRelease() {
+        val digest = "a".repeat(64)
         val avail = AppUpdates.parseGitHubResponse(
-            """{"tag_name":"v0.2.5","html_url":"https://github.com/lioez/cliprelay/releases/tag/v0.2.5"}""",
+            """
+            {
+              "tag_name": "v0.2.5",
+              "html_url": "https://github.com/lioez/cliprelay/releases/tag/v0.2.5",
+              "assets": [
+                {
+                  "name": "ClipRelay-android-release.apk",
+                  "browser_download_url": "https://github.com/lioez/cliprelay/releases/download/v0.2.5/ClipRelay-android-release.apk",
+                  "digest": "sha256:$digest"
+                }
+              ]
+            }
+            """.trimIndent(),
             "0.2.4"
         )
         assertTrue(avail is SourceCheck.Available)
-        assertEquals("v0.2.5", (avail as SourceCheck.Available).update.version)
+        val update = (avail as SourceCheck.Available).update
+        assertEquals("v0.2.5", update.version)
+        assertEquals(
+            "https://github.com/lioez/cliprelay/releases/download/v0.2.5/ClipRelay-android-release.apk",
+            update.apkUrl
+        )
+        assertEquals(digest, update.sha256)
 
         val same = AppUpdates.parseGitHubResponse(
             """{"tag_name":"v0.2.4"}""",

@@ -222,6 +222,8 @@ class ConfigStore(context: Context) {
      * Persistent notification / foreground service. Default: off when an
      * accessibility service is already enabled (GKD-style binding), else on.
      */
+    fun hasExplicitNotifyPref(): Boolean = prefs.contains(KEY_NOTIFY)
+
     fun notifyEnabled(): Boolean {
         if (prefs.contains(KEY_NOTIFY)) return prefs.getBoolean(KEY_NOTIFY, true)
         return !Permissions.hasAccessibilityService(appContext)

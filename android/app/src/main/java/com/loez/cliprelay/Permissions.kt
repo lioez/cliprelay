@@ -116,6 +116,7 @@ object Permissions {
     }
 
     fun hasAccessibilityService(context: Context): Boolean {
+        if (RelayA11yService.connected) return true
         return try {
             val manager = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
             val enabled = manager.getEnabledAccessibilityServiceList(

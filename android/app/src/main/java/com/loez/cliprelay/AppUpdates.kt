@@ -1,14 +1,23 @@
 package com.loez.cliprelay
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 internal enum class UpdateSource(val label: String) {
@@ -22,7 +31,23 @@ internal data class SourceUpdate(
     val url: String,
     val pageUrl: String,
     val notes: List<String> = emptyList(),
+    val apkUrl: String? = null,
+    val sha256: String? = null,
 )
+
+internal data class DownloadProgress(
+    val downloadedBytes: Long,
+    val totalBytes: Long,
+) {
+    val fraction: Float?
+        get() = if (totalBytes > 0L) (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else null
+}
+
+internal sealed interface InstallLaunchResult {
+    data object Launched : InstallLaunchResult
+    data object NeedPermission : InstallLaunchResult
+    data class Failed(val reason: String) : InstallLaunchResult
+}
 
 internal sealed interface SourceCheck {
     data class Available(val update: SourceUpdate) : SourceCheck
@@ -72,6 +97,12 @@ internal object AppUpdates {
     private const val GITHUB_LATEST_API = "https://api.github.com/repos/lioez/cliprelay/releases/latest"
     private const val HUB_UPDATES_API = "https://apps.lioez.top/api/updates"
     private val client = OkHttpClient.Builder().callTimeout(10, TimeUnit.SECONDS).build()
+    private val downloadClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .callTimeout(10, TimeUnit.MINUTES)
+        .followRedirects(true)
+        .build()
     private val versionPattern = Regex("v?(\\d+)\\.(\\d+)\\.(\\d+)(?:\\+(\\d+))?")
 
     suspend fun checkAll(
@@ -161,7 +192,11 @@ internal object AppUpdates {
             return SourceCheck.UpToDate(version.ifEmpty { null })
         }
         val pageUrl = latest.optString("pageUrl", "").ifBlank { HUB_PAGE }
-        val fileUrl = latest.optJSONObject("file")?.optString("url", "").orEmpty().ifBlank { pageUrl }
+        val fileObj = latest.optJSONObject("file")
+        val rawFileUrl = fileObj?.optString("url", "").orEmpty().trim()
+        val fileUrl = rawFileUrl.ifBlank { pageUrl }
+        val apkUrl = rawFileUrl.takeIf { it.isNotEmpty() }
+        val sha256 = fileObj?.optString("sha256", "").orEmpty().trim().lowercase().takeIf { it.length == 64 }
         val notesArray = latest.optJSONArray("notes")
         val notes = buildList {
             if (notesArray != null) {
@@ -178,6 +213,8 @@ internal object AppUpdates {
                 url = fileUrl,
                 pageUrl = pageUrl,
                 notes = notes,
+                apkUrl = apkUrl,
+                sha256 = sha256,
             )
         )
     }
@@ -189,14 +226,140 @@ internal object AppUpdates {
             return SourceCheck.UpToDate(tag)
         }
         val htmlUrl = root.optString("html_url", "").trim().ifBlank { "$GITHUB_RELEASES/tag/$tag" }
+        var apkUrl: String? = null
+        var sha256: String? = null
+        val assets = root.optJSONArray("assets")
+        if (assets != null) {
+            for (i in 0 until assets.length()) {
+                val asset = assets.optJSONObject(i) ?: continue
+                val name = asset.optString("name", "").trim()
+                if (!name.endsWith(".apk", ignoreCase = true)) continue
+                val dl = asset.optString("browser_download_url", "").trim()
+                if (dl.isEmpty()) continue
+                val digest = asset.optString("digest", "").trim().removePrefix("sha256:").lowercase()
+                apkUrl = dl
+                sha256 = digest.takeIf { it.length == 64 }
+                if (name.contains("release", ignoreCase = true)) break
+            }
+        }
         return SourceCheck.Available(
             SourceUpdate(
                 source = UpdateSource.GITHUB,
                 version = tag,
-                url = htmlUrl,
+                url = apkUrl ?: htmlUrl,
                 pageUrl = htmlUrl,
+                apkUrl = apkUrl,
+                sha256 = sha256,
             )
         )
+    }
+
+    suspend fun downloadApk(
+        context: Context,
+        update: SourceUpdate,
+        onProgress: (DownloadProgress) -> Unit,
+    ): Result<File> = withContext(Dispatchers.IO) {
+        val downloadUrl = update.apkUrl ?: return@withContext Result.failure(
+            IllegalStateException("该渠道未提供可直接下载的 APK 链接")
+        )
+        val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
+        val partFile = File(updatesDir, "cliprelay-update.apk.part")
+        val targetFile = File(updatesDir, "cliprelay-update.apk")
+        try {
+            if (partFile.exists()) partFile.delete()
+            val request = Request.Builder().url(downloadUrl).build()
+            downloadClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    return@withContext Result.failure(IllegalStateException("下载失败（HTTP ${response.code}）"))
+                }
+                val body = response.body ?: return@withContext Result.failure(
+                    IllegalStateException("服务器返回空安装包")
+                )
+                val total = body.contentLength()
+                val digest = MessageDigest.getInstance("SHA-256")
+                var downloaded = 0L
+                var lastReportAt = 0L
+                onProgress(DownloadProgress(0L, total))
+                body.byteStream().use { input ->
+                    FileOutputStream(partFile).use { output ->
+                        val buffer = ByteArray(16 * 1024)
+                        while (true) {
+                            ensureActive()
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            output.write(buffer, 0, read)
+                            digest.update(buffer, 0, read)
+                            downloaded += read
+                            val now = System.currentTimeMillis()
+                            if (now - lastReportAt >= 120L || (total > 0L && downloaded >= total)) {
+                                lastReportAt = now
+                                onProgress(DownloadProgress(downloaded, total))
+                            }
+                        }
+                        output.flush()
+                    }
+                }
+                if (downloaded <= 0L) {
+                    partFile.delete()
+                    return@withContext Result.failure(IllegalStateException("下载的安装包为空"))
+                }
+                val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
+                val expectedSha = update.sha256
+                if (!expectedSha.isNullOrBlank() && !actualSha.equals(expectedSha, ignoreCase = true)) {
+                    partFile.delete()
+                    return@withContext Result.failure(IllegalStateException("安装包校验失败（SHA-256 不一致）"))
+                }
+                if (targetFile.exists()) targetFile.delete()
+                if (!partFile.renameTo(targetFile)) {
+                    partFile.copyTo(targetFile, overwrite = true)
+                    partFile.delete()
+                }
+                Result.success(targetFile)
+            }
+        } catch (e: CancellationException) {
+            partFile.delete()
+            throw e
+        } catch (e: Exception) {
+            partFile.delete()
+            Result.failure(IllegalStateException(e.message ?: "下载安装包失败"))
+        }
+    }
+
+    fun launchInstaller(context: Context, apkFile: File): InstallLaunchResult {
+        if (!apkFile.exists() || apkFile.length() <= 0L) {
+            return InstallLaunchResult.Failed("安装包不存在，请重新下载")
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+            return InstallLaunchResult.NeedPermission
+        }
+        return try {
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                apkFile
+            )
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            InstallLaunchResult.Launched
+        } catch (t: Throwable) {
+            InstallLaunchResult.Failed(t.message ?: "无法调起系统安装器")
+        }
+    }
+
+    fun openUnknownSourcesSettings(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        try {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${context.packageName}")
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        } catch (_: Throwable) {
+        }
     }
 
     internal fun isNewer(candidate: String, current: String): Boolean {

@@ -43,9 +43,15 @@ internal fun GuardOptions(store: ConfigStore, granted: Boolean, bound: Boolean, 
     var working by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf("") }
     var enabled by remember { mutableStateOf(store.guardEnabled) }
-    Text("无障碍守护（可选）", style = MaterialTheme.typography.titleMedium)
-    Text("仅在无障碍经常断开时使用。授权后可自动恢复剪贴桥的无障碍服务。要手动停用无障碍，请先关掉自动守护。",
-        style = MaterialTheme.typography.bodySmall)
+    Text(
+        if (granted) "无障碍守护（已授权可用）" else "无障碍守护（未授权）",
+        style = MaterialTheme.typography.titleMedium
+    )
+    Text(
+        if (granted) "授权重启后依然有效，系统回收无障碍时会自动拉起。" else "授权一次后重启仍有效，可自动恢复被系统关闭的无障碍服务。",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
     if (!granted) {
         Button(onClick = { explain = true }, enabled = !working) {
             Text(if (working) "正在检查授权…" else "用 Shizuku 授权")

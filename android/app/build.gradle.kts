@@ -13,8 +13,8 @@ android {
         applicationId = "com.loez.cliprelay"
         minSdk = 26
         targetSdk = 36
-        versionCode = 18
-        versionName = "0.2.10"
+        versionCode = 19
+        versionName = "0.2.11"
         buildConfigField("String", "UPDATE_CHANNEL", "\"stable\"")
     }
 
@@ -34,6 +34,12 @@ android {
             buildConfigField("String", "UPDATE_CHANNEL", "\"debug\"")
         }
         release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
             signingConfig = signingConfigs.findByName("distribution")
         }
         create("deviceTest") {
