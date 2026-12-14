@@ -14,6 +14,12 @@ import android.widget.Toast
 import androidx.core.content.FileProvider
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
+
+sealed class FocusedClip {
+    data class Ready(val snapshot: ClipSnapshot) : FocusedClip()
+    data class PendingImage(val stream: InputStream, val mime: String) : FocusedClip()
+}
 
 data class ClipSnapshot(
     val kind: Kind,
@@ -44,6 +50,19 @@ class ClipboardIO(private val context: Context) {
     private var ownAt: Long = 0L
 
     fun read(): ClipSnapshot? {
+        return when (val captured = captureFocused()) {
+            is FocusedClip.Ready -> captured.snapshot
+            is FocusedClip.PendingImage -> finishImageCapture(captured.stream, captured.mime)
+            null -> null
+        }
+    }
+
+    /**
+     * Captures the current clipboard while the caller holds window focus.
+     * For image URIs, opens the InputStream immediately while the temporary
+     * ClipData URI grant is active so heavy decoding can run off the main thread.
+     */
+    fun captureFocused(): FocusedClip? {
         val clip = try {
             clipboard.primaryClip
         } catch (t: Throwable) {
@@ -60,7 +79,28 @@ class ClipboardIO(private val context: Context) {
             uri != null && isImageUri(uri) -> uri
             else -> null
         }
-        if (imageUri != null) return readImage(imageUri)
+        if (imageUri != null) {
+            if (isOwnImageUri(imageUri)) {
+                return null
+            }
+            val mime = try {
+                context.contentResolver.getType(imageUri).orEmpty()
+            } catch (_: Throwable) {
+                ""
+            }
+            val stream = try {
+                context.contentResolver.openInputStream(imageUri)
+            } catch (t: SecurityException) {
+                FaultJournal.record("clipboard_read_failed")
+                LogBus.log("读取图片失败：无权访问来源应用剪贴板图片（可用系统“分享→剪贴桥”发送）")
+                null
+            } catch (t: Throwable) {
+                FaultJournal.record("clipboard_read_failed")
+                LogBus.log("读取图片失败：" + t.javaClass.simpleName)
+                null
+            } ?: return null
+            return FocusedClip.PendingImage(stream, mime)
+        }
 
         val text = try {
             item.text?.toString() ?: item.coerceToText(context)?.toString()
@@ -75,7 +115,20 @@ class ClipboardIO(private val context: Context) {
             toast("文本太大，已跳过")
             return null
         }
-        return ClipSnapshot(ClipSnapshot.Kind.TEXT, text, null, 0, 0, hashText(text))
+        return FocusedClip.Ready(ClipSnapshot(ClipSnapshot.Kind.TEXT, text, null, 0, 0, hashText(text)))
+    }
+
+    fun finishImageCapture(stream: InputStream, mime: String): ClipSnapshot? {
+        val tempFile = copyStreamToTempFile(stream) ?: return null
+        return try {
+            val snapshot = readSharedImageFile(tempFile, mime)
+            if (snapshot == null) {
+                toast("图片过大或无法读取")
+            }
+            snapshot
+        } finally {
+            tempFile.delete()
+        }
     }
 
     fun readSharedImageFile(file: File, sourceMime: String): ClipSnapshot? {
@@ -210,28 +263,9 @@ class ClipboardIO(private val context: Context) {
         return ClipSnapshot(ClipSnapshot.Kind.TEXT, text, null, 0, 0, hashText(text))
     }
 
-    private fun readImage(uri: Uri): ClipSnapshot? {
-        val tempFile = copyUriToTempFile(uri) ?: return null
-        val mime = try {
-            context.contentResolver.getType(uri).orEmpty()
-        } catch (_: Throwable) {
-            ""
-        }
+    private fun copyStreamToTempFile(input: InputStream): File? {
+        val file = File(context.cacheDir, "clip-incoming-" + System.nanoTime() + ".bin")
         return try {
-            val snapshot = readSharedImageFile(tempFile, mime)
-            if (snapshot == null) {
-                toast("图片过大或无法读取")
-            }
-            snapshot
-        } finally {
-            tempFile.delete()
-        }
-    }
-
-    private fun copyUriToTempFile(uri: Uri): File? {
-        return try {
-            val file = File(context.cacheDir, "clip-incoming-" + System.nanoTime() + ".bin")
-            val input = context.contentResolver.openInputStream(uri) ?: return null
             input.use { src ->
                 file.outputStream().use { dst ->
                     val buffer = ByteArray(128 * 1024)
@@ -252,10 +286,15 @@ class ClipboardIO(private val context: Context) {
             }
             file
         } catch (t: Throwable) {
+            file.delete()
             FaultJournal.record("clipboard_read_failed")
             LogBus.log("读取图片失败：" + t.javaClass.simpleName)
             null
         }
+    }
+
+    private fun isOwnImageUri(uri: Uri): Boolean {
+        return isOwnImageUri(uri.authority, uri.path, context.packageName)
     }
 
     private fun isImageUri(uri: Uri): Boolean {
@@ -349,6 +388,11 @@ class ClipboardIO(private val context: Context) {
 
         fun isSuppressed(hash: String): Boolean {
             return hash == suppressedHash && System.currentTimeMillis() - suppressedAt < 8000
+        }
+
+        fun isOwnImageUri(authority: String?, path: String?, packageName: String): Boolean {
+            if (authority != "$packageName.fileprovider") return false
+            return path?.contains("cliprelay-incoming.") == true
         }
 
         fun hashText(text: String): String = hashBytes("text", text.toByteArray(Charsets.UTF_8))

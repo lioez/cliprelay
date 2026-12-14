@@ -8,6 +8,10 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * Focus-grabbing 1x1 transparent overlay for background clipboard reads on Android 10+:
@@ -17,6 +21,7 @@ import android.view.WindowManager
  */
 class OverlayReader(private val context: Context, private val clipboard: ClipboardIO) {
     private val handler = Handler(Looper.getMainLooper())
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Volatile
     private var busy = false
@@ -94,10 +99,9 @@ class OverlayReader(private val context: Context, private val clipboard: Clipboa
         var finished = false
         var attempts = 0
 
-        fun finish(snapshot: ClipSnapshot?) {
-            if (finished) return
+        fun detach(success: Boolean) {
             finished = true
-            Trace.record(if (snapshot == null) "overlay_empty" else "overlay_success",
+            Trace.record(if (!success) "overlay_empty" else "overlay_success",
                 if (view.hasWindowFocus()) 1 else 0, attempts.toLong())
             try {
                 windowManager.removeViewImmediate(view)
@@ -105,18 +109,34 @@ class OverlayReader(private val context: Context, private val clipboard: Clipboa
                 // already detached
             }
             busy = false
+        }
+
+        fun finish(snapshot: ClipSnapshot?) {
+            if (finished) return
+            detach(snapshot != null)
             onDone(snapshot)
         }
 
         val poll = object : Runnable {
             override fun run() {
                 if (finished) return
-                val snapshot = clipboard.read()
-                if (snapshot != null || attempts >= 3) {
-                    finish(snapshot)
-                } else {
-                    attempts++
-                    handler.postDelayed(this, 70)
+                when (val captured = clipboard.captureFocused()) {
+                    is FocusedClip.Ready -> finish(captured.snapshot)
+                    is FocusedClip.PendingImage -> {
+                        detach(true)
+                        ioScope.launch {
+                            val snapshot = clipboard.finishImageCapture(captured.stream, captured.mime)
+                            handler.post { onDone(snapshot) }
+                        }
+                    }
+                    null -> {
+                        if (attempts >= 3) {
+                            finish(null)
+                        } else {
+                            attempts++
+                            handler.postDelayed(this, 70)
+                        }
+                    }
                 }
             }
         }

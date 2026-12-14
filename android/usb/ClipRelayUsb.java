@@ -65,8 +65,13 @@ public final class ClipRelayUsb {
                 return;
             }
             if (data.getItemCount() == 0 || sensitive(data.getDescription())) return;
-            CharSequence text = data.getItemAt(0).getText();
-            if (text == null || text.length() == 0 || text.length() > 2097152) return;
+            ClipData.Item item = data.getItemAt(0);
+            CharSequence text = item.getText();
+            if (text == null || text.length() == 0) {
+                if (item.getUri() != null) out.writeInt(-1);
+                return;
+            }
+            if (text.length() > 2097152) return;
             byte[] bytes = text.toString().getBytes(StandardCharsets.UTF_8);
             if (bytes.length > 2097152) return;
             out.writeInt(bytes.length);

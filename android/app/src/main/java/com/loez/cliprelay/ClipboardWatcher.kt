@@ -410,9 +410,24 @@ class ClipboardWatcher(
         fun usbImage() {
             val watcher = active ?: return
             if (RelayState.state.value.paused || watcher.clipboard.wroteRecently()) return
-            watcher.overlay.read { snapshot ->
-                if (snapshot?.kind == ClipSnapshot.Kind.IMAGE) watcher.scope.launch {
-                    watcher.mutex.withLock { watcher.handle(snapshot, "USB 图片") }
+            watcher.scope.launch {
+                val direct = watcher.clipboard.read()
+                if (direct?.kind == ClipSnapshot.Kind.IMAGE) {
+                    watcher.mutex.withLock { watcher.handle(direct, "USB 图片") }
+                    return@launch
+                }
+                if (!watcher.overlay.available()) {
+                    LogBus.log("[USB 图片] 检测到图片复制，但无悬浮窗权限，可用系统“分享→剪贴桥”发送")
+                    return@launch
+                }
+                watcher.overlay.read { snapshot ->
+                    if (snapshot?.kind == ClipSnapshot.Kind.IMAGE) {
+                        watcher.scope.launch {
+                            watcher.mutex.withLock { watcher.handle(snapshot, "USB 图片") }
+                        }
+                    } else {
+                        LogBus.log("[USB 图片] 未能读取剪贴板图片（部分应用限制后台读取，可用系统“分享→剪贴桥”发送）")
+                    }
                 }
             }
         }

@@ -1099,6 +1099,22 @@ private fun UpdateAnnouncementDialog(
 }
 
 @Composable
+private fun ButtonLabel(
+    text: String,
+    color: Color = Color.Unspecified,
+    style: androidx.compose.ui.text.TextStyle = androidx.compose.material3.LocalTextStyle.current
+) {
+    Text(
+        text = text,
+        color = color,
+        style = style,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis
+    )
+}
+
+@Composable
 private fun SyncHealthCard(
     report: SyncHealthReport,
     onRefresh: () -> Unit,
@@ -1119,21 +1135,32 @@ private fun SyncHealthCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         Text(
                             text = "${report.estimatedRate}%",
                             fontSize = 36.sp,
                             fontWeight = FontWeight.Bold,
-                            color = scoreColor
+                            color = scoreColor,
+                            maxLines = 1,
+                            softWrap = false
                         )
                         Text(
                             text = "预估同步率（最高 99%）",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(bottom = 6.dp)
+                            maxLines = 2,
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .padding(bottom = 6.dp)
                         )
                     }
                     Text(
@@ -1144,6 +1171,7 @@ private fun SyncHealthCard(
                 }
                 Button(
                     enabled = !checking,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                     onClick = {
                         checking = true
                         expanded = true
@@ -1154,7 +1182,7 @@ private fun SyncHealthCard(
                         }
                     }
                 ) {
-                    Text(if (checking) "检测中…" else "一键检测")
+                    ButtonLabel(if (checking) "检测中…" else "一键检测")
                 }
             }
 
@@ -1163,7 +1191,7 @@ private fun SyncHealthCard(
                     .fillMaxWidth()
                     .clickable { expanded = !expanded },
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 val badge = when {
                     report.missingCount > 0 -> "发现 ${report.missingCount} 项缺失 · ${report.optionalCount} 项可优化"
@@ -1173,9 +1201,10 @@ private fun SyncHealthCard(
                 Text(
                     text = badge,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
                 )
-                Text(
+                ButtonLabel(
                     text = if (expanded) "收起明细" else "查看明细",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
@@ -1215,10 +1244,10 @@ private fun SyncHealthCard(
                                     onClick = { onAction(item.action) },
                                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                                 ) {
-                                    Text(item.actionLabel, style = MaterialTheme.typography.labelMedium)
+                                    ButtonLabel(item.actionLabel, style = MaterialTheme.typography.labelMedium)
                                 }
                             } else {
-                                Text(
+                                ButtonLabel(
                                     "已就绪",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.secondary
@@ -1817,13 +1846,15 @@ private fun RunLogsContent(logs: List<String>, modifier: Modifier = Modifier) {
                     copyToClipboard(context, logs.joinToString("\n"))
                     tick++
                 },
-                modifier = Modifier.weight(1f)
-            ) { Text("复制全部") }
+                modifier = Modifier.weight(1f),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+            ) { ButtonLabel("复制全部") }
             OutlinedButton(
                 onClick = { confirmClear = true },
                 enabled = logs.isNotEmpty(),
-                modifier = Modifier.weight(1f)
-            ) { Text("清空日志") }
+                modifier = Modifier.weight(1f),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+            ) { ButtonLabel("清空日志") }
         }
     }
     if (confirmClear) {
@@ -1987,18 +2018,20 @@ private fun AboutPage(onNavigate: (String) -> Unit, onBack: () -> Unit) {
                                 Button(
                                     enabled = downloading == null,
                                     onClick = { startInAppUpdate(hubUpdate) },
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                                 ) {
-                                    Text(if (downloading == UpdateSource.HUB) "下载中…" else "下载站更新")
+                                    ButtonLabel(if (downloading == UpdateSource.HUB) "下载中…" else "下载站更新")
                                 }
                             }
                             if (githubUpdate != null) {
                                 OutlinedButton(
                                     enabled = downloading == null,
                                     onClick = { startInAppUpdate(githubUpdate) },
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                                 ) {
-                                    Text(if (downloading == UpdateSource.GITHUB) "下载中…" else "GitHub 更新")
+                                    ButtonLabel(if (downloading == UpdateSource.GITHUB) "下载中…" else "GitHub 更新")
                                 }
                             }
                         }
@@ -2011,13 +2044,15 @@ private fun AboutPage(onNavigate: (String) -> Unit, onBack: () -> Unit) {
                                 if (needInstallPermission) {
                                     OutlinedButton(
                                         onClick = { AppUpdates.openUnknownSourcesSettings(context) },
-                                        modifier = Modifier.weight(1f)
-                                    ) { Text("去开启安装权限") }
+                                        modifier = Modifier.weight(1f),
+                                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 10.dp)
+                                    ) { ButtonLabel("开启安装权限") }
                                 }
                                 FilledTonalButton(
                                     onClick = { triggerInstall(readyApk) },
-                                    modifier = Modifier.weight(1f)
-                                ) { Text("立即安装") }
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                                ) { ButtonLabel("立即安装") }
                             }
                         }
                     }
@@ -2660,15 +2695,17 @@ private fun RoomPage(
                             OutlinedButton(
                                 enabled = !busy,
                                 onClick = { confirmRemoval = self to "" },
-                                modifier = Modifier.weight(1f)
-                            ) { Text("退出房间") }
+                                modifier = Modifier.weight(1f),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                            ) { ButtonLabel("退出房间") }
                             if (admin) {
                                 OutlinedButton(
                                     enabled = !busy,
                                     onClick = { confirmDissolve = true },
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                                 ) {
-                                    Text("解散房间", color = MaterialTheme.colorScheme.error)
+                                    ButtonLabel("解散房间", color = MaterialTheme.colorScheme.error)
                                 }
                             }
                         }

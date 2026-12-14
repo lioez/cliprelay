@@ -463,6 +463,16 @@ internal object AppUpdates {
 
     val builtinChangelog: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "v0.2.15",
+            date = "2026-12-14",
+            notes = listOf(
+                "修复 Android 端接收图片无法写入系统剪贴板的问题。",
+                "修复手机收到图片后偶发重复回发的问题。",
+                "优化复制图片的后台读取与解码流程，减少卡顿和漏同步。",
+                "优化「一键检测」与页面并排按钮排版，适配窄屏、大字体和手写字体。",
+            )
+        ),
+        ChangelogEntry(
             version = "v0.2.14",
             date = "2026-12-14",
             notes = listOf(
