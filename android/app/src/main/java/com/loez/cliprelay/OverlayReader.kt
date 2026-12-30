@@ -129,6 +129,7 @@ class OverlayReader(private val context: Context, private val clipboard: Clipboa
                             handler.post { onDone(snapshot) }
                         }
                     }
+                    FocusedClip.SkippedSensitive -> finish(null)
                     null -> {
                         if (attempts >= 3) {
                             finish(null)

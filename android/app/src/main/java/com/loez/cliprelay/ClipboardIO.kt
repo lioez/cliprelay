@@ -1,6 +1,7 @@
 package com.loez.cliprelay
 
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
@@ -19,6 +20,7 @@ import java.io.InputStream
 sealed class FocusedClip {
     data class Ready(val snapshot: ClipSnapshot) : FocusedClip()
     data class PendingImage(val stream: InputStream, val mime: String) : FocusedClip()
+    data object SkippedSensitive : FocusedClip()
 }
 
 data class ClipSnapshot(
@@ -53,7 +55,7 @@ class ClipboardIO(private val context: Context) {
         return when (val captured = captureFocused()) {
             is FocusedClip.Ready -> captured.snapshot
             is FocusedClip.PendingImage -> finishImageCapture(captured.stream, captured.mime)
-            null -> null
+            FocusedClip.SkippedSensitive, null -> null
         }
     }
 
@@ -63,6 +65,18 @@ class ClipboardIO(private val context: Context) {
      * ClipData URI grant is active so heavy decoding can run off the main thread.
      */
     fun captureFocused(): FocusedClip? {
+        val skipSensitive = store.skipSensitiveEnabled()
+        if (skipSensitive) {
+            val preDesc = try {
+                clipboard.primaryClipDescription
+            } catch (_: Throwable) {
+                null
+            }
+            if (isSensitiveDescription(preDesc)) {
+                LogBus.log("已跳过系统标记为敏感的剪贴板内容（预检）")
+                return FocusedClip.SkippedSensitive
+            }
+        }
         val clip = try {
             clipboard.primaryClip
         } catch (t: Throwable) {
@@ -73,6 +87,10 @@ class ClipboardIO(private val context: Context) {
         if (clip.itemCount == 0) return null
         val item = clip.getItemAt(0) ?: return null
         val description = clip.description
+        if (SensitiveClipPolicy.shouldSkip(skipSensitive, isSensitiveDescription(description))) {
+            LogBus.log("已跳过系统标记为敏感的剪贴板内容")
+            return FocusedClip.SkippedSensitive
+        }
         val uri = item.uri
         val imageUri = when {
             description?.hasMimeType("image/*") == true -> uri
@@ -393,6 +411,11 @@ class ClipboardIO(private val context: Context) {
         fun isOwnImageUri(authority: String?, path: String?, packageName: String): Boolean {
             if (authority != "$packageName.fileprovider") return false
             return path?.contains("cliprelay-incoming.") == true
+        }
+
+        fun isSensitiveDescription(description: ClipDescription?): Boolean {
+            val extras = description?.extras ?: return false
+            return extras.getBoolean(SensitiveClipPolicy.EXTRA_IS_SENSITIVE, false)
         }
 
         fun hashText(text: String): String = hashBytes("text", text.toByteArray(Charsets.UTF_8))

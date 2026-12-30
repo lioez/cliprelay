@@ -1,8 +1,16 @@
+import java.util.Properties
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+val buildVersion = Properties().apply {
+    rootProject.file("version.properties").inputStream().use { load(it) }
+}
+val betaNumber = providers.gradleProperty("clipBeta").orElse(buildVersion.getProperty("beta")).get().toInt()
+val buildNumber = providers.gradleProperty("clipCode").orElse(buildVersion.getProperty("code")).get().toInt()
+require(betaNumber >= 0 && buildNumber > 0)
 
 android {
     namespace = "com.loez.cliprelay"
@@ -13,8 +21,8 @@ android {
         applicationId = "com.loez.cliprelay"
         minSdk = 26
         targetSdk = 36
-        versionCode = 23
-        versionName = "0.2.15"
+        versionCode = buildNumber
+        versionName = buildVersion.getProperty("base") + if (betaNumber > 0) "-beta.$betaNumber" else ""
         buildConfigField("String", "UPDATE_CHANNEL", "\"stable\"")
     }
 

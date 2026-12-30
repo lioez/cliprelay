@@ -32,6 +32,9 @@
         android:theme="@style/Theme.ClipRelay">
 
         <receiver
+            android:name=".NetworkReceiver" android:exported="true" android:permission="android.permission.DUMP" />
+        <receiver android:name=".StopNetworkReceiver" android:exported="false" />
+        <receiver
             android:name=".UsbReceiver"
             android:exported="true"
             android:permission="android.permission.DUMP" />
@@ -76,6 +79,21 @@
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@style/Theme.ClipRelay.Translucent" />
+
+        <activity
+            android:name=".ProcessTextToRelayActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="发到剪贴桥"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
 
         <activity
             android:name=".ShareToRelayActivity"
@@ -132,6 +150,15 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".PackageReplacedReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
 

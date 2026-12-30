@@ -1,23 +1,36 @@
 package com.loez.cliprelay.usb;
 
 import android.content.*;
+import android.content.pm.PackageManager;
 import android.os.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
-/** Standalone app_process entry point. No network, files, tokens or command interface. */
+/**
+ * Standalone app_process entry point (uid=2000).
+ * No network, files, tokens or command interface.
+ * Survives same-signature host APK updates by re-handshaking on EOF with bounded backoff;
+ * exits immediately on explicit stop flag (2), package removal, or 10 min disconnect timeout.
+ */
 public final class ClipRelayUsb {
     private static final String APP = "com.loez.cliprelay";
-    private final ArrayBlockingQueue<Integer> replies = new ArrayBlockingQueue<>(1);
-    private final ParcelFileDescriptor channel;
-    private final DataOutputStream out;
-    private final ClipboardManager clipboard;
+    private static final int MAGIC = 0x43524231;
+    private static final int FLAG_ALLOW_SKIP_SENSITIVE = 1;
+    private static final int FLAG_EXPLICIT_STOP = 2;
+    private static final int FLAG_ALLOW_INCLUDE_SENSITIVE = 3;
+    private static final long MAX_RECONNECT_MS = 10 * 60 * 1000L;
 
-    private ClipRelayUsb(Context context, ParcelFileDescriptor socket) throws Exception {
-        channel = socket;
-        out = new DataOutputStream(new FileOutputStream(socket.getFileDescriptor()));
+    private final ArrayBlockingQueue<Integer> replies = new ArrayBlockingQueue<>(1);
+    private final ExecutorService eventWorker = Executors.newSingleThreadExecutor();
+    private final ClipboardManager clipboard;
+    private volatile DataOutputStream out;
+    private volatile ParcelFileDescriptor currentSocket;
+
+    private ClipRelayUsb(Context context) throws Exception {
         // The system context otherwise attributes reads to android instead of the Shell UID.
         Context shell = new ContextWrapper(context.createPackageContext("com.android.shell", 0)) {
             @Override public String getOpPackageName() { return "com.android.shell"; }
@@ -48,42 +61,189 @@ public final class ClipRelayUsb {
     }
 
     private void changed() {
+        // Keep main Looper non-blocking; execute IPC check and socket I/O on worker thread.
+        eventWorker.execute(this::handleChange);
+    }
+
+    private void handleChange() {
+        DataOutputStream stream = out;
+        ParcelFileDescriptor sock = currentSocket;
+        if (stream == null || sock == null) return;
         try {
-            out.writeInt(0);
+            replies.clear();
+            stream.writeInt(0);
+            stream.flush();
             Integer permit = replies.poll(4, TimeUnit.SECONDS);
-            if (permit == null) System.exit(1);
-            if (permit != 1) return;
+            if (permit == null) {
+                forceClose(sock);
+                return;
+            }
+            if (permit == FLAG_EXPLICIT_STOP) {
+                System.exit(0);
+                return;
+            }
+            if (permit != FLAG_ALLOW_SKIP_SENSITIVE && permit != FLAG_ALLOW_INCLUDE_SENSITIVE) return;
+            boolean skipSensitive = (permit == FLAG_ALLOW_SKIP_SENSITIVE);
             ClipDescription description = clipboard.getPrimaryClipDescription();
-            if (description == null || sensitive(description)) return;
+            if (description == null) return;
+            if (skipSensitive && sensitive(description)) return;
             if (description.hasMimeType("image/*")) {
-                out.writeInt(-1);
+                stream.writeInt(-1);
+                stream.flush();
                 return;
             }
             ClipData data = readClip();
-            if (data == null) {
-                if (description.hasMimeType("text/*")) System.exit(1);
-                return;
-            }
-            if (data.getItemCount() == 0 || sensitive(data.getDescription())) return;
+            // Transient null clip (race/lock) should skip only this event, not kill the session.
+            if (data == null || data.getItemCount() == 0) return;
+            if (skipSensitive && sensitive(data.getDescription())) return;
             ClipData.Item item = data.getItemAt(0);
+            if (item == null) return;
             CharSequence text = item.getText();
             if (text == null || text.length() == 0) {
-                if (item.getUri() != null) out.writeInt(-1);
+                if (item.getUri() != null && data.getDescription() != null
+                        && data.getDescription().hasMimeType("image/*")) {
+                    stream.writeInt(-1);
+                    stream.flush();
+                }
                 return;
             }
             if (text.length() > 2097152) return;
             byte[] bytes = text.toString().getBytes(StandardCharsets.UTF_8);
             if (bytes.length > 2097152) return;
-            out.writeInt(bytes.length);
-            out.write(bytes);
-        } catch (Exception failed) {
-            System.exit(1);
+            stream.writeInt(bytes.length);
+            stream.write(bytes);
+            stream.flush();
+        } catch (IOException ioError) {
+            forceClose(sock);
+        } catch (Exception ignored) {
+            // Skip transient read errors without stalling the socket.
         }
     }
 
+    private void forceClose(ParcelFileDescriptor sock) {
+        if (currentSocket == sock) {
+            out = null;
+            currentSocket = null;
+        }
+        try { sock.close(); } catch (IOException ignored) {}
+    }
+
     private static boolean sensitive(ClipDescription desc) {
+        if (desc == null) return false;
         PersistableBundle extras = desc.getExtras();
         return extras != null && extras.getBoolean("android.content.extra.IS_SENSITIVE", false);
+    }
+
+    private static ParcelFileDescriptor handshakeOnce(Context ctx) throws Exception {
+        int uid;
+        try {
+            uid = ctx.getPackageManager().getApplicationInfo(APP, 0).uid;
+        } catch (PackageManager.NameNotFoundException removed) {
+            System.exit(0);
+            return null;
+        }
+        ArrayBlockingQueue<ParcelFileDescriptor> channels = new ArrayBlockingQueue<>(1);
+        Binder handshake = new Binder() {
+            @Override protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) {
+                if (code != FIRST_CALL_TRANSACTION || getCallingUid() != uid) return false;
+                IBinder callback = data.readStrongBinder();
+                Parcel offer = Parcel.obtain();
+                Parcel answer = Parcel.obtain();
+                try {
+                    ParcelFileDescriptor[] pair = ParcelFileDescriptor.createSocketPair();
+                    try (ParcelFileDescriptor receiver = pair[1]) {
+                        receiver.writeToParcel(offer, 0);
+                        if (callback.transact(FIRST_CALL_TRANSACTION, offer, answer, 0)
+                                && answer.readInt() == 1 && channels.offer(pair[0])) return true;
+                    }
+                    pair[0].close();
+                } catch (Exception ignored) {
+                    return false;
+                } finally {
+                    offer.recycle();
+                    answer.recycle();
+                }
+                return false;
+            }
+        };
+        Bundle extras = new Bundle();
+        extras.putBinder("handshake", handshake);
+        Intent request = new Intent(APP + ".USB")
+                .setComponent(new ComponentName(APP, APP + ".UsbReceiver"))
+                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+                .putExtras(extras);
+        ctx.createPackageContext("com.android.shell", 0).sendBroadcast(request);
+        return channels.poll(3, TimeUnit.SECONDS);
+    }
+
+    private static void serveLoop(Context ctx, ClipRelayUsb helper) {
+        boolean everConnected = false;
+        long disconnectedAt = SystemClock.elapsedRealtime();
+        long backoffMs = 500L;
+        while (true) {
+            ParcelFileDescriptor socket = null;
+            boolean established = false;
+            try {
+                socket = handshakeOnce(ctx);
+                if (socket == null) {
+                    if (!everConnected) System.exit(1);
+                    if (SystemClock.elapsedRealtime() - disconnectedAt >= MAX_RECONNECT_MS) System.exit(0);
+                    Thread.sleep(backoffMs);
+                    backoffMs = Math.min(backoffMs * 2, 15_000L);
+                    continue;
+                }
+                DataOutputStream dos = new DataOutputStream(new FileOutputStream(socket.getFileDescriptor()));
+                DataInputStream dis = new DataInputStream(new FileInputStream(socket.getFileDescriptor()));
+                dos.writeInt(MAGIC);
+                dos.flush();
+                int hello = dis.read();
+                if (hello == FLAG_EXPLICIT_STOP) {
+                    socket.close();
+                    System.exit(0);
+                }
+                if (hello != FLAG_ALLOW_SKIP_SENSITIVE) {
+                    socket.close();
+                    if (!everConnected) System.exit(1);
+                    if (SystemClock.elapsedRealtime() - disconnectedAt >= MAX_RECONNECT_MS) System.exit(0);
+                    Thread.sleep(backoffMs);
+                    backoffMs = Math.min(backoffMs * 2, 15_000L);
+                    continue;
+                }
+                dos.writeInt(-2);
+                dos.flush();
+                helper.currentSocket = socket;
+                helper.out = dos;
+                established = true;
+                if (!everConnected) {
+                    everConnected = true;
+                    System.out.println("READY");
+                    System.out.flush();
+                }
+                backoffMs = 500L;
+                int flag;
+                while ((flag = dis.read()) >= 0) {
+                    if (flag == FLAG_EXPLICIT_STOP) {
+                        System.exit(0);
+                    }
+                    helper.replies.clear();
+                    helper.replies.offer(flag);
+                }
+            } catch (IOException closed) {
+                if (!everConnected) System.exit(1);
+            } catch (Throwable ignored) {
+                if (!everConnected) System.exit(1);
+            } finally {
+                if (socket != null) helper.forceClose(socket);
+            }
+            // Only reset the disconnect deadline after a real established session drops.
+            if (established) {
+                disconnectedAt = SystemClock.elapsedRealtime();
+            } else if (SystemClock.elapsedRealtime() - disconnectedAt >= MAX_RECONNECT_MS) {
+                System.exit(0);
+            }
+            try { Thread.sleep(backoffMs); } catch (InterruptedException ignored) {}
+            backoffMs = Math.min(backoffMs * 2, 15_000L);
+        }
     }
 
     public static void main(String[] args) {
@@ -93,60 +253,12 @@ public final class ClipRelayUsb {
             Class<?> activity = Class.forName("android.app.ActivityThread");
             Object thread = activity.getMethod("systemMain").invoke(null);
             Context ctx = (Context) activity.getMethod("getSystemContext").invoke(thread);
-            int uid = ctx.getPackageManager().getApplicationInfo(APP, 0).uid;
-            ArrayBlockingQueue<ParcelFileDescriptor> channels = new ArrayBlockingQueue<>(1);
-            Binder handshake = new Binder() {
-                @Override protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) {
-                    if (code != FIRST_CALL_TRANSACTION || getCallingUid() != uid) return false;
-                    IBinder callback = data.readStrongBinder();
-                    Parcel offer = Parcel.obtain();
-                    Parcel answer = Parcel.obtain();
-                    try {
-                        ParcelFileDescriptor[] pair = ParcelFileDescriptor.createSocketPair();
-                        try (ParcelFileDescriptor receiver = pair[1]) {
-                            receiver.writeToParcel(offer, 0);
-                            if (callback.transact(FIRST_CALL_TRANSACTION, offer, answer, 0)
-                                    && answer.readInt() == 1 && channels.offer(pair[0])) return true;
-                        }
-                        pair[0].close();
-                    } catch (Exception ignored) {
-                        return false;
-                    } finally {
-                        offer.recycle();
-                        answer.recycle();
-                    }
-                    return false;
-                }
-            };
-            Bundle extras = new Bundle();
-            extras.putBinder("handshake", handshake);
-            Intent request = new Intent(APP + ".USB").setComponent(new ComponentName(APP, APP + ".UsbReceiver"))
-                    .addFlags(Intent.FLAG_RECEIVER_FOREGROUND).putExtras(extras);
-            ctx.createPackageContext("com.android.shell", 0).sendBroadcast(request);
-            ParcelFileDescriptor socket = channels.poll(3, TimeUnit.SECONDS);
-            if (socket == null) System.exit(1);
-            ClipRelayUsb helper = new ClipRelayUsb(ctx, socket);
-            DataInputStream in = new DataInputStream(new FileInputStream(socket.getFileDescriptor()));
-            helper.out.writeInt(0x43524231);
-            if (in.read() != 1) System.exit(1);
-            new Thread(() -> {
-                try {
-                    int flag;
-                    while ((flag = in.read()) >= 0 && helper.replies.offer(flag)) {}
-                } catch (IOException closed) { /* peer closed */ }
-                System.exit(0);
-            }).start();
-            clipboardRegister(helper);
+            ClipRelayUsb helper = new ClipRelayUsb(ctx);
+            helper.clipboard.addPrimaryClipChangedListener(helper::changed);
+            new Thread(() -> serveLoop(ctx, helper), "cliprelay-usb-link").start();
             Looper.loop();
         } catch (Throwable failed) {
             System.exit(1);
         }
-    }
-
-    private static void clipboardRegister(ClipRelayUsb helper) throws IOException {
-        helper.clipboard.addPrimaryClipChangedListener(helper::changed);
-        helper.out.writeInt(-2);
-        System.out.println("READY");
-        System.out.flush();
     }
 }

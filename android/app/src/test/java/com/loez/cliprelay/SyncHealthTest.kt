@@ -111,4 +111,29 @@ class SyncHealthTest {
         )
         assertEquals(8, grantedOnly.estimatedRate - notGranted.estimatedRate)
     }
+
+    @Test
+    fun treatsShizukuEnhancementAsOkAndCappedAt99() {
+        val report = SyncHealthEvaluator.evaluate(
+            SyncHealthInput(
+                configured = true,
+                serviceRunning = true,
+                connStatus = ConnStatus.CONNECTED,
+                accessibilityBound = true,
+                accessibilityEnabled = true,
+                guardPermissionGranted = true,
+                guardEnabled = true,
+                batteryIgnored = true,
+                bootEnabled = true,
+                notificationsGranted = true,
+                overlayGranted = true,
+                usbEnhancedActive = false,
+                shizukuEnhancedActive = true
+            )
+        )
+        assertEquals(99, report.estimatedRate)
+        assertEquals(0, report.missingCount)
+        assertEquals(0, report.optionalCount)
+        assertTrue(report.items.any { it.title == "Shizuku 文字增强" && it.level == HealthLevel.OK })
+    }
 }

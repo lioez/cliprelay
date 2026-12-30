@@ -38,6 +38,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,8 +61,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Surface
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Shapes
@@ -185,50 +190,11 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-internal fun ClipRelayTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
-    val colors = if (dark) {
-        darkColorScheme(
-            primary = Color(0xFF81D8D6), onPrimary = Color(0xFF003638),
-            primaryContainer = Color(0xFF164B4C), onPrimaryContainer = Color(0xFFC2F3EE),
-            background = Color(0xFF141817), surface = Color(0xFF1E2422),
-            surfaceVariant = Color(0xFF29312F), outlineVariant = Color(0xFF394440),
-            surfaceContainerHigh = Color(0xFF29312F), onSurfaceVariant = Color(0xFFBDC9C5),
-            onBackground = Color(0xFFF3F1EA), onSurface = Color(0xFFF3F1EA),
-            surfaceTint = Color(0xFF81D8D6), secondary = Color(0xFF8DDBAE)
-        )
-    } else {
-        lightColorScheme(
-            primary = Color(0xFF036A71), onPrimary = Color.White,
-            primaryContainer = Color(0xFFE3E9E7), onPrimaryContainer = Color(0xFF004F54),
-            background = Color(0xFFFAF8F5), surface = Color(0xFFFDFBFA),
-            onBackground = Color(0xFF27251E), onSurface = Color(0xFF27251E),
-            surfaceTint = Color(0xFF036A71), outline = Color(0xFF807E76),
-            surfaceContainer = Color(0xFFF4F2EE),
-            surfaceVariant = Color(0xFFF1F0EC), outlineVariant = Color(0xFFE4E3DF),
-            surfaceContainerHigh = Color(0xFFFDFAF6), onSurfaceVariant = Color(0xFF65635D),
-            secondary = Color(0xFF13743C)
-        )
-    }
-    val shapes = Shapes(
-        small = RoundedCornerShape(12.dp),
-        medium = RoundedCornerShape(14.dp),
-        large = RoundedCornerShape(28.dp)
-    )
-    MaterialTheme(colorScheme = colors, shapes = shapes, content = content)
-}
-
-@Composable
 internal fun SettingsCard(
     modifier: Modifier = Modifier,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        content = content
-    )
+    TonalSection(modifier = modifier, content = content)
 }
 
 @Composable
@@ -243,6 +209,7 @@ private fun ClipRelayRoot(openFiles: Boolean) {
     var files by remember { mutableStateOf(store.transfersEnabled) }
     var page by rememberSaveable { mutableStateOf(if (openFiles && files) "files" else "home") }
     var tab by rememberSaveable { mutableStateOf("控制") }
+    var selectedPluginId by rememberSaveable { mutableStateOf<String?>(null) }
     var permTick by remember { mutableIntStateOf(0) }
     var permissions by remember { mutableStateOf(quickPermissions(context)) }
     var showNotifyPrompt by remember { mutableStateOf(false) }
@@ -344,6 +311,7 @@ private fun ClipRelayRoot(openFiles: Boolean) {
         AccessibilityHealer.isEnabledInSettings(context)
     }
     val usbStatus by UsbSync.status.collectAsStateWithLifecycle()
+    val shizukuStatus by ShizukuSync.status.collectAsStateWithLifecycle()
     val currentConfig = remember(page, tab, running, permTick) { store.load() }
     val healthReport = remember(
         permissions,
@@ -353,6 +321,7 @@ private fun ClipRelayRoot(openFiles: Boolean) {
         state.status,
         currentConfig,
         usbStatus,
+        shizukuStatus,
         permTick
     ) {
         SyncHealthEvaluator.evaluate(
@@ -368,7 +337,8 @@ private fun ClipRelayRoot(openFiles: Boolean) {
                 bootEnabled = store.bootEnabled(),
                 notificationsGranted = permissions.notifications,
                 overlayGranted = permissions.overlay,
-                usbEnhancedActive = UsbSync.active
+                usbEnhancedActive = UsbSync.active,
+                shizukuEnhancedActive = ShizukuSync.active
             )
         )
     }
@@ -456,12 +426,30 @@ private fun ClipRelayRoot(openFiles: Boolean) {
                     page = "home"
                 })
             "files" -> if (files) TransferPage(null) { page = "home" } else LaunchedEffect(Unit) { page = "home" }
+            "plugins" -> PluginPage(back = { page = "home" })
+            "plugin_detail" -> PluginPage(
+                back = {
+                    tab = "插件"
+                    page = "home"
+                },
+                initialDetailId = selectedPluginId
+            )
             "sync", "advanced" -> AdvancedSettingsPage(
                 store = store,
                 managed = currentConfig.managedRoomId != null,
                 files = files,
                 toggleFiles = { store.transfersEnabled = it; files = store.transfersEnabled },
-                onNavigate = { page = it },
+                onNavigate = { target ->
+                    if (target == "plugins") {
+                        tab = "插件"
+                        page = "home"
+                    } else if (target.startsWith("plugin_detail:")) {
+                        selectedPluginId = target.removePrefix("plugin_detail:")
+                        page = "plugin_detail"
+                    } else {
+                        page = target
+                    }
+                },
                 onBack = { page = "home" }
             )
             "keepalive" -> KeepAlivePage(
@@ -479,6 +467,7 @@ private fun ClipRelayRoot(openFiles: Boolean) {
             "faults" -> FaultLogPage(store, onBack = { page = "home" })
             "about" -> AboutPage(onNavigate = { page = it }, onBack = { page = "home" })
             "changelog" -> ChangelogPage(onBack = { page = "about" })
+            "theme" -> ThemePickerPage(store = store, deviceName = currentConfig.device, onBack = { page = "home" })
             else -> HomePage(
                 tab = tab,
                 onTab = { tab = it },
@@ -495,7 +484,17 @@ private fun ClipRelayRoot(openFiles: Boolean) {
                 onSync = { ClipboardWatcher.forceSync("manual") },
                 onStart = { handleStartService() },
                 onStop = { RelayService.stop(context) },
-                onNavigate = { page = it }
+                onNavigate = { target ->
+                    if (target == "plugins") {
+                        tab = "插件"
+                        page = "home"
+                    } else if (target.startsWith("plugin_detail:")) {
+                        selectedPluginId = target.removePrefix("plugin_detail:")
+                        page = "plugin_detail"
+                    } else {
+                        page = target
+                    }
+                }
             )
         }
     }
@@ -542,18 +541,28 @@ private fun HomePage(
             )
         },
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+            NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp
+            ) {
                 for ((label, icon) in listOf(
                     "控制" to R.drawable.ic_controls,
                     "记录" to R.drawable.ic_history,
+                    "插件" to R.drawable.ic_plugins,
                     "设置" to R.drawable.ic_settings
                 )) {
                     NavigationBarItem(
                         selected = tab == label,
-                        colors = NavigationBarItemDefaults.colors(selectedIconColor = MaterialTheme.colorScheme.primary, selectedTextColor = MaterialTheme.colorScheme.primary, indicatorColor = Color.Transparent),
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                        ),
                         onClick = { onTab(label) },
                         icon = { Icon(painterResource(icon), contentDescription = null) },
-                        label = { Text(label) }
+                        label = { Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) }
                     )
                 }
             }
@@ -571,41 +580,33 @@ private fun HomePage(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 when (visibleTab) {
                     "控制" -> {
                         if (updateReport != null && updateReport.hasUpdate) {
-                            SettingsCard(Modifier.fillMaxWidth()) {
+                            TonalSection(color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)) {
                                 NavRow(
                                     title = "发现新版本 ${updateReport.latestVersion.orEmpty()}",
-                                    subtitle = updateReport.announcementNotes.firstOrNull()
-                                        ?: "点击查看更新公告，支持软件内快速更新"
+                                    subtitle = updateReport.announcementNotes.firstOrNull() ?: "查看更新内容"
                                 ) { onOpenUpdateAnnouncement() }
                             }
                         }
                         if (!config.ready()) {
                             PairingWelcome(onNavigate)
                         } else {
-                            StatusCard(state, running, onSync, onStart)
-                            SettingsCard {
-                                if (config.managedRoomId != null) {
-                                    RoomShortcuts(config, state.status, onNavigate)
-                                } else {
-                                    NavRow("连接设置", "查看或更换配对信息") { onNavigate("connection") }
-                                }
-                                SettingsDivider()
-                                if (files && config.managedRoomId != null) {
-                                    NavRow("文件传输", "原图、视频、接收目录与共享报告") { onNavigate("files") }
-                                    SettingsDivider()
-                                }
-                                NavRow("后台权限", hint) { onNavigate("keepalive") }
-                            }
+                            StatusCard(state, running, config, onSync, onStart)
+                            QuickActionGrid(config, state.status, files, healthReport, hint, onNavigate)
                             FirstSyncGuide()
                         }
                     }
                     "记录" -> RecentSyncCard(state.recent)
+                    "插件" -> PluginPage(
+                        back = {},
+                        embedded = true,
+                        onOpenDetail = { id -> onNavigate("plugin_detail:$id") }
+                    )
                     "设置" -> SettingsGroup(
                         store = store,
                         running = running,
@@ -620,6 +621,80 @@ private fun HomePage(
                 }
                 Spacer(Modifier.height(8.dp))
             }
+        }
+    }
+}
+
+@Composable
+private fun QuickActionGrid(
+    config: AppConfig,
+    status: ConnStatus,
+    files: Boolean,
+    healthReport: SyncHealthReport,
+    hint: String,
+    onNavigate: (String) -> Unit
+) {
+    var room by remember(config) { mutableStateOf<JSONObject?>(null) }
+    LaunchedEffect(config, status) {
+        if (config.managedRoomId == null) return@LaunchedEffect
+        room = try {
+            ManagedRooms.request(ManagedRooms.endpoint(config), "info", config.token)
+                .takeIf { it.optJSONArray("members") != null && it.optString("name").isNotBlank() }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) { null }
+    }
+    val memberCount = room?.optJSONArray("members")?.length()
+    val admin = room?.let(::isAdmin) == true
+    val permStatus = when {
+        healthReport.missingCount > 0 -> "待修复 ${healthReport.missingCount} 项"
+        healthReport.optionalCount > 0 -> "待优化"
+        else -> "正常"
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            QuickActionTile(
+                title = if (config.managedRoomId != null) "房间与设备" else "连接设置",
+                status = when {
+                    config.managedRoomId == null -> "旧版模式"
+                    memberCount != null -> "${memberCount} 台设备"
+                    else -> "管理房间"
+                },
+                icon = { tint -> LinearDevicesIcon(tint) },
+                onClick = { onNavigate(if (config.managedRoomId != null) "room" else "connection") },
+                modifier = Modifier.weight(1f)
+            )
+            QuickActionTile(
+                title = if (config.managedRoomId != null && admin) "邀请设备" else "外观与主题",
+                status = if (config.managedRoomId != null && admin) "一次性二维码" else "换配色",
+                icon = { tint -> if (config.managedRoomId != null && admin) LinearQrIcon(tint) else LinearPluginIcon(tint) },
+                onClick = { onNavigate(if (config.managedRoomId != null && admin) "invite" else "theme") },
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            QuickActionTile(
+                title = "文件传输",
+                status = if (files && config.managedRoomId != null) "按需发送" else "未启用",
+                icon = { tint -> LinearFolderIcon(tint) },
+                onClick = { onNavigate(if (files && config.managedRoomId != null) "files" else "advanced") },
+                modifier = Modifier.weight(1f)
+            )
+            QuickActionTile(
+                title = "后台权限",
+                status = if (hint.isNotBlank() && healthReport.missingCount > 0) permStatus else permStatus,
+                icon = { tint -> LinearShieldIcon(tint) },
+                onClick = { onNavigate("keepalive") },
+                highlightStatus = healthReport.missingCount > 0,
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }
@@ -658,24 +733,37 @@ private fun RoomShortcuts(config: AppConfig, status: ConnStatus, navigate: (Stri
 
 @Composable
 private fun FirstSyncGuide() {
-    val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("getting_started", Context.MODE_PRIVATE) }
-    var expanded by rememberSaveable { mutableStateOf(!prefs.getBoolean("dismissed", false)) }
-    if (!expanded) {
-        TextButton(onClick = { expanded = true }) { Text("查看同步指南") }
-        return
-    }
-    SettingsCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("连接后试一试", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                TextButton(onClick = {
-                    prefs.edit().putBoolean("dismissed", true).apply()
-                    expanded = false
-                }) { Text("收起") }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    TonalSection {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { expanded = !expanded }
+                .heightIn(min = 52.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "连接后试一试",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                if (expanded) "收起" else "展开",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+        AnimatedVisibility(expanded) {
+            Column(
+                Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                HairlineDivider(0.dp)
+                Text("1. 电脑复制一句话，在手机便签长按粘贴。", style = MaterialTheme.typography.bodyMedium)
+                Text("2. 手机复制另一句话，点「立即同步」，再到电脑粘贴。", style = MaterialTheme.typography.bodyMedium)
             }
-            Text("电脑复制一句话，在手机便签长按粘贴。", style = MaterialTheme.typography.bodyMedium)
-            Text("手机复制另一句话，点「立即同步」，再到 Mac 按 ⌘V 粘贴。", style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
@@ -683,25 +771,54 @@ private fun FirstSyncGuide() {
 @Composable
 private fun PairingWelcome(navigate: (String) -> Unit) {
     Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 24.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Image(painterResource(R.drawable.pair_devices), contentDescription = null,
-            modifier = Modifier.fillMaxWidth().height(144.dp))
-        Spacer(Modifier.height(26.dp))
-        Text("连接手机和电脑", fontSize = 28.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(12.dp))
-        Text("在 Mac 上打开剪贴桥，进入「房间与设备」，点「创建并显示二维码」。", textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(32.dp))
-        Button(onClick = { navigate("scan") }, shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
-            Text("扫码加入房间", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        TonalSection(Modifier.padding(horizontal = 12.dp)) {
+            Box(Modifier.padding(vertical = 36.dp, horizontal = 16.dp)) {
+                DeviceBridgeGraphic(connected = false, paused = false)
+            }
         }
-        TextButton(onClick = { navigate("create") }) { Text("在手机上创建房间", fontSize = 15.sp) }
-        Spacer(Modifier.height(16.dp))
-        Text("房间内的设备会收到你复制的内容。\n请只扫描可信的邀请。", textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(28.dp))
+        Text(
+            "连接手机和电脑",
+            style = MaterialTheme.typography.headlineLarge,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            "在电脑上打开剪贴桥，创建并显示邀请二维码。",
+            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(36.dp))
+        Button(
+            onClick = { navigate("scan") },
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
+        ) {
+            Text("扫码加入房间", style = MaterialTheme.typography.labelLarge)
+        }
+        Spacer(Modifier.height(8.dp))
+        TextButton(
+            onClick = { navigate("create") },
+            modifier = Modifier.heightIn(min = 48.dp)
+        ) {
+            Text("在手机上创建房间", style = MaterialTheme.typography.labelLarge)
+        }
+        Spacer(Modifier.height(20.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            LinearLockIcon(MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                "端到端加密 · 仅扫描可信邀请",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 
@@ -709,49 +826,155 @@ private fun PairingWelcome(navigate: (String) -> Unit) {
 private fun StatusCard(
     state: UiState,
     running: Boolean,
+    config: AppConfig,
     onSync: () -> Unit,
     onStart: () -> Unit
 ) {
     val context = LocalContext.current
-    SettingsCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            val title = when {
-                !running -> "同步已停止"
-                state.paused -> "同步已暂停"
-                else -> statusLabel(state.status)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(10.dp).height(10.dp).background(
-                    if (state.paused || !running) MaterialTheme.colorScheme.outline else statusColor(state.status),
-                    RoundedCornerShape(5.dp)
-                ))
-                Spacer(Modifier.width(10.dp))
-                Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                if (running && !state.paused) {
-                    TextButton(onClick = { RelayService.pause(context) }) { Text("暂停同步") }
-                }
-            }
-            Text(
-                lastSyncText(state.lastSync),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+    var showSecurityInfo by rememberSaveable { mutableStateOf(false) }
+
+    if (showSecurityInfo) {
+        AlertDialog(
+            onDismissRequest = { showSecurityInfo = false },
+            title = { Text("端到端加密") },
+            text = { Text("剪贴板内容在本机使用 XChaCha20-Poly1305 加密后发送，中转服务器只转发密文，不存储也不解密。", style = MaterialTheme.typography.bodyMedium) },
+            confirmButton = { TextButton(onClick = { showSecurityInfo = false }) { Text("知道了") } }
+        )
+    }
+
+    val isConnected = running && !state.paused && state.status == ConnStatus.CONNECTED
+    val headline = when {
+        !running -> "已停止"
+        state.paused -> "已暂停"
+        else -> statusLabel(state.status)
+    }
+    val dotTint = when {
+        state.paused || !running -> MaterialTheme.colorScheme.outline
+        else -> statusColor(state.status)
+    }
+    val pillBg = when {
+        isConnected -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f)
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+
+    TonalSection(
+        color = if (isConnected) MaterialTheme.colorScheme.surfaceContainerLow
+        else MaterialTheme.colorScheme.surfaceContainer
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            DeviceBridgeGraphic(
+                connected = isConnected,
+                paused = state.paused || !running
             )
-            when {
-                !running -> Button(onClick = onStart, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) { Text("启动同步") }
-                state.paused -> Button(onClick = { RelayService.resume(context) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("恢复同步")
-                }
-                else -> Button(
-                    onClick = onSync,
-                    enabled = state.status == ConnStatus.CONNECTED && !state.paused,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    val buttonLabel = when {
-                        state.status == ConnStatus.CONNECTING -> "正在初始化并连接…"
-                        state.status == ConnStatus.RECONNECTING -> "正在重新连接…"
-                        else -> "立即同步"
+                    Box(
+                        Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(dotTint)
+                    )
+                    Text(
+                        headline,
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = pillBg,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable { showSecurityInfo = true }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        LinearLockIcon(
+                            if (isConnected) MaterialTheme.colorScheme.secondary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            iconSize = 14.dp
+                        )
+                        Text(
+                            "端到端加密",
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            softWrap = false,
+                            color = if (isConnected) MaterialTheme.colorScheme.secondary
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-                    Text(buttonLabel)
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    config.device.ifBlank { "本机" },
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    lastSyncText(state.lastSync),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                when {
+                    !running -> Button(
+                        onClick = onStart,
+                        modifier = Modifier.weight(1f).heightIn(min = 50.dp)
+                    ) {
+                        ButtonLabel("启动同步")
+                    }
+                    state.paused -> Button(
+                        onClick = { RelayService.resume(context) },
+                        modifier = Modifier.weight(1f).heightIn(min = 50.dp)
+                    ) {
+                        ButtonLabel("恢复同步")
+                    }
+                    else -> {
+                        Button(
+                            onClick = onSync,
+                            enabled = state.status == ConnStatus.CONNECTED,
+                            modifier = Modifier.weight(1f).heightIn(min = 50.dp)
+                        ) {
+                            val buttonLabel = when (state.status) {
+                                ConnStatus.CONNECTING -> "连接中…"
+                                ConnStatus.RECONNECTING -> "重连中…"
+                                else -> "立即同步"
+                            }
+                            ButtonLabel(buttonLabel)
+                        }
+                        FilledTonalButton(
+                            onClick = { RelayService.pause(context) },
+                            modifier = Modifier.heightIn(min = 50.dp)
+                        ) {
+                            ButtonLabel("暂停")
+                        }
+                    }
                 }
             }
         }
@@ -760,29 +983,114 @@ private fun StatusCard(
 
 @Composable
 private fun RecentSyncCard(recent: List<SyncEvent>) {
-    SettingsCard {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("最近同步", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            if (recent.isEmpty()) {
-                Text("同步过的文字和图片会显示在这里。", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-            } else {
-                val formatter = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
-                recent.forEach { event ->
-                    val type = if (event.preview.startsWith("图片")) "图片" else "文本"
-                    SettingsDivider()
-                    Column(Modifier.padding(vertical = 6.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(event.direction + " · " + type, color = MaterialTheme.colorScheme.primary,
-                                style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
-                            Text(formatter.format(Date(event.at)), style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val context = LocalContext.current
+    var query by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf("全部") }
+    val formatter = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+
+    val filtered = remember(recent, query, filter) {
+        recent.filter { event ->
+            val isImage = event.preview.startsWith("图片")
+            val matchFilter = when (filter) {
+                "文本" -> !isImage
+                "图片" -> isImage
+                "发送" -> event.direction.contains("发")
+                "接收" -> event.direction.contains("收")
+                else -> true
+            }
+            val matchQuery = query.isBlank() || event.preview.contains(query, ignoreCase = true)
+            matchFilter && matchQuery
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = { Text("搜索本地记录") },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf("全部", "文本", "图片", "发送", "接收").forEach { item ->
+                FilterChip(
+                    selected = filter == item,
+                    onClick = { filter = item },
+                    label = { Text(item, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false) }
+                )
+            }
+        }
+        if (filtered.isEmpty()) {
+            TonalSection {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp, horizontal = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        if (recent.isEmpty()) "暂无同步记录" else "没有匹配的记录",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        if (recent.isEmpty()) "同步过的文字和图片会显示在这里" else "尝试清空筛选或搜索词",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        } else {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                filtered.forEachIndexed { index, event ->
+                    if (index > 0) HairlineDivider(0.dp)
+                    val isImage = event.preview.startsWith("图片")
+                    val type = if (isImage) "图片" else "文本"
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                "${event.direction} · $type · ${formatter.format(Date(event.at))}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                event.preview,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        Text(event.preview, style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (!isImage) {
+                            IconButton(
+                                onClick = { copyToClipboard(context, event.preview, suppressRelay = true) },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                LinearCopyIcon(MaterialTheme.colorScheme.primary)
+                            }
+                        }
                     }
                 }
             }
         }
+        Text(
+            "仅在本地内存保留最近记录",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp)
+        )
     }
 }
 
@@ -799,8 +1107,10 @@ private fun SettingsGroup(
     onNavigate: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val themePrefs by ThemeState.prefs.collectAsStateWithLifecycle()
     var confirmStop by remember { mutableStateOf(false) }
     var images by remember { mutableStateOf(store.imagesEnabled()) }
+    var skipSensitive by remember { mutableStateOf(store.skipSensitiveEnabled()) }
     if (confirmStop) {
         ConfirmAction(
             title = "停止同步服务？",
@@ -810,7 +1120,7 @@ private fun SettingsGroup(
             onConfirm = onStop
         )
     }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         SyncHealthCard(
             report = healthReport,
             onRefresh = onRefreshHealth,
@@ -833,45 +1143,77 @@ private fun SettingsGroup(
             }
         )
 
-        Text("常用设置", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-        SettingsCard {
-            NavRow("房间与设备", "扫码加入、查看成员或切换房间") { onNavigate("room") }
-            SettingsDivider()
-            Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                SwitchRow(
-                    title = "图片同步",
-                    subtitle = "收发剪贴板图片",
-                    checked = images,
-                    onChange = {
-                        images = it
-                        store.setImagesEnabled(it)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionLabel("常用设置")
+            TonalSection {
+                NavRow("房间与设备", null) { onNavigate("room") }
+                HairlineDivider()
+                NavRow("外观与主题", resolveThemeSummary(themePrefs)) { onNavigate("theme") }
+                HairlineDivider()
+                Box(Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) {
+                    SwitchRow(
+                        title = "图片同步",
+                        subtitle = null,
+                        checked = images,
+                        onChange = {
+                            images = it
+                            store.setImagesEnabled(it)
+                        }
+                    )
+                }
+                HairlineDivider()
+                Box(Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) {
+                    SwitchRow(
+                        title = "跳过系统敏感内容",
+                        subtitle = "密码 / 部分验证码 · 普通与增强通道共用",
+                        checked = skipSensitive,
+                        onChange = {
+                            skipSensitive = it
+                            store.setSkipSensitiveEnabled(it)
+                            ShizukuSync.onSkipSensitiveChanged(it)
+                        }
+                    )
+                }
+                HairlineDivider()
+                NavRow("后台与权限", null) { onNavigate("keepalive") }
+                if (running) {
+                    HairlineDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { confirmStop = true }
+                            .heightIn(min = 56.dp)
+                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "停止服务",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.error
+                        )
                     }
-                )
-            }
-            SettingsDivider()
-            NavRow("后台与权限", "无障碍、无障碍守护、电池优化与通知") { onNavigate("keepalive") }
-            if (running) {
-                SettingsDivider()
-                NavRow("停止服务", "暂停此手机的剪贴板同步") { confirmStop = true }
+                }
             }
         }
 
-        Text("更多与诊断", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-        SettingsCard {
-            NavRow("高级功能", "USB 文字增强、文件传输、单条上限与磁贴") { onNavigate("advanced") }
-            SettingsDivider()
-            NavRow("日志与故障", "查看运行日志和房间故障记录") { onNavigate("diagnostics") }
-            SettingsDivider()
-            val updateSubtitle = if (updateReport != null && updateReport.hasUpdate) {
-                "发现新版本 ${updateReport.latestVersion.orEmpty()} · 点击查看更新公告"
-            } else {
-                "版本 " + BuildConfig.VERSION_NAME
-            }
-            NavRow("关于与更新", updateSubtitle) {
-                if (updateReport != null && updateReport.hasUpdate) {
-                    onOpenUpdateAnnouncement()
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionLabel("更多与诊断")
+            TonalSection {
+                NavRow("高级功能", "Shizuku / USB 增强 · 文件传输 · 磁贴") { onNavigate("advanced") }
+                HairlineDivider()
+                NavRow("日志与故障", null) { onNavigate("diagnostics") }
+                HairlineDivider()
+                val updateSubtitle = if (updateReport != null && updateReport.hasUpdate) {
+                    "有新版本 ${updateReport.latestVersion.orEmpty()}"
                 } else {
-                    onNavigate("about")
+                    BuildConfig.VERSION_NAME
+                }
+                NavRow("关于与更新", updateSubtitle) {
+                    if (updateReport != null && updateReport.hasUpdate) {
+                        onOpenUpdateAnnouncement()
+                    } else {
+                        onNavigate("about")
+                    }
                 }
             }
         }
@@ -1124,14 +1466,25 @@ private fun SyncHealthCard(
     var checking by remember { mutableStateOf(false) }
     var expanded by rememberSaveable { mutableStateOf(false) }
 
-    val scoreColor = when {
-        report.estimatedRate >= 90 -> MaterialTheme.colorScheme.secondary
-        report.estimatedRate >= 70 -> MaterialTheme.colorScheme.tertiary
-        else -> MaterialTheme.colorScheme.error
+    val statusLabelText = when {
+        report.missingCount > 0 -> "异常"
+        report.optionalCount > 0 -> "待优化"
+        else -> "正常"
     }
+    val statusTint = when {
+        report.missingCount > 0 -> MaterialTheme.colorScheme.error
+        report.optionalCount > 0 -> MaterialTheme.colorScheme.tertiary
+        else -> MaterialTheme.colorScheme.secondary
+    }
+    val statusBg = when {
+        report.missingCount > 0 -> MaterialTheme.colorScheme.errorContainer
+        report.optionalCount > 0 -> MaterialTheme.colorScheme.surfaceContainerHigh
+        else -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f)
+    }
+    val pendingItems = report.items.filter { it.level != HealthLevel.OK && it.action != HealthAction.NONE }
 
-    SettingsCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    TonalSection(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1139,42 +1492,39 @@ private fun SyncHealthCard(
             ) {
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Row(
-                        verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "${report.estimatedRate}%",
-                            fontSize = 36.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = scoreColor,
-                            maxLines = 1,
-                            softWrap = false
+                            text = "同步状态",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
-                        Text(
-                            text = "预估同步率（最高 99%）",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            modifier = Modifier
-                                .weight(1f, fill = false)
-                                .padding(bottom = 6.dp)
+                        V2StatusPill(
+                            label = statusLabelText,
+                            tint = statusTint,
+                            container = statusBg
                         )
                     }
                     Text(
-                        text = report.summary,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        text = when {
+                            report.missingCount > 0 -> "${report.missingCount} 项必要权限待开启"
+                            report.optionalCount > 0 -> "${report.optionalCount} 项可选增强待配置"
+                            else -> "全部检测项已就绪"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Button(
                     enabled = !checking,
+                    modifier = Modifier.heightIn(min = 48.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                     onClick = {
                         checking = true
-                        expanded = true
                         onRefresh()
                         scope.launch {
                             kotlinx.coroutines.delay(350)
@@ -1186,28 +1536,57 @@ private fun SyncHealthCard(
                 }
             }
 
+            if (!expanded && pendingItems.isNotEmpty()) {
+                HairlineDivider(0.dp)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pendingItems.take(2).forEach { item ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (item.level == HealthLevel.MISSING) MaterialTheme.colorScheme.error
+                                        else MaterialTheme.colorScheme.tertiary
+                                    )
+                            )
+                            Text(
+                                item.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (item.actionLabel.isNotBlank()) {
+                                FilledTonalButton(
+                                    onClick = { onAction(item.action) },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    ButtonLabel(item.actionLabel, style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 48.dp)
                     .clickable { expanded = !expanded },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                val badge = when {
-                    report.missingCount > 0 -> "发现 ${report.missingCount} 项缺失 · ${report.optionalCount} 项可优化"
-                    report.optionalCount > 0 -> "核心权限已齐 · ${report.optionalCount} 项可进一步增强"
-                    else -> "全部检测项已就绪"
-                }
                 Text(
-                    text = badge,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f)
-                )
-                ButtonLabel(
-                    text = if (expanded) "收起明细" else "查看明细",
+                    text = if (expanded) "收起检测明细" else "查看全部明细",
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f)
                 )
             }
 
@@ -1267,25 +1646,27 @@ private fun SettingsDivider() {
 }
 
 @Composable
-private fun NavRow(title: String, subtitle: String, onClick: () -> Unit) {
+private fun NavRow(title: String, subtitle: String?, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() }
-            .heightIn(min = 64.dp)
-            .padding(horizontal = 18.dp, vertical = 13.dp),
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 17.sp)
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2, overflow = TextOverflow.Ellipsis
-            )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis
+                )
+            }
         }
-        Text("›", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -1294,6 +1675,7 @@ private fun NavRow(title: String, subtitle: String, onClick: () -> Unit) {
 internal fun PageScaffold(
     title: String,
     onBack: () -> Unit,
+    actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
     content: @Composable (Modifier) -> Unit
 ) {
     Scaffold(
@@ -1302,8 +1684,11 @@ internal fun PageScaffold(
                 title = { Text(title, fontWeight = FontWeight.Bold) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 navigationIcon = {
-                    TextButton(onClick = onBack) { Text("返回") }
-                }
+                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                        BackArrowIcon(MaterialTheme.colorScheme.onSurface)
+                    }
+                },
+                actions = actions
             )
         }
     ) { padding ->
@@ -1440,19 +1825,58 @@ private fun AdvancedSettingsPage(
 ) {
     val context = LocalContext.current
     val activity = LocalActivity.current as? MainActivity
+    val scope = rememberCoroutineScope()
     var maxBytes by remember { mutableStateOf(store.maxPayloadBytes()) }
     var bgPoll by remember { mutableStateOf(store.backgroundPollEnabled()) }
     var hidden by remember { mutableStateOf(store.hideInRecents) }
     val usbState by UsbSync.status.collectAsStateWithLifecycle()
+    val usbEnabled by UsbSync.enabledFlow.collectAsStateWithLifecycle()
+    val shizukuState by ShizukuSync.status.collectAsStateWithLifecycle()
+    val shizukuEnabled by ShizukuSync.enabledFlow.collectAsStateWithLifecycle()
+    val serviceRunning by RelayService.running.collectAsStateWithLifecycle()
+    val shizukuActive = remember(shizukuEnabled, shizukuState, serviceRunning) {
+        ShizukuSync.active
+    }
+    val enhancedActive = remember(usbEnabled, usbState, shizukuEnabled, shizukuState, serviceRunning) {
+        ClipboardWatcher.enhancedActive()
+    }
+    var shizukuNotice by remember { mutableStateOf("") }
+    var confirmShizuku by remember { mutableStateOf(false) }
     var confirmUsb by remember { mutableStateOf(false) }
+
+    if (confirmShizuku) {
+        ConfirmAction(
+            title = "开启 Shizuku 文字增强？",
+            message = "解锁亮屏时，通过 Shizuku 监听新复制的文字（遵循「跳过系统敏感内容」开关）。首次需在 Shizuku 中允许一次，应用更新后会自动恢复；重启后授权保留，可信 Wi-Fi 下可能由 Shizuku 自启（注：Shizuku 无线自启会全局关闭 7 天调试过期），否则手机端重启 Shizuku 即可自动重连。开启后将关闭 USB 文字增强。",
+            action = "允许并开启",
+            onDismiss = { confirmShizuku = false },
+            onConfirm = {
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) { ShizukuSync.enable(context) }
+                    if (result == "NEED_PERMISSION") {
+                        val granted = ShizukuSync.requestPermission(context)
+                        shizukuNotice = if (granted) {
+                            withContext(Dispatchers.IO) { ShizukuSync.enable(context) }
+                        } else {
+                            "未获得 Shizuku 授权，未开启。"
+                        }
+                    } else {
+                        shizukuNotice = result
+                    }
+                }
+            }
+        )
+    }
 
     if (confirmUsb) {
         ConfirmAction(
             title = "开启 USB 文字增强？",
-            message = "解锁后，新复制的文字会自动同步给当前房间，包括没有标记为敏感的私人内容。请只连接信任的电脑，在 Mac 剪贴桥设置中点击「激活手机增强」。重启后需重新激活，可随时在此关闭。",
+            message = "解锁亮屏时，新复制的文字会自动同步给当前房间（遵循「跳过系统敏感内容」开关）。请只连接信任的电脑，在 Mac 剪贴桥设置中点击「激活手机增强」。同签名更新会自动重连，重启手机或手动关闭后需重新激活。开启后将关闭 Shizuku 增强。",
             action = "允许并等待激活",
             onDismiss = { confirmUsb = false },
-            onConfirm = { UsbSync.start(context) }
+            onConfirm = {
+                UsbSync.start(context)
+            }
         )
     }
 
@@ -1467,13 +1891,45 @@ private fun AdvancedSettingsPage(
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (Build.VERSION.SDK_INT >= 29) {
                         SwitchRow(
+                            title = "Shizuku 文字增强",
+                            subtitle = shizukuState.ifBlank { "免电脑无线配对（Android 11+），更新后自动恢复" },
+                            checked = shizukuEnabled,
+                            onChange = {
+                                if (it) {
+                                    confirmShizuku = true
+                                } else {
+                                    ShizukuSync.stop(context)
+                                    shizukuNotice = ""
+                                }
+                            }
+                        )
+                        if (shizukuNotice.isNotBlank() && !shizukuActive && shizukuState != shizukuNotice) {
+                            Text(
+                                shizukuNotice,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        if (shizukuEnabled && !shizukuActive) {
+                            TextButton(
+                                onClick = {
+                                    val launch = context.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
+                                    if (launch != null) context.startActivity(launch)
+                                    else Toast.makeText(context, "未检测到已安装的 Shizuku 应用", Toast.LENGTH_SHORT).show()
+                                }
+                            ) { Text("打开 Shizuku 服务") }
+                        }
+                        HorizontalDivider()
+                        SwitchRow(
                             title = "USB 文字增强",
                             subtitle = usbState.ifBlank { "用 Mac 激活，捕获不弹提示的静默复制" },
-                            checked = UsbSync.enabled,
-                            onChange = { if (it) confirmUsb = true else UsbSync.stop(context) }
+                            checked = usbEnabled,
+                            onChange = {
+                                if (it) confirmUsb = true else UsbSync.stop(context)
+                            }
                         )
                         Text(
-                            "以下情况需要重新用 Mac 激活：重启手机、更新或重装剪贴桥、手动关闭此开关、或系统终止辅助进程。",
+                            "同签名更新剪贴桥后会自动尝试重连；重启手机、手动关闭此开关或长时间断开后需重新用 Mac 激活。两类增强互斥。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1497,7 +1953,10 @@ private fun AdvancedSettingsPage(
             SettingsCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("单条同步上限", fontWeight = FontWeight.Medium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         listOf(1, 2).forEach { mb ->
                             FilterChip(
                                 selected = maxBytes == mb * 1024 * 1024,
@@ -1505,15 +1964,15 @@ private fun AdvancedSettingsPage(
                                     maxBytes = mb * 1024 * 1024
                                     store.setMaxPayloadBytes(maxBytes)
                                 },
-                                label = { Text("$mb MiB") }
+                                label = { Text("$mb MiB", maxLines = 1, softWrap = false) }
                             )
                         }
                     }
                     HorizontalDivider()
                     SwitchRow(
                         title = "后台 3 秒轮询",
-                        subtitle = if (usbState.isNotBlank() && UsbSync.active) {
-                            "USB 文字增强运行中，已暂停轮询"
+                        subtitle = if (enhancedActive) {
+                            "文字增强运行中，已暂停轮询"
                         } else {
                             "不建议开启，可能打断输入法"
                         },
@@ -1615,105 +2074,107 @@ private fun KeepAlivePage(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            SettingsCard {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("核心权限", style = MaterialTheme.typography.titleMedium)
-                    PermissionRow(
-                        title = "无障碍服务",
-                        subtitle = when {
-                            accessibilityBound -> "已绑定 · 自动识别复制与后台保活"
-                            accessibilityEnabled -> "系统开关已开，服务尚未绑定"
-                            else -> "未开启 · 点击前往系统设置启用剪贴桥"
-                        },
-                        checked = accessibilityEnabled,
-                        onChange = { openAccessibilitySettings(context) }
-                    )
-                    HorizontalDivider()
-                    PermissionRow(
-                        title = "忽略电池优化",
-                        subtitle = if (permissions.batteryIgnored) "已放行后台运行" else "未忽略，锁屏后可能被系统冻结",
-                        checked = permissions.batteryIgnored,
-                        onChange = { requestIgnoreBattery(context) }
-                    )
-                    HorizontalDivider()
-                    SwitchRow(
-                        title = "常驻通知",
-                        subtitle = "关闭时在无障碍连上后自动隐藏通知",
-                        checked = notifyEnabled && permissions.notifications,
-                        onChange = {
-                            pendingNotify = it && !Permissions.hasNotifications(context)
-                            if (pendingNotify) openNotificationSettings(context)
-                            else {
-                                notifyEnabled = it
-                                store.setNotifyEnabled(it)
-                                if (RelayService.running.value) RelayService.applyNotificationMode(context)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel("必要权限")
+                TonalSection {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        PermissionRow(
+                            title = "无障碍服务",
+                            subtitle = when {
+                                accessibilityBound -> "已连接"
+                                accessibilityEnabled -> "未绑定"
+                                else -> "未开启"
+                            },
+                            checked = accessibilityEnabled,
+                            onChange = { openAccessibilitySettings(context) }
+                        )
+                        HairlineDivider(0.dp)
+                        PermissionRow(
+                            title = "忽略电池优化",
+                            subtitle = if (permissions.batteryIgnored) "已开启" else "待优化",
+                            checked = permissions.batteryIgnored,
+                            onChange = { requestIgnoreBattery(context) }
+                        )
+                        HairlineDivider(0.dp)
+                        SwitchRow(
+                            title = "常驻通知",
+                            subtitle = null,
+                            checked = notifyEnabled && permissions.notifications,
+                            onChange = {
+                                pendingNotify = it && !Permissions.hasNotifications(context)
+                                if (pendingNotify) openNotificationSettings(context)
+                                else {
+                                    notifyEnabled = it
+                                    store.setNotifyEnabled(it)
+                                    if (RelayService.running.value) RelayService.applyNotificationMode(context)
+                                }
                             }
-                        }
-                    )
-                    SwitchRow(
-                        title = "开机自启",
-                        subtitle = "重启手机后自动恢复同步",
-                        checked = bootEnabled,
-                        onChange = {
-                            bootEnabled = it
-                            store.setBootEnabled(it)
-                        }
-                    )
+                        )
+                        HairlineDivider(0.dp)
+                        SwitchRow(
+                            title = "开机自启",
+                            subtitle = null,
+                            checked = bootEnabled,
+                            onChange = {
+                                bootEnabled = it
+                                store.setBootEnabled(it)
+                            }
+                        )
+                    }
                 }
             }
 
-            SettingsCard {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GuardOptions(store, permissions.writeSecureSettings, accessibilityBound, onRefresh, onCopy)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel("可选增强功能")
+                TonalSection {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        GuardOptions(store, permissions.writeSecureSettings, accessibilityBound, onRefresh, onCopy)
+                    }
                 }
             }
 
-            SettingsCard {
+            TonalSection {
                 NavRow(
                     if (showMore) "收起更多选项与排查" else "更多可选权限与排查",
-                    "悬浮窗兜底、通知使用权与受限制设置说明"
+                    "悬浮窗 · 通知使用权 · 受限设置"
                 ) { showMore = !showMore }
             }
 
             AnimatedVisibility(showMore) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SettingsCard {
+                    TonalSection {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             PermissionRow(
                                 title = "悬浮窗权限（兜底）",
-                                subtitle = if (!permissions.overlay && accessibilityBound) {
-                                    "无障碍已接管读取，开启后可用于异常兜底"
-                                } else {
-                                    "允许在无障碍未就绪时后台读取剪贴板"
-                                },
+                                subtitle = if (permissions.overlay) "已开启" else "未开启",
                                 checked = permissions.overlay,
                                 onChange = { openOverlaySettings(context) }
                             )
-                            HorizontalDivider()
+                            HairlineDivider(0.dp)
                             PermissionRow(
                                 title = "通知使用权（可选）",
-                                subtitle = "仅在需要辅助恢复后台服务时开启",
+                                subtitle = if (permissions.notificationListener) "已开启" else "未开启",
                                 checked = permissions.notificationListener,
                                 onChange = { openNotificationListenerSettings(context) }
                             )
-                            HorizontalDivider()
-                            TextButton(onClick = { showA11yHelp = !showA11yHelp }) {
+                            HairlineDivider(0.dp)
+                            TextButton(onClick = { showA11yHelp = !showA11yHelp }, modifier = Modifier.heightIn(min = 48.dp)) {
                                 Text(if (showA11yHelp) "收起受限制设置说明" else "无障碍开关点开又自己关掉？")
                             }
                             if (showA11yHelp) {
                                 Text(
-                                    "设置 → 应用 → 剪贴桥 → 右上角 ⋮ → 允许受限制的设置，再回来开启。",
+                                    "设置 → 应用 → 剪贴桥 → 右上角 ⋮ → 允许受限制的设置。",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 OutlinedButton(
                                     onClick = { openAppDetails(context) },
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                                 ) { Text("打开应用详情页") }
                             }
                         }
                     }
-                    TextButton(onClick = onRefresh) { Text("刷新权限状态") }
+                    TextButton(onClick = onRefresh, modifier = Modifier.heightIn(min = 48.dp)) { Text("刷新权限状态") }
                 }
             }
         }
@@ -1779,7 +2240,7 @@ private fun QuickSettingsPage(onBack: () -> Unit) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("说明", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "点按立即同步，长按打开剪贴桥。也可以在控制中心的编辑页管理磁贴。",
+                        "点按显示轻量发送卡片（自动读取或点按钮发送），长按打开剪贴桥。也可以在控制中心的编辑页管理磁贴。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1803,9 +2264,28 @@ private fun RunLogsContent(logs: List<String>, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var tick by remember { mutableIntStateOf(0) }
     var confirmClear by remember { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var level by rememberSaveable { mutableStateOf("全部") }
+    var autoScroll by rememberSaveable { mutableStateOf(true) }
     val scroll = rememberScrollState()
-    LaunchedEffect(logs.size, tick) {
-        scroll.animateScrollTo(scroll.maxValue)
+
+    val filtered = remember(logs, query, level) {
+        logs.filter { line ->
+            val isError = line.contains("失败") || line.contains("错误") || line.contains("异常") || line.contains("ERROR")
+            val isWarn = !isError && (line.contains("警告") || line.contains("重试") || line.contains("超时") || line.contains("未开启") || line.contains("WARN"))
+            val matchLevel = when (level) {
+                "错误" -> isError
+                "警告" -> isWarn
+                "正常" -> !isError && !isWarn
+                else -> true
+            }
+            val matchQuery = query.isBlank() || line.contains(query, ignoreCase = true)
+            matchLevel && matchQuery
+        }
+    }
+
+    LaunchedEffect(filtered.size, tick, autoScroll) {
+        if (autoScroll) scroll.animateScrollTo(scroll.maxValue)
     }
     Column(
         modifier
@@ -1813,48 +2293,97 @@ private fun RunLogsContent(logs: List<String>, modifier: Modifier = Modifier) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text(
-            logs.size.toString() + "/200",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = { Text("搜索日志") },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
         )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf("全部", "正常", "警告", "错误").forEach { item ->
+                    FilterChip(
+                        selected = level == item,
+                        onClick = { level = item },
+                        label = { Text(item, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false) }
+                    )
+                }
+            }
+            Text(
+                "${filtered.size}/${logs.size}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
         Box(
             Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
-                .padding(8.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(14.dp))
+                .padding(12.dp)
         ) {
-            if (logs.isEmpty()) {
-                Text("暂无日志", style = MaterialTheme.typography.bodySmall)
+            if (filtered.isEmpty()) {
+                Text(
+                    if (logs.isEmpty()) "暂无日志" else "没有匹配的日志",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             } else {
-                Column(Modifier.verticalScroll(scroll)) {
-                    logs.forEach { line ->
+                Column(Modifier.verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    filtered.forEach { line ->
+                        val isError = line.contains("失败") || line.contains("错误") || line.contains("异常") || line.contains("ERROR")
+                        val isWarn = !isError && (line.contains("警告") || line.contains("重试") || line.contains("超时") || line.contains("未开启") || line.contains("WARN"))
+                        val lineColor = when {
+                            isError -> MaterialTheme.colorScheme.error
+                            isWarn -> MaterialTheme.colorScheme.tertiary
+                            else -> MaterialTheme.colorScheme.onSurface
+                        }
                         Text(
                             line,
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 10.5.sp,
-                            lineHeight = 14.sp
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            color = lineColor
                         )
                     }
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(
+                selected = autoScroll,
+                onClick = { autoScroll = !autoScroll },
+                label = { Text("自动滚动", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false) }
+            )
             OutlinedButton(
                 onClick = {
-                    copyToClipboard(context, logs.joinToString("\n"))
+                    copyToClipboard(context, filtered.joinToString("\n"))
                     tick++
                 },
-                modifier = Modifier.weight(1f),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 10.dp)
             ) { ButtonLabel("复制全部") }
             OutlinedButton(
                 onClick = { confirmClear = true },
                 enabled = logs.isNotEmpty(),
-                modifier = Modifier.weight(1f),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-            ) { ButtonLabel("清空日志") }
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 10.dp)
+            ) { ButtonLabel("清空") }
         }
     }
     if (confirmClear) {
@@ -2128,7 +2657,7 @@ private fun ChangelogPage(onBack: () -> Unit) {
 }
 
 @Composable
-private fun ConfirmAction(
+internal fun ConfirmAction(
     title: String,
     message: String,
     action: String,
@@ -2152,18 +2681,23 @@ private fun ConfirmAction(
 @Composable
 internal fun SwitchRow(
     title: String,
-    subtitle: String,
+    subtitle: String?,
     checked: Boolean,
     onChange: (Boolean) -> Unit
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 17.sp)
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+    Row(
+        modifier = Modifier.heightIn(min = 52.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
         Switch(checked = checked, onCheckedChange = onChange)
     }
@@ -2172,21 +2706,29 @@ internal fun SwitchRow(
 @Composable
 private fun PermissionRow(
     title: String,
-    subtitle: String,
+    subtitle: String?,
     checked: Boolean,
     onChange: (Boolean) -> Unit
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 17.sp)
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+    Row(
+        modifier = Modifier.heightIn(min = 56.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (checked) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
-        TextButton(onClick = { onChange(!checked) }) {
-            Text(if (checked) "已授权 ›" else "去设置 ›")
+        TextButton(
+            onClick = { onChange(!checked) },
+            modifier = Modifier.heightIn(min = 48.dp)
+        ) {
+            Text(if (checked) "已开启 ›" else "去设置 ›", style = MaterialTheme.typography.labelLarge)
         }
     }
 }
@@ -2495,7 +3037,34 @@ private fun RoomPage(
         }
     }
 
-    PageScaffold("房间与设备", onBack) { modifier ->
+    var showRoomMenu by remember { mutableStateOf(false) }
+    val roomIsAdmin = info?.let(::isAdmin) == true
+
+    PageScaffold(
+        title = "房间与设备",
+        onBack = onBack,
+        actions = {
+            if (roomIsAdmin) {
+                Box {
+                    IconButton(onClick = { showRoomMenu = true }, modifier = Modifier.size(48.dp)) {
+                        MoreVertIcon(MaterialTheme.colorScheme.onSurface)
+                    }
+                    DropdownMenu(
+                        expanded = showRoomMenu,
+                        onDismissRequest = { showRoomMenu = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("解散房间", color = MaterialTheme.colorScheme.error) },
+                            onClick = {
+                                showRoomMenu = false
+                                confirmDissolve = true
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    ) { modifier ->
         Column(
             modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -2605,15 +3174,29 @@ private fun RoomPage(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
+                                val memberDevice = member.getString("device")
+                                val likelyLaptop = memberDevice.contains("mac", ignoreCase = true) ||
+                                    memberDevice.contains("pc", ignoreCase = true) ||
+                                    memberDevice.contains("win", ignoreCase = true) ||
+                                    memberDevice.contains("linux", ignoreCase = true) ||
+                                    memberDevice.contains("book", ignoreCase = true)
                                 Box(
                                     modifier = Modifier
-                                        .size(10.dp)
-                                        .clip(CircleShape)
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(10.dp))
                                         .background(
-                                            if (isOnline) MaterialTheme.colorScheme.secondary
-                                            else MaterialTheme.colorScheme.outlineVariant
-                                        )
-                                )
+                                            if (isOnline) MaterialTheme.colorScheme.primaryContainer
+                                            else MaterialTheme.colorScheme.surfaceContainerHigh
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    LinearDeviceIcon(
+                                        isLaptop = likelyLaptop,
+                                        tint = if (isOnline) MaterialTheme.colorScheme.onPrimaryContainer
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        iconSize = 20.dp
+                                    )
+                                }
                                 Column(
                                     modifier = Modifier.weight(1f),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -2668,46 +3251,27 @@ private fun RoomPage(
                     }
                 }
 
-                // 3. 房间管理操作卡片
-                Text(
-                    "房间管理",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                SettingsCard(Modifier.fillMaxWidth()) {
+                // 3. 房间管理操作（解散房间已收纳至右上角 ⋮ 菜单）
+                TonalSection(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            "管理员可解散房间，解散后所有设备会断开同步。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                         if (rows.size == 1) {
                             Text(
-                                "当前仅剩本机，连续离线 30 天后房间会自动清理。",
+                                "仅剩本机，连续离线 30 天后房间自动清理。",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedButton(
-                                enabled = !busy,
-                                onClick = { confirmRemoval = self to "" },
-                                modifier = Modifier.weight(1f),
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-                            ) { ButtonLabel("退出房间") }
-                            if (admin) {
-                                OutlinedButton(
-                                    enabled = !busy,
-                                    onClick = { confirmDissolve = true },
-                                    modifier = Modifier.weight(1f),
-                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-                                ) {
-                                    ButtonLabel("解散房间", color = MaterialTheme.colorScheme.error)
-                                }
-                            }
+                        OutlinedButton(
+                            enabled = !busy,
+                            onClick = { confirmRemoval = self to "" },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        ) { ButtonLabel("退出房间") }
+                        if (admin) {
+                            Text(
+                                "解散房间请点击右上角 ⋮ 菜单",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -2997,9 +3561,12 @@ private fun FaultLogContent(store: ConfigStore, modifier: Modifier = Modifier) {
         }
     }
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = !room, onClick = { room = false }, label = { Text("本机") })
-            FilterChip(selected = room, onClick = { room = true }, label = { Text("当前房间") })
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(selected = !room, onClick = { room = false }, label = { Text("本机", maxLines = 1, softWrap = false) })
+            FilterChip(selected = room, onClick = { room = true }, label = { Text("当前房间", maxLines = 1, softWrap = false) })
         }
         Text("房间成员可查看设备名和故障码。导出文件也包含显示的设备名。", style = MaterialTheme.typography.bodySmall)
         if (busy) Text("正在读取…")

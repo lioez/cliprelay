@@ -75,10 +75,13 @@ class ClipboardWatcher(
         startBackgroundPoller()
     }
 
-    fun stop() {
+    fun stop(stopEnhancements: Boolean = true) {
         if (active === this) active = null
         running = false
-        if (UsbSync.enabled) UsbSync.stop(context)
+        if (stopEnhancements) {
+            if (UsbSync.enabled) UsbSync.stop(context)
+            if (ShizukuSync.active) ShizukuSync.pauseSession(context)
+        }
         clipboard.removePrimaryClipListener(clipListener)
         fallbackPoller?.cancel()
         logcat?.destroy()
@@ -196,7 +199,7 @@ class ClipboardWatcher(
     }
 
     private fun trigger(source: String) {
-        if (UsbSync.active) return
+        if (enhancedActive()) return
         val now = SystemClock.elapsedRealtime()
         if (now - lastTriggerAt < 250) return
         lastTriggerAt = now
@@ -211,10 +214,14 @@ class ClipboardWatcher(
     }
 
     private fun readOnce(source: String) {
-        val snapshot = clipboard.read()
-        if (snapshot != null) {
-            handle(snapshot, source)
-            return
+        when (val captured = clipboard.captureFocused()) {
+            is FocusedClip.Ready -> { handle(captured.snapshot, source); return }
+            is FocusedClip.PendingImage -> {
+                clipboard.finishImageCapture(captured.stream, captured.mime)?.let { handle(it, source) }
+                return
+            }
+            FocusedClip.SkippedSensitive -> return
+            null -> Unit
         }
         if (source != "logcat" && source != "listener") return
         val now = SystemClock.elapsedRealtime()
@@ -258,7 +265,7 @@ class ClipboardWatcher(
             while (running && isActive) {
                 delay(3000)
                 if (!running) break
-                if (UsbSync.active || !store.backgroundPollEnabled()) continue
+                if (enhancedActive() || !store.backgroundPollEnabled()) continue
                 if (AppVisibility.foreground) continue
                 if (!screenInteractive()) continue
                 if (!overlay.available()) continue
@@ -267,12 +274,21 @@ class ClipboardWatcher(
 
                 // Direct read first: with READ_CLIPBOARD appop this works in
                 // background without stealing focus.
-                val direct = clipboard.read()
-                if (direct != null) {
-                    if (direct.hash != lastSeenHash) {
-                        mutex.withLock { handle(direct, "直读") }
+                when (val captured = clipboard.captureFocused()) {
+                    is FocusedClip.Ready -> {
+                        if (captured.snapshot.hash != lastSeenHash) {
+                            mutex.withLock { handle(captured.snapshot, "直读") }
+                        }
+                        continue
                     }
-                    continue
+                    is FocusedClip.PendingImage -> {
+                        clipboard.finishImageCapture(captured.stream, captured.mime)?.let { snap ->
+                            if (snap.hash != lastSeenHash) mutex.withLock { handle(snap, "直读") }
+                        }
+                        continue
+                    }
+                    FocusedClip.SkippedSensitive -> continue
+                    null -> Unit
                 }
                 if (!PollingGate.canPoll()) continue
                 if (RelayA11yService.isEditingActive()) continue
@@ -296,7 +312,7 @@ class ClipboardWatcher(
 
     /** Called from RelayA11yService when a Copy/Cut click is observed. */
     fun onCopyAction(label: String) {
-        if (UsbSync.active) return
+        if (enhancedActive()) return
         if (!running) return
         val now = SystemClock.elapsedRealtime()
         if (now - lastCopyActionAt < 2000) return
@@ -305,11 +321,22 @@ class ClipboardWatcher(
         keepAliveLog("[触发] 检测到复制动作，尝试读取")
         scope.launch {
             delay(250)
-            val direct = clipboard.read()
-            if (direct != null) {
-                keepAliveLog("[触发] 复制动作 → 读取=" + describe(direct))
-                mutex.withLock { handle(direct, "复制动作") }
-                return@launch
+            when (val captured = clipboard.captureFocused()) {
+                is FocusedClip.Ready -> {
+                    keepAliveLog("[触发] 复制动作 → 读取=" + describe(captured.snapshot))
+                    mutex.withLock { handle(captured.snapshot, "复制动作") }
+                    return@launch
+                }
+                is FocusedClip.PendingImage -> {
+                    val snap = clipboard.finishImageCapture(captured.stream, captured.mime)
+                    if (snap != null) {
+                        keepAliveLog("[触发] 复制动作 → 读取=" + describe(snap))
+                        mutex.withLock { handle(snap, "复制动作") }
+                    }
+                    return@launch
+                }
+                FocusedClip.SkippedSensitive -> return@launch
+                null -> Unit
             }
             if (!overlay.available()) {
                 keepAliveLog("[触发] 抢读失败：没有悬浮窗权限")
@@ -327,23 +354,42 @@ class ClipboardWatcher(
         }
     }
 
-    fun tryFocusedTileSync(onDone: (Boolean) -> Unit) {
+    fun tryFocusedTileSync(onDone: (TileSyncResult) -> Unit) {
+        if (RelayState.state.value.paused) {
+            Handler(Looper.getMainLooper()).post { onDone(TileSyncResult.Paused) }
+            return
+        }
         scope.launch {
-            val snapshot = clipboard.read()
-            if (snapshot != null) {
-                mutex.withLock { deliverForce(snapshot, "tile") }
+            val result = when (val captured = clipboard.captureFocused()) {
+                is FocusedClip.Ready -> {
+                    mutex.withLock { deliverForce(captured.snapshot, "tile") }
+                    TileSyncResult.Sent
+                }
+                is FocusedClip.PendingImage -> {
+                    val snap = clipboard.finishImageCapture(captured.stream, captured.mime)
+                    if (snap != null) {
+                        mutex.withLock { deliverForce(snap, "tile") }
+                        TileSyncResult.Sent
+                    } else {
+                        TileSyncResult.Unavailable
+                    }
+                }
+                FocusedClip.SkippedSensitive -> TileSyncResult.SensitiveSkipped
+                null -> TileSyncResult.Unavailable
             }
-            Handler(Looper.getMainLooper()).post { onDone(snapshot != null) }
+            Handler(Looper.getMainLooper()).post { onDone(result) }
         }
     }
 
     fun tryTileSync(onUnavailable: () -> Unit) {
+        if (RelayState.state.value.paused) return
         scope.launch {
-            val snapshot = clipboard.read()
-            if (snapshot == null) {
-                Handler(Looper.getMainLooper()).post { onUnavailable() }
-            } else {
-                mutex.withLock { deliverForce(snapshot, "tile") }
+            when (val captured = clipboard.captureFocused()) {
+                is FocusedClip.Ready -> mutex.withLock { deliverForce(captured.snapshot, "tile") }
+                is FocusedClip.PendingImage -> clipboard.finishImageCapture(captured.stream, captured.mime)
+                    ?.let { mutex.withLock { deliverForce(it, "tile") } }
+                FocusedClip.SkippedSensitive -> Unit
+                null -> Handler(Looper.getMainLooper()).post { onUnavailable() }
             }
         }
     }
@@ -356,11 +402,25 @@ class ClipboardWatcher(
         }
         val label = tagFor(source)
         scope.launch {
-            val direct = clipboard.read()
-            if (direct != null) {
-                keepAliveLog(label + "：已读取 " + describe(direct))
-                deliverForce(direct, source)
-                return@launch
+            when (val captured = clipboard.captureFocused()) {
+                is FocusedClip.Ready -> {
+                    keepAliveLog(label + "：已读取 " + describe(captured.snapshot))
+                    deliverForce(captured.snapshot, source)
+                    return@launch
+                }
+                is FocusedClip.PendingImage -> {
+                    val snap = clipboard.finishImageCapture(captured.stream, captured.mime)
+                    if (snap != null) {
+                        keepAliveLog(label + "：已读取 " + describe(snap))
+                        deliverForce(snap, source)
+                    }
+                    return@launch
+                }
+                FocusedClip.SkippedSensitive -> {
+                    keepAliveLog(label + "：已跳过系统标记为敏感的内容")
+                    return@launch
+                }
+                null -> Unit
             }
             if (!overlay.available()) {
                 keepAliveLog(label + "：读取失败（没有悬浮窗权限）")
@@ -398,47 +458,57 @@ class ClipboardWatcher(
         @Volatile
         private var active: ClipboardWatcher? = null
 
-        suspend fun usbText(text: String) {
+        fun enhancedActive(): Boolean = UsbSync.active || ShizukuSync.active
+
+        suspend fun enhancedText(text: String, source: String) {
             val watcher = active ?: return
             val snapshot = ClipSnapshot(ClipSnapshot.Kind.TEXT, text, null, 0, 0, ClipboardIO.hashText(text))
             watcher.mutex.withLock {
-                if (watcher.running && UsbSync.active && !RelayState.state.value.paused)
-                    watcher.handle(snapshot, "USB 文字增强")
+                if (watcher.running && enhancedActive() && !RelayState.state.value.paused)
+                    watcher.handle(snapshot, source)
             }
         }
 
-        fun usbImage() {
+        fun enhancedImage(source: String) {
             val watcher = active ?: return
             if (RelayState.state.value.paused || watcher.clipboard.wroteRecently()) return
             watcher.scope.launch {
                 val direct = watcher.clipboard.read()
                 if (direct?.kind == ClipSnapshot.Kind.IMAGE) {
-                    watcher.mutex.withLock { watcher.handle(direct, "USB 图片") }
+                    watcher.mutex.withLock { watcher.handle(direct, source) }
                     return@launch
                 }
                 if (!watcher.overlay.available()) {
-                    LogBus.log("[USB 图片] 检测到图片复制，但无悬浮窗权限，可用系统“分享→剪贴桥”发送")
+                    LogBus.log("[$source] 检测到图片复制，但无悬浮窗权限，可用系统“分享→剪贴桥”发送")
                     return@launch
                 }
                 watcher.overlay.read { snapshot ->
                     if (snapshot?.kind == ClipSnapshot.Kind.IMAGE) {
                         watcher.scope.launch {
-                            watcher.mutex.withLock { watcher.handle(snapshot, "USB 图片") }
+                            watcher.mutex.withLock { watcher.handle(snapshot, source) }
                         }
                     } else {
-                        LogBus.log("[USB 图片] 未能读取剪贴板图片（部分应用限制后台读取，可用系统“分享→剪贴桥”发送）")
+                        LogBus.log("[$source] 未能读取剪贴板图片（部分应用限制后台读取，可用系统“分享→剪贴桥”发送）")
                     }
                 }
             }
         }
 
+        suspend fun usbText(text: String) = enhancedText(text, "USB 文字增强")
+
+        fun usbImage() = enhancedImage("USB 图片")
+
         fun triggerCopyAction(label: String) {
             active?.onCopyAction(label)
         }
 
-        fun tryFocusedTileSync(onDone: (Boolean) -> Unit) {
+        fun tryFocusedTileSync(onDone: (TileSyncResult) -> Unit) {
             val watcher = active
-            if (watcher == null) onDone(false) else watcher.tryFocusedTileSync(onDone)
+            if (watcher == null) {
+                onDone(if (RelayService.running.value) TileSyncResult.Initializing else TileSyncResult.Unavailable)
+            } else {
+                watcher.tryFocusedTileSync(onDone)
+            }
         }
 
         fun tryTileSync(onUnavailable: () -> Unit) {

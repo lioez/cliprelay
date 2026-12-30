@@ -195,7 +195,7 @@ internal object AppUpdates {
         .callTimeout(10, TimeUnit.MINUTES)
         .followRedirects(true)
         .build()
-    private val versionPattern = Regex("v?(\\d+)\\.(\\d+)\\.(\\d+)(?:\\+(\\d+))?")
+    private val versionPattern = Regex("v?(\\d+)\\.(\\d+)\\.(\\d+)(?:-beta\\.(\\d+))?(?:\\+(\\d+))?")
 
     suspend fun checkAll(
         currentVersion: String,
@@ -666,18 +666,24 @@ internal object AppUpdates {
         for (index in 0..2) {
             if (next.core[index] != installed.core[index]) return next.core[index] > installed.core[index]
         }
+        if (next.beta != installed.beta) {
+            if (next.beta == null) return true
+            if (installed.beta == null) return false
+            return next.beta > installed.beta
+        }
         if (next.build != null && installed.build != null) {
             return next.build > installed.build
         }
         return false
     }
 
-    private data class ParsedVersion(val core: List<Int>, val build: Int?)
+    private data class ParsedVersion(val core: List<Int>, val beta: Int?, val build: Int?)
 
     private fun parseVersion(value: String): ParsedVersion? {
         val match = versionPattern.matchEntire(value.trim()) ?: return null
         val core = match.groupValues.subList(1, 4).map(String::toInt)
-        val build = match.groupValues[4].takeIf { it.isNotEmpty() }?.toInt()
-        return ParsedVersion(core, build)
+        val beta = match.groupValues[4].takeIf { it.isNotEmpty() }?.toInt()
+        val build = match.groupValues[5].takeIf { it.isNotEmpty() }?.toInt()
+        return ParsedVersion(core, beta, build)
     }
 }

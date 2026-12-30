@@ -212,11 +212,22 @@ class ConfigStore(context: Context) {
 
     var lastEnabled: Boolean
         get() = prefs.getBoolean("lastEnabled", false) && (bootEnabled() ||
-            prefs.getInt("enabledBoot", -1) == android.provider.Settings.Global.getInt(appContext.contentResolver, "boot_count", -2))
+            UsbProtocol.isSameBoot(prefs.getInt("enabledBoot", -1), currentBootCount()))
         set(value) {
-            prefs.edit().putBoolean("lastEnabled", value).putInt("enabledBoot",
-                android.provider.Settings.Global.getInt(appContext.contentResolver, "boot_count", -2)).apply()
+            prefs.edit().putBoolean("lastEnabled", value).putInt("enabledBoot", currentBootCount()).apply()
         }
+
+    var paused: Boolean
+        get() = prefs.getBoolean(KEY_PAUSED, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_PAUSED, value).apply()
+        }
+
+    fun currentBootCount(): Int = try {
+        android.provider.Settings.Global.getInt(appContext.contentResolver, "boot_count", -2)
+    } catch (_: Throwable) {
+        -2
+    }
 
     /**
      * Persistent notification / foreground service. Default: off when an
@@ -248,6 +259,13 @@ class ConfigStore(context: Context) {
         prefs.edit().putBoolean(KEY_IMAGES, enabled).apply()
     }
 
+    /** Unified switch shared by ordinary, Shizuku, and USB channels. Defaults to true. */
+    fun skipSensitiveEnabled(): Boolean = prefs.getBoolean(KEY_SKIP_SENSITIVE, true)
+
+    fun setSkipSensitiveEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SKIP_SENSITIVE, enabled).apply()
+    }
+
     fun maxPayloadBytes(): Int = prefs.getInt(KEY_MAX_BYTES, 2 * 1024 * 1024).coerceIn(1, 2 * 1024 * 1024)
 
     fun setMaxPayloadBytes(bytes: Int) {
@@ -266,13 +284,39 @@ class ConfigStore(context: Context) {
             prefs.edit().putString(KEY_IGNORED_UPDATE, value.trim()).apply()
         }
 
+    var themeMode: ThemeMode
+        get() = ThemeMode.fromKey(prefs.getString(KEY_THEME_MODE, null))
+        set(value) {
+            prefs.edit().putString(KEY_THEME_MODE, value.key).apply()
+            ThemeState.updateMode(value)
+        }
+
+    var dynamicColorEnabled: Boolean
+        get() = prefs.getBoolean(KEY_DYNAMIC_COLOR, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_DYNAMIC_COLOR, value).apply()
+            ThemeState.updateDynamicColor(value)
+        }
+
+    var appPalette: AppPalette
+        get() = AppPalette.fromKey(prefs.getString(KEY_APP_PALETTE, null))
+        set(value) {
+            prefs.edit().putString(KEY_APP_PALETTE, value.key).apply()
+            ThemeState.updatePalette(value)
+        }
+
     companion object {
         private const val KEY_NOTIFY = "notifyEnabled"
         private const val KEY_BG_POLL = "bgPollEnabled"
         private const val KEY_IMAGES = "imagesEnabled"
+        private const val KEY_SKIP_SENSITIVE = "skipSensitive"
+        private const val KEY_PAUSED = "paused"
         private const val KEY_MAX_BYTES = "maxPayloadBytes"
         private const val KEY_BOOT = "bootEnabled"
         private const val KEY_IGNORED_UPDATE = "ignoredUpdateVersion"
+        private const val KEY_THEME_MODE = "themeMode"
+        private const val KEY_DYNAMIC_COLOR = "dynamicColor"
+        private const val KEY_APP_PALETTE = "appPalette"
 
         fun defaultDevice(): String {
             val model = Build.MODEL ?: ""

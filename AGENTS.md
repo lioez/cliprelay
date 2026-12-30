@@ -132,3 +132,12 @@ cargo zigbuild --release --target x86_64-unknown-linux-musl -p cliprelay-server
 ## 部署
 
 通用部署步骤见 [docs/deploy.md](docs/deploy.md)。本机部署细节放在 Git 忽略的 `AGENTS.local.md`。
+
+## Android 未发布版本安装
+给用户手机安装未发布的构建统一用 `android/install-beta.py`，先用 `--plan` 确认。每次新安装必须递增 beta 序号及 versionCode。正式版规则见 docs/decisions.md §23。安装前核对正在使用的增强和插件，覆盖后恢复并验证。
+
+## 端侧真机验收与 macOS 窗口红线
+
+执行 Android/macOS 打包、真机验收或窗口/菜单栏排障时，先加载 `.agents/skills/cliprelay-device-qa/SKILL.md`：
+- macOS 纯 AppKit 入口须保留 `NSApp.mainMenu` 与标准原生标题栏（禁 `fullSizeContentView + 透明标题栏 + NavigationSplitView` 组合以免拖不动）；排查日志用 `/usr/bin/log`。
+- Android 真机验收优先用 `screencap` 定位，避免 `uiautomator dump` 短暂解绑无障碍服务引发坐标错位。

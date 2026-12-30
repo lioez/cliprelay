@@ -27,14 +27,9 @@ class BootReceiver : BroadcastReceiver() {
             return
         }
         lastStartAt = now
-        try {
-            val started = RelayService.start(context)
-            LogBus.log("开机：启动结果=" + started)
-            if (!started) KeepAlive.scheduleRestart(context, 30_000)
-        } catch (t: Throwable) {
-            LogBus.log("开机启动失败：" + t.javaClass.simpleName)
-            KeepAlive.scheduleRestart(context, 30_000)
-        }
+        val started = RelayService.restoreFromSystemBroadcast(context, "boot")
+        LogBus.log("开机：启动结果=" + started)
+        if (!started) KeepAlive.scheduleRestart(context, 30_000)
     }
 
     companion object {

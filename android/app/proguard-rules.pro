@@ -6,6 +6,11 @@
 -keep class com.loez.cliprelay.GuardGrant { *; }
 -keep class com.loez.cliprelay.IGuardGrant { *; }
 -keep class com.loez.cliprelay.IGuardGrant$** { *; }
+-keep class com.loez.cliprelay.ShizukuClipService { *; }
+-keep class com.loez.cliprelay.IShizukuClipMonitor { *; }
+-keep class com.loez.cliprelay.IShizukuClipMonitor$** { *; }
+-keep class com.loez.cliprelay.IShizukuClipSink { *; }
+-keep class com.loez.cliprelay.IShizukuClipSink$** { *; }
 -keep class rikka.shizuku.** { *; }
 -keep class moe.shizuku.** { *; }
 -dontwarn rikka.shizuku.**
@@ -21,3 +26,4 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.openjsse.**
 -dontwarn org.bouncycastle.jsse.**
+-keep class com.loez.cliprelay.NetworkProbe { public static void main(java.lang.String[]); }

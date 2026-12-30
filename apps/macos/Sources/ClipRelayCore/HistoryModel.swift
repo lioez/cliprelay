@@ -143,7 +143,7 @@ public enum HistoryFormatter {
         return flat.isEmpty ? "(空)" : flat
     }
 
-    static func truncate(_ text: String, limit: Int) -> String {
+    public static func truncate(_ text: String, limit: Int) -> String {
         let flat = text
             .replacingOccurrences(of: "\n", with: " ")
             .replacingOccurrences(of: "\r", with: " ")
@@ -152,7 +152,7 @@ public enum HistoryFormatter {
         return String(flat.prefix(limit)) + "…"
     }
 
-    static func bytesLabel(_ bytes: Int) -> String {
+    public static func bytesLabel(_ bytes: Int) -> String {
         if bytes >= 1024 * 1024 {
             return String(format: "%.1f MB", Double(bytes) / 1_048_576.0)
         }

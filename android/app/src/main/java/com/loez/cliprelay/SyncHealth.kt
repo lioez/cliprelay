@@ -40,7 +40,8 @@ data class SyncHealthInput(
     val bootEnabled: Boolean,
     val notificationsGranted: Boolean,
     val overlayGranted: Boolean,
-    val usbEnhancedActive: Boolean
+    val usbEnhancedActive: Boolean,
+    val shizukuEnhancedActive: Boolean = false
 )
 
 data class SyncHealthReport(
@@ -253,20 +254,26 @@ object SyncHealthEvaluator {
             )
         }
 
-        // 8. USB text enhancement (+4%, caps total at 99%)
-        if (input.usbEnhancedActive) {
+        // 8. Shizuku / USB text enhancement (+4%, caps total at 99%)
+        if (input.shizukuEnhancedActive || input.usbEnhancedActive) {
             score += 4
+            val label = if (input.shizukuEnhancedActive) "Shizuku 文字增强" else "USB 文字增强"
+            val detail = if (input.shizukuEnhancedActive) {
+                "已激活，可捕获静默复制，应用更新后自动恢复"
+            } else {
+                "已激活，可捕获静默复制，应用更新后自动重连"
+            }
             items += HealthCheckItem(
                 id = "usb",
-                title = "USB 文字增强",
-                detail = "已激活，可捕获不弹提示的静默复制",
+                title = label,
+                detail = detail,
                 level = HealthLevel.OK
             )
         } else {
             items += HealthCheckItem(
                 id = "usb",
-                title = "USB 文字增强",
-                detail = "未激活（可选，普通无障碍模式已覆盖大多数场景）",
+                title = "文字增强（可选）",
+                detail = "未激活（Shizuku 或 USB 增强可捕获静默复制）",
                 level = HealthLevel.OPTIONAL,
                 actionLabel = "去查看",
                 action = HealthAction.OPEN_ADVANCED

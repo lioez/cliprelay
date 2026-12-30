@@ -6,6 +6,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppUpdatesTest {
+    @Test fun betaOrdering() {
+        assertTrue(AppUpdates.isNewer("0.3.0-beta.1","0.2.15"))
+        assertTrue(AppUpdates.isNewer("0.3.0-beta.10","0.3.0-beta.9"))
+        assertTrue(AppUpdates.isNewer("v0.3.0","0.3.0-beta.10"))
+        assertFalse(AppUpdates.isNewer("v0.3.0-beta.10","0.3.0"))
+        assertFalse(AppUpdates.isNewer("0.2.15","0.3.0-beta.1"))
+    }
+
     @Test
     fun comparesStableTagsNumerically() {
         assertTrue(AppUpdates.isNewer("v0.1.10", "0.1.4"))

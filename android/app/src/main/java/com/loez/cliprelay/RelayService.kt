@@ -112,19 +112,25 @@ class RelayService : Service() {
         activeInstance = this
         store = ConfigStore(this)
         NotificationHelper.createChannel(this)
-        RelayState.setPaused(false)
+        paused = store.paused
+        RelayState.setPaused(paused)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent == null) {
-            if (store.lastEnabled) startSync() else stopSelf()
+            if (store.lastEnabled) startSync(tempForeground = false) else stopSelf()
             return if (running.value) START_STICKY else START_NOT_STICKY
         }
+        val tempFg = intent.getBooleanExtra(EXTRA_TEMP_FOREGROUND, false)
         when (intent.action) {
             UsbSync.STOP -> {
                 UsbSync.stop(this)
+                if (!running.value) stopSelf()
+            }
+            ShizukuSync.STOP -> {
+                ShizukuSync.stop(this)
                 if (!running.value) stopSelf()
             }
             ACTION_STOP -> {
@@ -148,20 +154,22 @@ class RelayService : Service() {
                     KeepAlive.ensureOverlay(this)
                     LogBus.log("[保活] 已按磁贴/指令挂载常驻悬浮窗")
                 } else {
-                    startSync()
+                    startSync(tempForeground = tempFg)
                 }
             }
-            else -> startSync()
+            else -> startSync(tempForeground = tempFg)
         }
         return if (running.value) START_STICKY else START_NOT_STICKY
     }
 
-    private fun startSync() {
+    private fun startSync(tempForeground: Boolean = false) {
         if (running.value) return
         running.value = true
         store.lastEnabled = true
+        paused = store.paused
+        RelayState.setPaused(paused)
 
-        val notify = store.notifyEnabled()
+        val notify = store.notifyEnabled() || tempForeground
         if (notify) {
             if (!Permissions.hasNotifications(this)) {
                 FaultJournal.record("notification_permission_denied")
@@ -180,6 +188,9 @@ class RelayService : Service() {
                 running.value = false
                 stopSelf()
                 return
+            }
+            if (tempForeground && !store.notifyEnabled()) {
+                stopForegroundNotification("[通知] 临时前台唤醒已完成，按设置撤掉常驻通知")
             }
         } else {
             LogBus.log("[通知] 无通知模式：本次启动不调用 startForeground")
@@ -210,6 +221,8 @@ class RelayService : Service() {
         KeepAlive.scheduleWatchdog(this)
         registerWakeSignals()
         startHealerLoop()
+        ShizukuSync.onServiceStarted(this)
+        if (!UsbSync.enabled) UsbSync.restore(this)
         launchBoot(config)
     }
 
@@ -452,6 +465,7 @@ class RelayService : Service() {
 
     private fun setPaused(value: Boolean) {
         paused = value
+        store.paused = value
         if (value) {
             pendingOutbound = null
             inFlightOutbound = null
@@ -466,7 +480,7 @@ class RelayService : Service() {
         LogBus.log("配置已更新，重建连接")
         client?.close()
         client = null
-        watcher?.stop()
+        watcher?.stop(stopEnhancements = false)
         watcher = null
         cryptoKey = null
         config = store.load()
@@ -486,7 +500,10 @@ class RelayService : Service() {
         pendingOutbound = null
         inFlightOutbound = null
         store.lastEnabled = false
+        store.paused = false
         NotificationHelper.clearGuardHint(this)
+        NetworkSession.stop()
+        ShizukuSync.pauseSession(this)
         running.value = false
         healerJob?.cancel()
         healerJob = null
@@ -496,7 +513,7 @@ class RelayService : Service() {
         }
         cancelNotification()
         KeepAlive.hideOverlay()
-        watcher?.stop()
+        watcher?.stop(stopEnhancements = true)
         watcher = null
         client?.close()
         client = null
@@ -720,10 +737,13 @@ class RelayService : Service() {
         idleSleepJob?.cancel()
         idleSleepJob = null
         KeepAlive.hideOverlay()
-        watcher?.stop()
+        watcher?.stop(stopEnhancements = false)
         watcher = null
         client?.close()
         client = null
+        NetworkSession.stop()
+        ShizukuSync.pauseSession(this)
+        if (UsbSync.enabled) UsbSync.detachForRestart(this)
         running.value = false
         scope.cancel()
         super.onDestroy()
@@ -731,6 +751,7 @@ class RelayService : Service() {
 
     companion object {
         private const val IDLE_SLEEP_DELAY_MS = 2 * 60_000L
+        const val EXTRA_TEMP_FOREGROUND = "temp_foreground"
         const val ACTION_START = "com.loez.cliprelay.action.START"
         const val ACTION_STOP = "com.loez.cliprelay.action.STOP"
         const val ACTION_PAUSE = "com.loez.cliprelay.action.PAUSE"
@@ -739,6 +760,9 @@ class RelayService : Service() {
         const val ACTION_LOG_ACCESS_GRANTED = "com.loez.cliprelay.action.LOG_ACCESS_GRANTED"
         const val ACTION_KEEPALIVE = "com.loez.cliprelay.action.KEEPALIVE"
         const val ACTION_NOTIFICATION_MODE = "com.loez.cliprelay.action.NOTIFICATION_MODE"
+
+        @Volatile
+        private var startInFlight = false
 
         val running = MutableStateFlow(false)
 
@@ -802,12 +826,28 @@ class RelayService : Service() {
             return ensureRunning(context)
         }
 
+        /**
+         * Safe entry point for BOOT_COMPLETED / MY_PACKAGE_REPLACED / Shizuku binder wakeups.
+         * Guards against Direct Boot locked storage and Android 8+ background startService restrictions.
+         */
+        fun restoreFromSystemBroadcast(context: Context, reason: String): Boolean {
+            val um = context.getSystemService(android.os.UserManager::class.java)
+            if (um != null && !um.isUserUnlocked) {
+                LogBus.log("恢复延后（$reason）：用户尚未首次解锁")
+                return false
+            }
+            val store = ConfigStore(context)
+            if (!store.lastEnabled) return false
+            if (running.value || startInFlight) return true
+            return start(context, allowTempForegroundFallback = true)
+        }
+
         fun showKeepAlive(context: Context) {
             if (!running.value) return
             send(context, ACTION_KEEPALIVE)
         }
 
-        fun start(context: Context): Boolean {
+        fun start(context: Context, allowTempForegroundFallback: Boolean = false): Boolean {
             val store = ConfigStore(context)
             val notify = store.notifyEnabled()
             if (notify && !Permissions.hasNotifications(context)) {
@@ -818,8 +858,9 @@ class RelayService : Service() {
                 LogBus.log("specialUse 前台服务权限被拒绝（appops），不启动")
                 return false
             }
+            val intent = Intent(context, RelayService::class.java).setAction(ACTION_START)
+            startInFlight = true
             return try {
-                val intent = Intent(context, RelayService::class.java).setAction(ACTION_START)
                 if (notify) {
                     ContextCompat.startForegroundService(context, intent)
                     LogBus.log("[通知] 以 startForegroundService 启动")
@@ -828,12 +869,30 @@ class RelayService : Service() {
                     LogBus.log("[通知] 以 startService 启动（无通知模式）")
                 }
                 true
+            } catch (t: IllegalStateException) {
+                if (!notify && allowTempForegroundFallback &&
+                    Permissions.hasNotifications(context) && canUseSpecialUse(context)
+                ) {
+                    return try {
+                        intent.putExtra(EXTRA_TEMP_FOREGROUND, true)
+                        ContextCompat.startForegroundService(context, intent)
+                        LogBus.log("[通知] 后台限制下改用临时 startForegroundService 唤醒")
+                        true
+                    } catch (inner: Throwable) {
+                        LogBus.log("临时前台唤醒失败：" + inner.javaClass.simpleName)
+                        false
+                    }
+                }
+                LogBus.log("启动服务失败（notify=$notify）：${t.javaClass.name} ${t.message ?: ""}")
+                false
             } catch (t: Throwable) {
                 LogBus.log(
                     "启动服务失败（notify=" + notify + "）：" +
                         t.javaClass.name + " " + (t.message ?: "")
                 )
                 false
+            } finally {
+                startInFlight = false
             }
         }
 
