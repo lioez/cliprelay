@@ -84,12 +84,6 @@ docker compose up -d --build
 curl https://你的域名/healthz           # ok
 ```
 
-### 国内服务器连不上 GitHub / 没有域名或服务器？
-
-见 [AI 部署指南 `docs/AI_DEPLOY.md`](docs/AI_DEPLOY.md)：
-- **国内服务器**：本机下载 `cliprelay-server-linux-x86_64-musl` → 校验 SHA-256 → `scp` 上传，配合 `systemd` 运行，服务器全程无需连 GitHub / Docker Hub。
-- **无域名 / 无服务器**：可在本机局域网跑 `ws://<局域网IP>:8080/ws`（手动填地址模式），或用 Cloudflare 临时隧道 / 免费容器平台跑通外网 `wss://`。
-
 ---
 
 ## 里程碑与文档

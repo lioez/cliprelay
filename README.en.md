@@ -67,8 +67,6 @@ docker compose up -d --build
 curl https://your-domain/healthz       # ok
 ```
 
-No VPS or domain? Run `cliprelay-server` locally on your LAN (`ws://<LAN-IP>:8080/ws` using manual connection settings), use a temporary Cloudflare Tunnel (`trycloudflare.com`), or deploy `deploy/Dockerfile` to a free container host.
-
 ## Status & Verification
 
 - **Ready**: Rust relay & CLI, Android V2 (rootless / Shizuku / themes / plugins), macOS V2 menu bar app, optional file transfer (off by default)
