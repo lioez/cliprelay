@@ -15,6 +15,10 @@
 
 </div>
 
+<p align="center">
+  <img src="docs/images/hero.png" alt="ClipRelay 剪贴桥主视觉" width="100%" />
+</p>
+
 ```
 ┌──────────────────────┐   sealed blob    ┌────────────────────────┐   sealed blob    ┌──────────────────┐
 │ Android (免 root)     │ ───────────────► │  cliprelay-server      │ ───────────────► │ macOS / CLI      │
@@ -45,6 +49,14 @@
 6. **轻量省资源、跨网可用**：Rust 中转二进制仅 ~3 MB，1C1G 小机器、局域网电脑、免费容器平台都能跑；文字与图片（自动转 PNG / 大图压缩）跨公网双向同步。
 7. **原生客户端体验**：macOS 一体化菜单栏应用（内置 Rust 内核，暖纸/暗苔主题，历史搜索筛选）；Android Material You 动态取色 + 9 套内置配色 + 签名声明式插件框架（如网络诊断）。
 8. **开源透明（AGPL-3.0）**：纯开源实现，不引入闭源厂商粘贴控件二进制。
+
+---
+
+## 界面预览
+
+<p align="center">
+  <img src="docs/images/android-screens.png" alt="ClipRelay Android V2 界面预览" width="100%" />
+</p>
 
 ---
 

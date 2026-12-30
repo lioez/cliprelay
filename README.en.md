@@ -15,6 +15,10 @@
 
 </div>
 
+<p align="center">
+  <img src="docs/images/hero.png" alt="ClipRelay Hero Banner" width="100%" />
+</p>
+
 ```
 ┌─────────────────────────┐   sealed blob    ┌────────────────────────┐   sealed blob    ┌──────────────────┐
 │ Android (No Root)       │ ───────────────► │  cliprelay-server      │ ───────────────► │ macOS / CLI      │
@@ -38,6 +42,12 @@ ClipRelay takes a different path: **rootless, and you keep your own keyboard**. 
 - **Tiny footprint**: The static Linux server binary (`cliprelay-server-linux-x86_64-musl`) is ~3 MB and runs easily on a cheap VPS, a home computer on LAN, or a free container host.
 - **Native apps**: Bundled macOS menu bar app (SwiftUI/AppKit + embedded Rust kernel) and Material You Android app with adaptive themes and a signed declarative plugin framework.
 - **Open source (AGPL-3.0-or-later)**: No proprietary vendor paste blobs bundled.
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/images/android-screens.png" alt="ClipRelay Android V2 Screenshots" width="100%" />
+</p>
 
 ## Let Your AI Agent Deploy It
 
