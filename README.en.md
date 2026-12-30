@@ -43,6 +43,14 @@ ClipRelay takes a different path: **rootless, and you keep your own keyboard**. 
 
 ## Screenshots
 
+**macOS**
+
+<p align="center">
+  <img src="docs/images/screen-macos.png" width="760" alt="ClipRelay macOS Window" />
+</p>
+
+**Android**
+
 | Home · Connected | Settings · Sensitive Filter | Themes · 9 Palettes |
 | :---: | :---: | :---: |
 | <img src="docs/images/screen-home.png" width="240" alt="Home" /> | <img src="docs/images/screen-settings.png" width="240" alt="Settings" /> | <img src="docs/images/screen-theme.png" width="240" alt="Themes" /> |

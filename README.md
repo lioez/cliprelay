@@ -52,6 +52,14 @@
 
 ## 界面预览
 
+**macOS 客户端**
+
+<p align="center">
+  <img src="docs/images/screen-macos.png" width="760" alt="ClipRelay macOS 主窗口" />
+</p>
+
+**Android 客户端**
+
 | 首页 · 已连接 | 设置 · 敏感内容保护 | 外观与主题 · 9 套配色 |
 | :---: | :---: | :---: |
 | <img src="docs/images/screen-home.png" width="240" alt="首页" /> | <img src="docs/images/screen-settings.png" width="240" alt="设置" /> | <img src="docs/images/screen-theme.png" width="240" alt="外观与主题" /> |
