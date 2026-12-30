@@ -73,7 +73,7 @@ curl -fsS "https://<用户域名>/healthz"   # 期望输出: ok
 
 适用：只想在家里 / 公司同一 Wi-Fi 下同步，不想买域名或 VPS。
 
-1. 在用户电脑上运行 `cliprelay-server`（监听 `0.0.0.0:8080`；macOS/Linux 可从源码 `cargo run --release -p cliprelay-server`）。
+1. 在用户电脑上运行 `cliprelay-server`（监听 `0.0.0.0:8080`；macOS/Linux 在可信局域网内可从源码运行 `CLIPRELAY_BIND=0.0.0.0 cargo run --release -p cliprelay-server`）。
 2. 放行本机防火墙对 `8080` 端口的局域网入站连接。
 3. 客户端使用 **「旧版连接设置」** 手动填入：
    - 服务器地址：`ws://<电脑局域网IP>:8080/ws`

@@ -4,8 +4,9 @@
 
 # ClipRelay
 
-**Self-hosted, end-to-end encrypted, zero-disk clipboard sync across macOS and rootless Android**  
-*Keep your favorite keyboard · Optional Shizuku / USB enhancement · Tiny Rust WebSocket relay*
+**Copy on Android, paste on your Mac, and vice versa.**
+
+Self-hosted · End-to-end encrypted · No root or keyboard change required
 
 [![Release](https://img.shields.io/github/v/release/lioez/cliprelay)](https://github.com/lioez/cliprelay/releases)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
@@ -17,13 +18,13 @@
 
 </div>
 
-```
-┌─────────────────────────┐   sealed blob    ┌────────────────────────┐   sealed blob    ┌──────────────────┐
-│ Android (No Root)       │ ───────────────► │  cliprelay-server      │ ───────────────► │ macOS / CLI      │
-│ Keep your own keyboard  │ ◄─────────────── │  Rust WS · Zero-disk   │ ◄─────────────── │ Rust + SwiftUI   │
-└─────────────────────────┘                  └────────────────────────┘                  └──────────────────┘
-                 E2EE strictly on endpoints: Argon2id → XChaCha20-Poly1305
-```
+![Android and Mac exchanging text](docs/images/sync.gif)
+
+Mac (left) and Android emulator (right) exchanging text in Chrome, followed by both sync histories. Shown at 1.5× speed.
+
+Standard mode already supports background sync. The optional **USB text enhancement** shown here listens directly for system clipboard changes, so ClipRelay is less likely to miss text copied silently by apps. You can unplug the cable after activation from your Mac. Reactivate after restarting your phone.
+
+ A self-hosted relay is required.
 
 ## Why ClipRelay?
 
@@ -33,10 +34,10 @@ ClipRelay takes a different path: **rootless, and you keep your own keyboard**. 
 
 ### Key Highlights
 - **Keep your system keyboard**: No need to switch away from Gboard, SwiftKey, or whatever you already type with.
-- **No root or unlocked bootloader**: Safe for warranty and banking/payment apps.
+- **No root or unlocked bootloader**: Compatibility varies by device and app.
 - **Rebind without re-authorizing**: Works with `Shizuku-Next` (tested on Android 17 / OriginOS 7) and decoupled `ClipRelayUsb` so same-signed app updates reconnect automatically.
-- **Sensitive content skipped by default**: A unified **Skip sensitive content** (`IS_SENSITIVE`) toggle protects passwords and supported OTPs across both standard and enhanced channels.
-- **True E2EE & zero-disk relay**: `Argon2id` → `XChaCha20-Poly1305`. The relay only fans out ciphertext and keeps at most the latest sealed blob in memory—no accounts, no vendor cloud.
+- **Sensitive content skipped by default**: A unified **Skip sensitive content** (`IS_SENSITIVE`) toggle skips marked clips. Unmarked passwords and codes may still sync.
+- **End-to-end encryption**: `Argon2id` → `XChaCha20-Poly1305`. The relay only fans out ciphertext and keeps at most the latest sealed blob in memory—no accounts, no vendor cloud. Room metadata and diagnostic records may be stored on disk.
 - **Tiny footprint**: The static Linux server binary (`cliprelay-server-linux-x86_64-musl`) is ~3 MB and runs easily on a cheap VPS, a home computer on LAN, or a free container host.
 - **Native apps**: Bundled macOS menu bar app (SwiftUI/AppKit + embedded Rust kernel) and Material You Android app with adaptive themes and a signed declarative plugin framework.
 - **Open source (AGPL-3.0-or-later)**: No proprietary vendor paste blobs bundled.

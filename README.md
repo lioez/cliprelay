@@ -4,8 +4,9 @@
 
 # ClipRelay · 剪贴桥
 
-**自部署、端到端加密、服务端零落盘的跨设备剪贴板同步工具**  
-*macOS · 免 root Android（不换系统输入法）· Rust WebSocket 中转*
+**手机上复制，Mac 上粘贴。反过来也可以。**
+
+Android 与 macOS 之间同步文字和图片，免 Root，不用换输入法。
 
 [![Release](https://img.shields.io/github/v/release/lioez/cliprelay)](https://github.com/lioez/cliprelay/releases)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
@@ -17,38 +18,20 @@
 
 </div>
 
-```
-┌──────────────────────┐   sealed blob    ┌────────────────────────┐   sealed blob    ┌──────────────────┐
-│ Android (免 root)     │ ───────────────► │  cliprelay-server      │ ───────────────► │ macOS / CLI      │
-│ 不换输入法 · Shizuku  │ ◄─────────────── │  Rust WS · 零落盘       │ ◄─────────────── │ Rust + SwiftUI   │
-└──────────────────────┘                  └────────────────────────┘                  └──────────────────┘
-                 加解密只发生在两端：Argon2id → XChaCha20-Poly1305
-```
+![左侧 Mac、右侧 Android 模拟器，双向复制网页文字](docs/images/sync.gif)
 
----
+左侧是 Mac，右侧是 Android 模拟器。两端在网页上互相复制文字，最后可以看到各自的同步记录。动图以 1.5 倍速播放。
 
-## 为什么做这个项目？
+普通模式也能在后台自动同步。演示中开启了可选的 **USB 文字增强**，直接监听系统剪贴板变化，减少应用静默复制文字时的漏同步。用 Mac 激活后即可拔线，手机重启后需重新激活。
 
-从 Android 10 开始，系统禁止普通应用在后台直接读取剪贴板。大多数同步工具只能逼用户选一条难受的路：
+使用前需要自建中转或加入已有房间。只在同一 Wi-Fi 下用，可以在电脑上运行中转，见[部署指南的方式 C](docs/AI_DEPLOY.md)。
 
-- **Root 手机**：门槛高、影响保修与银行/支付类 App；
-- **替换默认输入法**：为了同步剪贴板，被迫放弃顺手的微信输入法 / 搜狗 / Gboard；
-- **依赖厂商云或局域网**：要么绑定同一生态/把数据上传给第三方云，要么一出家门就断开。
+## 使用前了解一下
 
-**剪贴桥选了另一条路**：**免 root、不换输入法**——常规走 **无障碍服务（`READ_LOGS` + 瞬时悬浮窗抢焦点）**，按需可选 **Shizuku（`UserService`）或解耦 USB 文字增强**，再配上零权限的 **选中文字直发（`ACTION_PROCESS_TEXT`）** 与控制中心磁贴。
-
-## 核心优点
-
-1. **不用更换系统输入法**：继续用你顺手的键盘，零打字习惯迁移成本。
-2. **无需 Root / 解锁 Bootloader**：不破坏系统完整性，不影响保修与日常金融 App。
-3. **增强通道更新免重授权**：配合 `Shizuku-Next`（兼容 Android 17 / OriginOS 7）或解耦后的 `ClipRelayUsb`，同签名更新剪贴桥后自动重连/重绑，不必每次插线。
-4. **默认保护隐私（密码/验证码防误传）**：内置「跳过系统敏感内容」统一开关（**默认开启**），普通与增强通道共用，读取系统 `IS_SENSITIVE` 标记并即时生效。
-5. **真正的端到端加密与零落盘**：Argon2id + XChaCha20-Poly1305，中转服务端只做房间扇出、剪贴板密文只留内存最新一条，无账号系统、不依赖任何厂商云。
-6. **轻量省资源、跨网可用**：Rust 中转二进制仅 ~3 MB，1C1G 小机器、局域网电脑、免费容器平台都能跑；文字与图片（自动转 PNG / 大图压缩）跨公网双向同步。
-7. **原生客户端体验**：macOS 一体化菜单栏应用（内置 Rust 内核，暖纸/暗苔主题，历史搜索筛选）；Android Material You 动态取色 + 9 套内置配色 + 签名声明式插件框架（如网络诊断）。
-8. **开源透明（AGPL-3.0）**：纯开源实现，不引入闭源厂商粘贴控件二进制。
-
----
+- **设备**：Android 8.0 及以上、搭载 Apple Silicon 的 Mac（macOS 13 及以上）。
+- **发送方式**：可以选中文字手动发送。后台自动同步需要额外授权，USB 和 Shizuku 增强按需开启。
+- **隐私**：剪贴板内容在两端加解密，中转只在内存中保留每个房间最新一条密文。房间成员、邀请等元数据和诊断记录可写入磁盘。
+- **敏感内容**：默认跳过系统标记为敏感的内容。未标记的密码或验证码仍可能同步。
 
 ## 界面预览
 
@@ -81,7 +64,7 @@
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
 | **Android 8.0+** | `ClipRelay-android-release.apk` | 正式签名，免 root；支持软件内快速更新 |
-| **macOS 13+ (Apple Silicon)** | `ClipRelay-macOS.zip` | 解压后拖入「应用程序」即用（ad-hoc 签名，首次按隐私提示放行） |
+| **macOS 13+ (Apple Silicon)** | `ClipRelay-macOS.zip` | 解压后拖入「应用程序」（ad-hoc 签名，首次按隐私提示放行） |
 | **macOS CLI** | `cliprelay-macos-arm64` | 命令行后台 agent |
 | **Linux x86-64 服务端** | `cliprelay-server-linux-x86_64-musl` | 静态链接零依赖二进制（约 3 MB） |
 | **校验文件** | `SHA256SUMS.txt` | `shasum -a 256 -c SHA256SUMS.txt` |

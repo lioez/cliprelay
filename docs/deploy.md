@@ -13,7 +13,7 @@ binary + systemd** (small VPS, no Docker).
 ## 1. Docker compose (recommended)
 
 ~~~
-git clone https://github.com/OWNER/cliprelay.git
+git clone https://github.com/lioez/cliprelay.git
 cd cliprelay/deploy
 cp .env.example .env
 $EDITOR .env          # CLIPRELAY_DOMAIN=clip.example.com, ACME_EMAIL=you@...
