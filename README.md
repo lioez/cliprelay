@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/images/icon.png" width="96" height="96" alt="ClipRelay 图标" />
+
 # ClipRelay · 剪贴桥
 
 **自部署、端到端加密、服务端零落盘的跨设备剪贴板同步工具**  
@@ -14,10 +16,6 @@
 **简体中文** · [English](README.en.md) · [软件下载站](https://apps.lioez.top/?app=cliprelay) · [GitHub Releases](https://github.com/lioez/cliprelay/releases) · [AI 部署指南](docs/AI_DEPLOY.md)
 
 </div>
-
-<p align="center">
-  <img src="docs/images/hero.png" alt="ClipRelay 剪贴桥主视觉" width="100%" />
-</p>
 
 ```
 ┌──────────────────────┐   sealed blob    ┌────────────────────────┐   sealed blob    ┌──────────────────┐
@@ -54,9 +52,9 @@
 
 ## 界面预览
 
-<p align="center">
-  <img src="docs/images/android-screens.png" alt="ClipRelay Android V2 界面预览" width="100%" />
-</p>
+| 首页 · 已连接 | 设置 · 敏感内容保护 | 外观与主题 · 9 套配色 |
+| :---: | :---: | :---: |
+| <img src="docs/images/screen-home.png" width="240" alt="首页" /> | <img src="docs/images/screen-settings.png" width="240" alt="设置" /> | <img src="docs/images/screen-theme.png" width="240" alt="外观与主题" /> |
 
 ---
 

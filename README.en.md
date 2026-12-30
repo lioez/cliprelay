@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/images/icon.png" width="96" height="96" alt="ClipRelay icon" />
+
 # ClipRelay
 
 **Self-hosted, end-to-end encrypted, zero-disk clipboard sync across macOS and rootless Android**  
@@ -14,10 +16,6 @@
 [简体中文](README.md) · **English** · [GitHub Releases](https://github.com/lioez/cliprelay/releases) · [Download Hub](https://apps.lioez.top/?app=cliprelay) · [AI Deploy Guide (ZH)](docs/AI_DEPLOY.md)
 
 </div>
-
-<p align="center">
-  <img src="docs/images/hero.png" alt="ClipRelay Hero Banner" width="100%" />
-</p>
 
 ```
 ┌─────────────────────────┐   sealed blob    ┌────────────────────────┐   sealed blob    ┌──────────────────┐
@@ -45,9 +43,9 @@ ClipRelay takes a different path: **rootless, and you keep your own keyboard**. 
 
 ## Screenshots
 
-<p align="center">
-  <img src="docs/images/android-screens.png" alt="ClipRelay Android V2 Screenshots" width="100%" />
-</p>
+| Home · Connected | Settings · Sensitive Filter | Themes · 9 Palettes |
+| :---: | :---: | :---: |
+| <img src="docs/images/screen-home.png" width="240" alt="Home" /> | <img src="docs/images/screen-settings.png" width="240" alt="Settings" /> | <img src="docs/images/screen-theme.png" width="240" alt="Themes" /> |
 
 ## Let Your AI Agent Deploy It
 
