@@ -50,7 +50,9 @@ internal object ShizukuSync {
     @Volatile private var monitor: IShizukuClipMonitor? = null
     @Volatile private var bound = false
     @Volatile private var binding = false
+    @Volatile private var bindGen = 0L
     @Volatile private var retryJob: Job? = null
+    @Volatile private var bindTimeoutJob: Job? = null
     @Volatile private var retryAttempt = 0
     @Volatile private var userArgs: Shizuku.UserServiceArgs? = null
 
@@ -162,10 +164,21 @@ internal object ShizukuSync {
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             val ctx = appContext ?: return
-            synchronized(this@ShizukuSync) {
-                binding = false
-                bound = true
-                monitor = IShizukuClipMonitor.Stub.asInterface(binder)
+            val accepted = synchronized(this@ShizukuSync) {
+                if (!binding || userArgs == null || !isEnabled(ctx) || !RelayService.running.value) {
+                    false
+                } else {
+                    bindTimeoutJob?.cancel()
+                    bindTimeoutJob = null
+                    binding = false
+                    bound = true
+                    monitor = IShizukuClipMonitor.Stub.asInterface(binder)
+                    true
+                }
+            }
+            if (!accepted) {
+                runCatching { IShizukuClipMonitor.Stub.asInterface(binder)?.destroy() }
+                return
             }
             scope.launch {
                 try {
@@ -278,6 +291,8 @@ internal object ShizukuSync {
             setEnabled(app, false)
             retryJob?.cancel()
             retryJob = null
+            bindTimeoutJob?.cancel()
+            bindTimeoutJob = null
             retryAttempt = 0
         }
         unbind(app)
@@ -291,6 +306,8 @@ internal object ShizukuSync {
         synchronized(this) {
             retryJob?.cancel()
             retryJob = null
+            bindTimeoutJob?.cancel()
+            bindTimeoutJob = null
         }
         unbind(app)
         if (isEnabled(app)) {
@@ -319,6 +336,7 @@ internal object ShizukuSync {
         }
         if (bound || binding) return
         binding = true
+        val gen = ++bindGen
         status.value = "正在连接 Shizuku 监听…"
         val args = Shizuku.UserServiceArgs(ComponentName(context, ShizukuClipService::class.java))
             .daemon(false)
@@ -327,13 +345,35 @@ internal object ShizukuSync {
         userArgs = args
         try {
             Shizuku.bindUserService(args, connection)
+            bindTimeoutJob?.cancel()
+            bindTimeoutJob = scope.launch {
+                delay(10_000L)
+                val staleArgs = synchronized(this@ShizukuSync) {
+                    if (binding && !bound && bindGen == gen && userArgs === args) {
+                        bindGen++
+                        binding = false
+                        userArgs = null
+                        bindTimeoutJob = null
+                        args
+                    } else {
+                        null
+                    }
+                }
+                if (staleArgs != null && isEnabled(context) && RelayService.running.value) {
+                    LogBus.log("[Shizuku 增强] 绑定超时，准备重试")
+                    runCatching { Shizuku.unbindUserService(staleArgs, connection, true) }
+                    scheduleRetry(context)
+                }
+            }
         } catch (t: Throwable) {
             binding = false
+            userArgs = null
             LogBus.log("[Shizuku 增强] bindUserService 失败：" + t.javaClass.simpleName)
             scheduleRetry(context)
         }
     }
 
+    @Synchronized
     private fun scheduleRetry(context: Context) {
         if (!isEnabled(context) || !RelayService.running.value) return
         val delayMs = EnhancementBackoff.delayForAttempt(retryAttempt)
@@ -352,6 +392,7 @@ internal object ShizukuSync {
 
     private fun unbind(context: Context) {
         val args = synchronized(this) {
+            bindGen++
             val saved = userArgs
             userArgs = null
             saved
@@ -364,6 +405,9 @@ internal object ShizukuSync {
 
     private fun clearConnection(context: Context) {
         synchronized(this) {
+            bindGen++
+            bindTimeoutJob?.cancel()
+            bindTimeoutJob = null
             bound = false
             binding = false
             monitor = null

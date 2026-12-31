@@ -539,6 +539,10 @@ fn clipboard_loop(
     };
     let mut recent = std::collections::VecDeque::new();
     let mut last_hash = String::new();
+    #[cfg(target_os = "macos")]
+    let mut last_change_count: Option<isize> = None;
+    #[cfg(target_os = "macos")]
+    let mut pending_settle: Option<(isize, u8)> = None;
     let mut last_check = Instant::now();
 
     loop {
@@ -553,6 +557,11 @@ fn clipboard_loop(
                     let applied = hash.is_some();
                     if let Some(hash) = hash {
                         last_hash = hash;
+                        #[cfg(target_os = "macos")]
+                        {
+                            last_change_count = Some(macos_change_count());
+                            pending_settle = None;
+                        }
                         if recent.len() == 512 {
                             recent.pop_front();
                         }
@@ -566,13 +575,43 @@ fn clipboard_loop(
         let interval = Duration::from_millis(atoms.interval_ms());
         if last_check.elapsed() >= interval {
             last_check = Instant::now();
+            #[cfg(target_os = "macos")]
+            let current_change_count = {
+                let cc = macos_change_count();
+                if last_change_count == Some(cc) {
+                    std::thread::sleep(interval.min(Duration::from_millis(50)));
+                    continue;
+                }
+                cc
+            };
             let epoch = control::lock(&state).pause_epoch;
-            if let Some(payload) = poll(
+            let outcome = poll(
                 &mut clipboard,
                 atoms.images(),
                 atoms.max_bytes(),
                 &mut last_hash,
-            ) {
+            );
+            #[cfg(target_os = "macos")]
+            {
+                if outcome.settled {
+                    last_change_count = Some(current_change_count);
+                    pending_settle = None;
+                } else {
+                    // clearContents() bumps changeCount before setData() finishes;
+                    // retry briefly so a non-atomic write is never permanently dropped.
+                    let attempts = match pending_settle {
+                        Some((cc, n)) if cc == current_change_count => n.saturating_add(1),
+                        _ => 1,
+                    };
+                    if attempts >= 5 {
+                        last_change_count = Some(current_change_count);
+                        pending_settle = None;
+                    } else {
+                        pending_settle = Some((current_change_count, attempts));
+                    }
+                }
+            }
+            if let Some(payload) = outcome.payload {
                 let guard = control::lock(&state);
                 if !guard.paused() && epoch == guard.pause_epoch {
                     out.send_replace(Some((epoch, payload)));
@@ -584,48 +623,147 @@ fn clipboard_loop(
     }
 }
 
-fn poll(
+struct PollOutcome {
+    payload: Option<ClipPayload>,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    settled: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MacPasteboardKind {
+    None,
+    Text,
+    Image,
+}
+
+enum ImagePoll {
+    Payload(ClipPayload),
+    Duplicate,
+    OverLimit,
+    ReadFailed,
+}
+
+fn is_macos_file_url_type(uti: &str) -> bool {
+    matches!(
+        uti,
+        "public.file-url" | "NSFilenamesPboardType" | "CorePasteboardFlavorType 0x6675726C"
+    )
+}
+
+fn is_macos_explicit_bitmap_type(uti: &str) -> bool {
+    matches!(
+        uti,
+        "public.png" | "public.jpeg" | "org.webmproject.webp" | "Apple PNG pasteboard type"
+    )
+}
+
+fn is_macos_image_type(uti: &str) -> bool {
+    is_macos_explicit_bitmap_type(uti)
+        || matches!(uti, "public.tiff" | "NeXT TIFF v4.0 pasteboard type")
+}
+
+fn is_macos_finder_icon_type(uti: &str) -> bool {
+    matches!(uti, "com.apple.icns" | "com.apple.finder.noderef")
+}
+
+fn is_macos_text_type(uti: &str) -> bool {
+    matches!(
+        uti,
+        "public.utf8-plain-text"
+            | "NSStringPboardType"
+            | "public.utf16-plain-text"
+            | "public.utf16-external-plain-text"
+    )
+}
+
+fn is_macos_rich_text_type(uti: &str) -> bool {
+    matches!(
+        uti,
+        "public.rtf"
+            | "NeXT Rich Text Format v1.0 pasteboard type"
+            | "org.openxmlformats.spreadsheetml.sheet"
+            | "com.microsoft.Excel.Biff12"
+            | "com.apple.iWork.TSPNativeData"
+            | "com.apple.notes.richtext"
+    )
+}
+
+/// Decides whether a macOS pasteboard should be synced as text, image, or ignored.
+/// - File URLs (Finder / received file references) are never read as text (§18).
+///   Finder file copies carry `com.apple.icns` + icon `public.tiff` alongside `public.file-url`,
+///   so TIFF-only previews paired with Finder icon UTIs are ignored; explicit image payloads
+///   (e.g. PixPin, WeChat, QQ, Photos, Safari) are still synced as images.
+/// - When both image and plain text are present without a file URL, rich-text /
+///   spreadsheet copies stay text while browser/app "Copy Image" payloads sync as image.
+#[allow(dead_code)]
+fn choose_macos_pasteboard_kind(types: &[&str], images_enabled: bool) -> MacPasteboardKind {
+    let has_file_url = types.iter().any(|t| is_macos_file_url_type(t));
+    let has_explicit_bitmap = types.iter().any(|t| is_macos_explicit_bitmap_type(t));
+    let has_image = types.iter().any(|t| is_macos_image_type(t));
+    let has_finder_icon = types.iter().any(|t| is_macos_finder_icon_type(t));
+    let has_text = types.iter().any(|t| is_macos_text_type(t));
+    let has_rich_text = types.iter().any(|t| is_macos_rich_text_type(t));
+
+    if has_file_url {
+        let has_real_image = has_explicit_bitmap || (has_image && !has_finder_icon);
+        return if images_enabled && has_real_image {
+            MacPasteboardKind::Image
+        } else {
+            MacPasteboardKind::None
+        };
+    }
+    if has_image && has_text {
+        if !images_enabled || has_rich_text {
+            return MacPasteboardKind::Text;
+        }
+        return MacPasteboardKind::Image;
+    }
+    if has_image {
+        return if images_enabled {
+            MacPasteboardKind::Image
+        } else {
+            MacPasteboardKind::None
+        };
+    }
+    if has_text {
+        return MacPasteboardKind::Text;
+    }
+    MacPasteboardKind::None
+}
+
+fn poll_text(
     clipboard: &mut Clipboard,
-    images: bool,
     max_bytes: usize,
     last_hash: &mut String,
 ) -> Option<ClipPayload> {
-    #[cfg(target_os = "macos")]
-    if objc2::rc::autoreleasepool(|_| {
-        use objc2_app_kit::{NSPasteboard, NSPasteboardTypeFileURL};
-        NSPasteboard::generalPasteboard()
-            .dataForType(unsafe { NSPasteboardTypeFileURL })
-            .is_some()
-    }) {
-        // Never leak a local file path as text after receiving an original.
+    let text = clipboard.get_text().ok()?;
+    if text.is_empty() {
         return None;
     }
-    if let Ok(text) = clipboard.get_text() {
-        if !text.is_empty() {
-            let hash = hash_text(&text);
-            if hash == *last_hash {
-                return None;
-            }
-            *last_hash = hash;
-            if text.len() > max_bytes {
-                tracing::warn!(bytes = text.len(), "text over limit, skipped");
-                return None;
-            }
-            return Some(ClipPayload::Text { t: text });
-        }
-    }
-
-    if !images {
-        return None;
-    }
-
-    let image = clipboard.get_image().ok();
-    #[cfg(target_os = "macos")]
-    let image = image.or_else(macos_png);
-    let image = image?;
-    let hash = pixel_hash(image.width, image.height, image.bytes.as_ref());
+    let hash = hash_text(&text);
     if hash == *last_hash {
         return None;
+    }
+    *last_hash = hash;
+    if text.len() > max_bytes {
+        tracing::warn!(bytes = text.len(), "text over limit, skipped");
+        return None;
+    }
+    Some(ClipPayload::Text { t: text })
+}
+
+fn poll_image(clipboard: &mut Clipboard, max_bytes: usize, last_hash: &mut String) -> ImagePoll {
+    #[cfg(target_os = "macos")]
+    let Some(image) = macos_read_image(clipboard) else {
+        return ImagePoll::ReadFailed;
+    };
+    #[cfg(not(target_os = "macos"))]
+    let Ok(image) = clipboard.get_image() else {
+        return ImagePoll::ReadFailed;
+    };
+    let hash = pixel_hash(image.width, image.height, image.bytes.as_ref());
+    if hash == *last_hash {
+        return ImagePoll::Duplicate;
     }
     *last_hash = hash;
     let Some((mime, bytes, w, h)) = encode_image_for_wire(&image, max_bytes) else {
@@ -634,9 +772,9 @@ fn poll(
             height = image.height,
             "image over limit after compression, skipped"
         );
-        return None;
+        return ImagePoll::OverLimit;
     };
-    Some(ClipPayload::Image {
+    ImagePoll::Payload(ClipPayload::Image {
         mime: mime.into(),
         w,
         h,
@@ -644,19 +782,132 @@ fn poll(
     })
 }
 
-// Some macOS producers publish only public.png. Arboard requests TIFF.
+fn poll(
+    clipboard: &mut Clipboard,
+    images: bool,
+    max_bytes: usize,
+    last_hash: &mut String,
+) -> PollOutcome {
+    #[cfg(target_os = "macos")]
+    {
+        let owned_types = macos_pasteboard_types();
+        if owned_types.is_empty() {
+            return PollOutcome {
+                payload: None,
+                settled: false,
+            };
+        }
+        let type_refs: Vec<&str> = owned_types.iter().map(String::as_str).collect();
+        let has_file_url = type_refs.iter().any(|t| is_macos_file_url_type(t));
+        let has_text = type_refs.iter().any(|t| is_macos_text_type(t));
+        match choose_macos_pasteboard_kind(&type_refs, images) {
+            MacPasteboardKind::None => PollOutcome {
+                payload: None,
+                settled: true,
+            },
+            MacPasteboardKind::Text => PollOutcome {
+                payload: poll_text(clipboard, max_bytes, last_hash),
+                settled: true,
+            },
+            MacPasteboardKind::Image => match poll_image(clipboard, max_bytes, last_hash) {
+                ImagePoll::Payload(payload) => PollOutcome {
+                    payload: Some(payload),
+                    settled: true,
+                },
+                ImagePoll::Duplicate | ImagePoll::OverLimit => PollOutcome {
+                    payload: None,
+                    settled: true,
+                },
+                ImagePoll::ReadFailed => {
+                    if !has_file_url && has_text {
+                        PollOutcome {
+                            payload: poll_text(clipboard, max_bytes, last_hash),
+                            settled: true,
+                        }
+                    } else {
+                        PollOutcome {
+                            payload: None,
+                            settled: false,
+                        }
+                    }
+                }
+            },
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        if let Some(payload) = poll_text(clipboard, max_bytes, last_hash) {
+            return PollOutcome {
+                payload: Some(payload),
+                settled: true,
+            };
+        }
+        if !images {
+            return PollOutcome {
+                payload: None,
+                settled: true,
+            };
+        }
+        let payload = match poll_image(clipboard, max_bytes, last_hash) {
+            ImagePoll::Payload(payload) => Some(payload),
+            ImagePoll::Duplicate | ImagePoll::OverLimit | ImagePoll::ReadFailed => None,
+        };
+        PollOutcome {
+            payload,
+            settled: true,
+        }
+    }
+}
+
 #[cfg(target_os = "macos")]
-fn macos_png() -> Option<ImageData<'static>> {
-    use objc2_app_kit::{NSPasteboard, NSPasteboardTypePNG};
-    const MAX_SOURCE_PNG_BYTES: usize = 64 * 1024 * 1024;
+fn macos_change_count() -> isize {
+    use objc2_app_kit::NSPasteboard;
+    objc2::rc::autoreleasepool(|_| NSPasteboard::generalPasteboard().changeCount())
+}
+
+#[cfg(target_os = "macos")]
+fn macos_pasteboard_types() -> Vec<String> {
+    use objc2_app_kit::NSPasteboard;
     objc2::rc::autoreleasepool(|_| {
         let board = NSPasteboard::generalPasteboard();
-        // The immutable AppKit pasteboard type constant is available on supported macOS versions.
-        let data = board.dataForType(unsafe { NSPasteboardTypePNG })?;
-        if data.length() > MAX_SOURCE_PNG_BYTES {
+        let mut out = Vec::new();
+        if let Some(items) = board.pasteboardItems() {
+            if let Some(first) = items.firstObject() {
+                for uti in first.types() {
+                    let s = uti.to_string();
+                    if !out.contains(&s) {
+                        out.push(s);
+                    }
+                }
+            }
+        }
+        if let Some(types) = board.types() {
+            for uti in types {
+                let s = uti.to_string();
+                if !out.contains(&s) {
+                    out.push(s);
+                }
+            }
+        }
+        out
+    })
+}
+
+#[cfg(target_os = "macos")]
+fn macos_image_for_type(
+    pasteboard_type: &objc2_foundation::NSString,
+    format: image::ImageFormat,
+) -> Option<ImageData<'static>> {
+    use objc2_app_kit::NSPasteboard;
+    const MAX_SOURCE_IMAGE_BYTES: usize = 64 * 1024 * 1024;
+    objc2::rc::autoreleasepool(|_| {
+        let board = NSPasteboard::generalPasteboard();
+        let data = board.dataForType(pasteboard_type)?;
+        if data.length() > MAX_SOURCE_IMAGE_BYTES {
             return None;
         }
-        let pixels = image::load_from_memory_with_format(&data.to_vec(), image::ImageFormat::Png)
+        let pixels = image::load_from_memory_with_format(&data.to_vec(), format)
             .ok()?
             .into_rgba8();
         Some(ImageData {
@@ -665,6 +916,20 @@ fn macos_png() -> Option<ImageData<'static>> {
             bytes: pixels.into_raw().into(),
         })
     })
+}
+
+// Prefer direct PNG (fast, lossless for PixPin/browsers/screenshots), then TIFF
+// via arboard, then JPEG/WebP fallbacks for producers that omit TIFF.
+#[cfg(target_os = "macos")]
+fn macos_read_image(clipboard: &mut Clipboard) -> Option<ImageData<'static>> {
+    use objc2_app_kit::NSPasteboardTypePNG;
+    use objc2_foundation::ns_string;
+    macos_image_for_type(unsafe { NSPasteboardTypePNG }, image::ImageFormat::Png)
+        .or_else(|| clipboard.get_image().ok())
+        .or_else(|| macos_image_for_type(ns_string!("public.jpeg"), image::ImageFormat::Jpeg))
+        .or_else(|| {
+            macos_image_for_type(ns_string!("org.webmproject.webp"), image::ImageFormat::WebP)
+        })
 }
 
 #[cfg(target_os = "macos")]
@@ -1054,5 +1319,91 @@ mod tests {
         assert_eq!(env_flag("CLIPRELAY_TEST_FLAG"), None);
         assert_eq!(env_flag("CLIPRELAY_TEST_FLAG_MISSING"), None);
         std::env::remove_var("CLIPRELAY_TEST_FLAG");
+    }
+
+    #[test]
+    fn macos_pasteboard_kind_syncs_pixpin_and_browser_images_without_leaking_file_urls() {
+        // Real PixPin screenshot payload: file-url + png + tiff + metadata.
+        let pixpin = [
+            "public.file-url",
+            "public.png",
+            "public.tiff",
+            "com.depthpicture.pixpin.metadata",
+        ];
+        assert_eq!(
+            choose_macos_pasteboard_kind(&pixpin, true),
+            MacPasteboardKind::Image
+        );
+        // When images are disabled, file-url payloads must never fall back to text.
+        assert_eq!(
+            choose_macos_pasteboard_kind(&pixpin, false),
+            MacPasteboardKind::None
+        );
+
+        // Finder copy or TransfersTab "copy file reference": file-url without bitmap data,
+        // or Finder file icon TIFF accompanied by com.apple.icns.
+        let finder_file = [
+            "public.file-url",
+            "NSFilenamesPboardType",
+            "public.utf8-plain-text",
+        ];
+        assert_eq!(
+            choose_macos_pasteboard_kind(&finder_file, true),
+            MacPasteboardKind::None
+        );
+        let finder_file_with_icon = [
+            "public.file-url",
+            "NSFilenamesPboardType",
+            "com.apple.icns",
+            "public.tiff",
+        ];
+        assert_eq!(
+            choose_macos_pasteboard_kind(&finder_file_with_icon, true),
+            MacPasteboardKind::None
+        );
+
+        // Safari "Copy Image": TIFF + flat-rtfd attachment + URL plain text.
+        let safari_img = [
+            "public.tiff",
+            "com.apple.flat-rtfd",
+            "public.utf8-plain-text",
+        ];
+        assert_eq!(
+            choose_macos_pasteboard_kind(&safari_img, true),
+            MacPasteboardKind::Image
+        );
+
+        // Browser / chat "Copy Image" with accompanying image URL or alt text.
+        let browser_img = ["public.png", "public.utf8-plain-text", "public.html"];
+        assert_eq!(
+            choose_macos_pasteboard_kind(&browser_img, true),
+            MacPasteboardKind::Image
+        );
+        assert_eq!(
+            choose_macos_pasteboard_kind(&browser_img, false),
+            MacPasteboardKind::Text
+        );
+
+        // Spreadsheet / rich-text selection that also includes a preview TIFF must stay text.
+        let office_cells = [
+            "public.utf8-plain-text",
+            "public.rtf",
+            "public.html",
+            "public.tiff",
+        ];
+        assert_eq!(
+            choose_macos_pasteboard_kind(&office_cells, true),
+            MacPasteboardKind::Text
+        );
+
+        // Plain text and pure image cases.
+        assert_eq!(
+            choose_macos_pasteboard_kind(&["public.utf8-plain-text"], true),
+            MacPasteboardKind::Text
+        );
+        assert_eq!(
+            choose_macos_pasteboard_kind(&["public.jpeg"], true),
+            MacPasteboardKind::Image
+        );
     }
 }

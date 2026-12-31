@@ -431,6 +431,7 @@ class RelayService : Service() {
                     return false
                 }
                 if (clipboard.writeText(payload.t)) {
+                    watcher?.noteRemoteApplied(ClipboardIO.hashText(payload.t))
                     RelayState.sync("接收", payload.preview())
                     LogBus.log("已写入剪贴板（接收）")
                     updateNotification("已连接 · 已接收", paused)
@@ -453,6 +454,7 @@ class RelayService : Service() {
                     return false
                 }
                 if (clipboard.writeImage(png, payload.mime)) {
+                    watcher?.noteRemoteApplied(ClipboardIO.hashBytes("image", png))
                     RelayState.sync("接收", payload.preview())
                     LogBus.log("已写入剪贴板（接收）")
                     updateNotification("已连接 · 已接收", paused)

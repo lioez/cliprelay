@@ -21,6 +21,7 @@ sealed class FocusedClip {
     data class Ready(val snapshot: ClipSnapshot) : FocusedClip()
     data class PendingImage(val stream: InputStream, val mime: String) : FocusedClip()
     data object SkippedSensitive : FocusedClip()
+    data object OwnWrite : FocusedClip()
 }
 
 data class ClipSnapshot(
@@ -55,7 +56,7 @@ class ClipboardIO(private val context: Context) {
         return when (val captured = captureFocused()) {
             is FocusedClip.Ready -> captured.snapshot
             is FocusedClip.PendingImage -> finishImageCapture(captured.stream, captured.mime)
-            FocusedClip.SkippedSensitive, null -> null
+            FocusedClip.SkippedSensitive, FocusedClip.OwnWrite, null -> null
         }
     }
 
@@ -99,7 +100,7 @@ class ClipboardIO(private val context: Context) {
         }
         if (imageUri != null) {
             if (isOwnImageUri(imageUri)) {
-                return null
+                return FocusedClip.OwnWrite
             }
             val mime = try {
                 context.contentResolver.getType(imageUri).orEmpty()
@@ -197,7 +198,7 @@ class ClipboardIO(private val context: Context) {
 
             // Only if still over cap, gently downscale while preserving aspect ratio (never crop).
             while (true) {
-                val encoded = compressBitmap(current, lossyFormat, 88)
+                val encoded = compressBitmap(current, lossyFormat, 86)
                 if (encoded.size <= maxImageBytes) {
                     return ClipSnapshot(
                         ClipSnapshot.Kind.IMAGE, null, encoded, current.width, current.height,
@@ -316,17 +317,24 @@ class ClipboardIO(private val context: Context) {
     }
 
     private fun isImageUri(uri: Uri): Boolean {
-        return try {
-            context.contentResolver.getType(uri)?.startsWith("image/") == true
-        } catch (t: Throwable) {
-            false
+        if (!isLocalMediaScheme(uri.scheme)) return false
+        val type = try {
+            context.contentResolver.getType(uri)
+        } catch (_: Throwable) {
+            null
         }
+        if (type?.startsWith("image/", ignoreCase = true) == true) return true
+        if (type == null || type.equals("application/octet-stream", ignoreCase = true)) {
+            return hasImageExtension(uri.path ?: uri.toString())
+        }
+        return false
     }
 
     fun writeText(text: String): Boolean {
         return try {
-            clipboard.setPrimaryClip(ClipData.newPlainText("cliprelay", text))
+            // Record echo marker before setPrimaryClip so immediate shell/shizuku callbacks see it.
             markWritten(hashText(text))
+            clipboard.setPrimaryClip(ClipData.newPlainText("cliprelay", text))
             true
         } catch (t: Throwable) {
             FaultJournal.record("clipboard_write_failed")
@@ -336,22 +344,78 @@ class ClipboardIO(private val context: Context) {
     }
 
     fun writeImage(bytes: ByteArray, mime: String = "image/png"): Boolean {
+        var tempFile: File? = null
         return try {
-            val ext = when (mime.lowercase()) {
-                "image/webp" -> "webp"
-                "image/jpeg", "image/jpg" -> "jpg"
-                else -> "png"
+            val (outBytes, outExt) = prepareIncomingImageForClipboard(bytes, mime)
+            val stamp = "${System.currentTimeMillis()}-${incomingSeq.incrementAndGet()}"
+            val tmp = File(context.cacheDir, "$INCOMING_IMAGE_PREFIX-$stamp.$outExt.tmp")
+            tempFile = tmp
+            val targetFile = File(context.cacheDir, "$INCOMING_IMAGE_PREFIX-$stamp.$outExt")
+            tmp.writeBytes(outBytes)
+            val file = if (tmp.renameTo(targetFile)) {
+                tempFile = null
+                targetFile
+            } else {
+                tmp.delete()
+                tempFile = null
+                targetFile.writeBytes(outBytes)
+                targetFile
             }
-            val file = File(context.cacheDir, "cliprelay-incoming.$ext")
-            file.writeBytes(bytes)
+            pruneIncomingImages(keep = file)
             val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
-            clipboard.setPrimaryClip(ClipData.newUri(context.contentResolver, "cliprelay", uri))
+            // Record echo marker before setPrimaryClip so immediate callbacks cannot race ahead.
             markWritten(hashBytes("image", bytes))
+            clipboard.setPrimaryClip(ClipData.newUri(context.contentResolver, "cliprelay", uri))
             true
         } catch (t: Throwable) {
+            tempFile?.delete()
             FaultJournal.record("clipboard_write_failed")
             LogBus.log("写入图片失败：" + t.javaClass.simpleName)
             false
+        }
+    }
+
+    private fun prepareIncomingImageForClipboard(bytes: ByteArray, mime: String): Pair<ByteArray, String> {
+        val lower = mime.lowercase()
+        if (lower == "image/webp") {
+            val converted = convertWebpToPng(bytes)
+            if (converted != null) return converted to "png"
+            return bytes to "webp"
+        }
+        val ext = when (lower) {
+            "image/jpeg", "image/jpg" -> "jpg"
+            else -> "png"
+        }
+        return bytes to ext
+    }
+
+    private fun convertWebpToPng(bytes: ByteArray): ByteArray? {
+        return try {
+            val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+            try {
+                ByteArrayOutputStream().use { out ->
+                    if (!decoded.compress(Bitmap.CompressFormat.PNG, 100, out)) return null
+                    out.toByteArray().takeIf { it.isNotEmpty() }
+                }
+            } finally {
+                if (!decoded.isRecycled) decoded.recycle()
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun pruneIncomingImages(keep: File) {
+        try {
+            val files = context.cacheDir.listFiles { f ->
+                f.isFile && f.name.startsWith(INCOMING_IMAGE_PREFIX) && f != keep
+            } ?: return
+            files.sortByDescending { it.lastModified() }
+            for (i in (MAX_CACHED_INCOMING_IMAGES - 1) until files.size) {
+                files[i].delete()
+            }
+        } catch (_: Throwable) {
+            // best-effort cleanup
         }
     }
 
@@ -391,6 +455,10 @@ class ClipboardIO(private val context: Context) {
 
     companion object {
         const val MAX_PAYLOAD_BYTES = 2 * 1024 * 1024
+        private const val INCOMING_IMAGE_PREFIX = "cliprelay-incoming"
+        private const val MAX_CACHED_INCOMING_IMAGES = 5
+        private val incomingSeq = java.util.concurrent.atomic.AtomicInteger(0)
+        private val imageExtensions = setOf("png", "jpg", "jpeg", "webp", "gif", "bmp", "heic", "heif")
 
         @Volatile
         private var suppressedHash: String? = null
@@ -410,7 +478,22 @@ class ClipboardIO(private val context: Context) {
 
         fun isOwnImageUri(authority: String?, path: String?, packageName: String): Boolean {
             if (authority != "$packageName.fileprovider") return false
-            return path?.contains("cliprelay-incoming.") == true
+            val fileName = path?.substringAfterLast('/') ?: return false
+            return fileName.startsWith("$INCOMING_IMAGE_PREFIX.") ||
+                fileName.startsWith("$INCOMING_IMAGE_PREFIX-")
+        }
+
+        fun isLocalMediaScheme(scheme: String?): Boolean {
+            return scheme.equals("content", ignoreCase = true) || scheme.equals("file", ignoreCase = true)
+        }
+
+        fun hasImageExtension(pathOrUri: String?): Boolean {
+            if (pathOrUri.isNullOrBlank()) return false
+            val clean = pathOrUri.substringBefore('?').substringBefore('#')
+            val dot = clean.lastIndexOf('.')
+            if (dot < 0 || dot == clean.lastIndex) return false
+            val ext = clean.substring(dot + 1).lowercase()
+            return ext in imageExtensions
         }
 
         fun isSensitiveDescription(description: ClipDescription?): Boolean {

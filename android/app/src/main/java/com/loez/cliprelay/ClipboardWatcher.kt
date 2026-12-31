@@ -46,8 +46,7 @@ class ClipboardWatcher(
     @Volatile
     private var running = false
 
-    @Volatile
-    private var lastSeenHash: String? = null
+    private val changeFilter = ClipChangeFilter()
 
     @Volatile
     private var lastTriggerAt = 0L
@@ -60,8 +59,13 @@ class ClipboardWatcher(
     private val stats = WatchStats()
 
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
-        if (clipboard.wroteRecently(3000)) return@OnPrimaryClipChangedListener
+        if (clipboard.wroteRecently(300)) return@OnPrimaryClipChangedListener
         trigger("listener")
+    }
+
+    /** Updates baseline hash after applying a remote payload so re-copying earlier local content still syncs. */
+    fun noteRemoteApplied(hash: String) {
+        changeFilter.noteRemoteApplied(hash)
     }
 
     fun start() {
@@ -96,7 +100,7 @@ class ClipboardWatcher(
         scope.launch {
             val snapshot = clipboard.read()
             if (snapshot != null) {
-                lastSeenHash = snapshot.hash
+                changeFilter.prime(snapshot.hash)
                 LogBus.log("启动基线：" + describe(snapshot))
             }
         }
@@ -220,7 +224,7 @@ class ClipboardWatcher(
                 clipboard.finishImageCapture(captured.stream, captured.mime)?.let { handle(it, source) }
                 return
             }
-            FocusedClip.SkippedSensitive -> return
+            FocusedClip.SkippedSensitive, FocusedClip.OwnWrite -> return
             null -> Unit
         }
         if (source != "logcat" && source != "listener") return
@@ -244,10 +248,9 @@ class ClipboardWatcher(
     }
 
     private fun handle(snapshot: ClipSnapshot, source: String) {
-        if (snapshot.hash == lastSeenHash) return
-        lastSeenHash = snapshot.hash
-        if (clipboard.isOwnWrite(snapshot.hash)) {
-            LogBus.log("忽略自己写入的回声（" + source + "）")
+        val isOwn = clipboard.isOwnWrite(snapshot.hash)
+        if (!changeFilter.acceptLocal(snapshot.hash, isOwn)) {
+            if (isOwn) LogBus.log("忽略自己写入的回声（" + source + "）")
             return
         }
         LogBus.log("检测到新内容（来源=" + source + "）：" + describe(snapshot))
@@ -276,24 +279,24 @@ class ClipboardWatcher(
                 // background without stealing focus.
                 when (val captured = clipboard.captureFocused()) {
                     is FocusedClip.Ready -> {
-                        if (captured.snapshot.hash != lastSeenHash) {
+                        if (captured.snapshot.hash != changeFilter.lastSeenHash) {
                             mutex.withLock { handle(captured.snapshot, "直读") }
                         }
                         continue
                     }
                     is FocusedClip.PendingImage -> {
                         clipboard.finishImageCapture(captured.stream, captured.mime)?.let { snap ->
-                            if (snap.hash != lastSeenHash) mutex.withLock { handle(snap, "直读") }
+                            if (snap.hash != changeFilter.lastSeenHash) mutex.withLock { handle(snap, "直读") }
                         }
                         continue
                     }
-                    FocusedClip.SkippedSensitive -> continue
+                    FocusedClip.SkippedSensitive, FocusedClip.OwnWrite -> continue
                     null -> Unit
                 }
                 if (!PollingGate.canPoll()) continue
                 if (RelayA11yService.isEditingActive()) continue
                 overlay.read { snapshot ->
-                    if (snapshot != null && snapshot.hash != lastSeenHash) {
+                    if (snapshot != null && snapshot.hash != changeFilter.lastSeenHash) {
                         scope.launch { mutex.withLock { handle(snapshot, "轮询") } }
                     }
                 }
@@ -315,43 +318,72 @@ class ClipboardWatcher(
         if (enhancedActive()) return
         if (!running) return
         val now = SystemClock.elapsedRealtime()
-        if (now - lastCopyActionAt < 2000) return
+        if (now - lastCopyActionAt < 1200) return
         lastCopyActionAt = now
         Trace.record("copy_detected")
         keepAliveLog("[触发] 检测到复制动作，尝试读取")
+        val baseline = changeFilter.lastSeenHash
         scope.launch {
             delay(250)
-            when (val captured = clipboard.captureFocused()) {
-                is FocusedClip.Ready -> {
-                    keepAliveLog("[触发] 复制动作 → 读取=" + describe(captured.snapshot))
-                    mutex.withLock { handle(captured.snapshot, "复制动作") }
-                    return@launch
+            if (tryCopyActionRead(baseline, allowRetry = true)) return@launch
+        }
+    }
+
+    private suspend fun tryCopyActionRead(baseline: String?, allowRetry: Boolean): Boolean {
+        when (val captured = clipboard.captureFocused()) {
+            is FocusedClip.Ready -> {
+                if (allowRetry && captured.snapshot.hash == baseline) {
+                    delay(450)
+                    return tryCopyActionRead(baseline, allowRetry = false)
                 }
-                is FocusedClip.PendingImage -> {
-                    val snap = clipboard.finishImageCapture(captured.stream, captured.mime)
-                    if (snap != null) {
-                        keepAliveLog("[触发] 复制动作 → 读取=" + describe(snap))
-                        mutex.withLock { handle(snap, "复制动作") }
+                keepAliveLog("[触发] 复制动作 → 读取=" + describe(captured.snapshot))
+                mutex.withLock { handle(captured.snapshot, "复制动作") }
+                return true
+            }
+            is FocusedClip.PendingImage -> {
+                val snap = clipboard.finishImageCapture(captured.stream, captured.mime)
+                if (snap != null) {
+                    if (allowRetry && snap.hash == baseline) {
+                        delay(450)
+                        return tryCopyActionRead(baseline, allowRetry = false)
                     }
-                    return@launch
+                    keepAliveLog("[触发] 复制动作 → 读取=" + describe(snap))
+                    mutex.withLock { handle(snap, "复制动作") }
+                    return true
                 }
-                FocusedClip.SkippedSensitive -> return@launch
-                null -> Unit
+                return true
             }
-            if (!overlay.available()) {
-                keepAliveLog("[触发] 抢读失败：没有悬浮窗权限")
-                return@launch
+            FocusedClip.SkippedSensitive -> return true
+            FocusedClip.OwnWrite -> {
+                if (allowRetry) {
+                    delay(450)
+                    return tryCopyActionRead(baseline, allowRetry = false)
+                }
+                return true
             }
-            overlay.read { snapshot ->
-                if (snapshot == null) {
+            null -> Unit
+        }
+        if (!overlay.available()) {
+            keepAliveLog("[触发] 抢读失败：没有悬浮窗权限")
+            return true
+        }
+        overlay.read { snapshot ->
+            if (snapshot == null || (allowRetry && snapshot.hash == baseline)) {
+                if (allowRetry) {
+                    scope.launch {
+                        delay(450)
+                        tryCopyActionRead(baseline, allowRetry = false)
+                    }
+                } else if (snapshot == null) {
                     Trace.record("copy_empty")
                     keepAliveLog("[触发] 复制后未读到内容，可点磁贴重试或到应用内点立即同步")
-                } else {
-                    keepAliveLog("[触发] 复制动作 → 读取=" + describe(snapshot))
-                    scope.launch { mutex.withLock { handle(snapshot, "复制动作") } }
                 }
+            } else {
+                keepAliveLog("[触发] 复制动作 → 读取=" + describe(snapshot))
+                scope.launch { mutex.withLock { handle(snapshot, "复制动作") } }
             }
         }
+        return true
     }
 
     fun tryFocusedTileSync(onDone: (TileSyncResult) -> Unit) {
@@ -375,6 +407,7 @@ class ClipboardWatcher(
                     }
                 }
                 FocusedClip.SkippedSensitive -> TileSyncResult.SensitiveSkipped
+                FocusedClip.OwnWrite -> TileSyncResult.AlreadySynced
                 null -> TileSyncResult.Unavailable
             }
             Handler(Looper.getMainLooper()).post { onDone(result) }
@@ -388,7 +421,7 @@ class ClipboardWatcher(
                 is FocusedClip.Ready -> mutex.withLock { deliverForce(captured.snapshot, "tile") }
                 is FocusedClip.PendingImage -> clipboard.finishImageCapture(captured.stream, captured.mime)
                     ?.let { mutex.withLock { deliverForce(it, "tile") } }
-                FocusedClip.SkippedSensitive -> Unit
+                FocusedClip.SkippedSensitive, FocusedClip.OwnWrite -> Unit
                 null -> Handler(Looper.getMainLooper()).post { onUnavailable() }
             }
         }
@@ -420,6 +453,10 @@ class ClipboardWatcher(
                     keepAliveLog(label + "：已跳过系统标记为敏感的内容")
                     return@launch
                 }
+                FocusedClip.OwnWrite -> {
+                    keepAliveLog(label + "：剪贴板中是本机刚接收的图片，无需回传")
+                    return@launch
+                }
                 null -> Unit
             }
             if (!overlay.available()) {
@@ -438,7 +475,7 @@ class ClipboardWatcher(
     }
 
     private fun deliverForce(snapshot: ClipSnapshot, source: String) {
-        lastSeenHash = snapshot.hash
+        changeFilter.prime(snapshot.hash)
         onLocalChange(snapshot, source)
     }
 
@@ -471,12 +508,24 @@ class ClipboardWatcher(
 
         fun enhancedImage(source: String) {
             val watcher = active ?: return
-            if (RelayState.state.value.paused || watcher.clipboard.wroteRecently()) return
+            if (RelayState.state.value.paused) return
             watcher.scope.launch {
-                val direct = watcher.clipboard.read()
-                if (direct?.kind == ClipSnapshot.Kind.IMAGE) {
-                    watcher.mutex.withLock { watcher.handle(direct, source) }
-                    return@launch
+                when (val captured = watcher.clipboard.captureFocused()) {
+                    is FocusedClip.PendingImage -> {
+                        val snap = watcher.clipboard.finishImageCapture(captured.stream, captured.mime)
+                        if (snap != null) {
+                            watcher.mutex.withLock { watcher.handle(snap, source) }
+                        }
+                        return@launch
+                    }
+                    is FocusedClip.Ready -> {
+                        if (captured.snapshot.kind == ClipSnapshot.Kind.IMAGE) {
+                            watcher.mutex.withLock { watcher.handle(captured.snapshot, source) }
+                        }
+                        return@launch
+                    }
+                    FocusedClip.OwnWrite, FocusedClip.SkippedSensitive -> return@launch
+                    null -> Unit
                 }
                 if (!watcher.overlay.available()) {
                     LogBus.log("[$source] 检测到图片复制，但无悬浮窗权限，可用系统“分享→剪贴桥”发送")
@@ -487,7 +536,7 @@ class ClipboardWatcher(
                         watcher.scope.launch {
                             watcher.mutex.withLock { watcher.handle(snapshot, source) }
                         }
-                    } else {
+                    } else if (!watcher.clipboard.wroteRecently(1500)) {
                         LogBus.log("[$source] 未能读取剪贴板图片（部分应用限制后台读取，可用系统“分享→剪贴桥”发送）")
                     }
                 }
@@ -530,5 +579,25 @@ class ClipboardWatcher(
 
         @Volatile
         var overlays = 0
+    }
+}
+
+internal class ClipChangeFilter {
+    @Volatile
+    var lastSeenHash: String? = null
+        private set
+
+    fun prime(hash: String) {
+        lastSeenHash = hash
+    }
+
+    fun noteRemoteApplied(hash: String) {
+        lastSeenHash = hash
+    }
+
+    fun acceptLocal(hash: String, isOwnWrite: Boolean): Boolean {
+        if (hash == lastSeenHash) return false
+        lastSeenHash = hash
+        return !isOwnWrite
     }
 }

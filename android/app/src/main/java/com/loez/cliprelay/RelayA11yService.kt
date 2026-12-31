@@ -98,22 +98,43 @@ class RelayA11yService : AccessibilityService() {
             val text = node?.text?.toString().orEmpty()
             val description = node?.contentDescription?.toString().orEmpty()
             val viewId = node?.viewIdResourceName.orEmpty()
-
-            if (text.isNotBlank() || description.isNotBlank() || viewId.isNotBlank()) {
-                if (node?.isEnabled != false) {
-                    CopySignalMatcher.copyLabel(text, description, viewId)?.let(::triggerCopy)
-                }
-                return
-            }
-
-            // Clicking "更多" must not walk the popup and pre-trigger on its
-            // "复制图片" entry. Prefer the event's own text when source is null.
             val eventText = try {
                 event.text?.joinToString(" ").orEmpty()
             } catch (t: Throwable) {
                 ""
             }
             val eventDescription = event.contentDescription?.toString().orEmpty()
+
+            if (node != null) {
+                val ownOrEvent = CopySignalMatcher.matchClickedAction(
+                    nodeText = text,
+                    nodeDescription = description,
+                    nodeViewId = viewId,
+                    nodeEnabled = node.isEnabled,
+                    eventText = eventText,
+                    eventDescription = eventDescription
+                )
+                if (ownOrEvent != null) {
+                    triggerCopy(ownOrEvent)
+                    return
+                }
+                if (node.isEnabled && text.isBlank() && description.isBlank() && node.childCount > 0) {
+                    val counter = intArrayOf(0)
+                    val childMatched = findCopyNode(
+                        node,
+                        0,
+                        counter,
+                        maxDepth = 4,
+                        maxNodes = 24,
+                        skipClickableChildren = true
+                    )
+                    if (childMatched != null) {
+                        triggerCopy(childMatched)
+                    }
+                }
+                return
+            }
+
             if (eventText.isNotBlank() || eventDescription.isNotBlank()) {
                 CopySignalMatcher.copyLabel(eventText, eventDescription, "")?.let(::triggerCopy)
                 return
@@ -149,9 +170,12 @@ class RelayA11yService : AccessibilityService() {
     private fun findCopyNode(
         node: AccessibilityNodeInfo,
         depth: Int,
-        counter: IntArray
+        counter: IntArray,
+        maxDepth: Int = 15,
+        maxNodes: Int = 300,
+        skipClickableChildren: Boolean = false
     ): String? {
-        if (depth > 15 || counter[0] > 300) return null
+        if (depth > maxDepth || counter[0] > maxNodes) return null
         counter[0]++
         val text = node.text?.toString().orEmpty()
         val description = node.contentDescription?.toString().orEmpty()
@@ -165,7 +189,8 @@ class RelayA11yService : AccessibilityService() {
             } catch (t: Throwable) {
                 null
             } ?: continue
-            val matched = findCopyNode(child, depth + 1, counter)
+            if (skipClickableChildren && child.isClickable) continue
+            val matched = findCopyNode(child, depth + 1, counter, maxDepth, maxNodes, skipClickableChildren)
             if (matched != null) return matched
         }
         return null
@@ -291,6 +316,24 @@ internal object CopySignalMatcher {
         }
         val resource = viewId.substringAfterLast('/')
         return resource.takeIf { copyAction.containsMatchIn(it.replace('_', ' ')) }
+    }
+
+    /**
+     * Evaluates a clicked node and its accessibility event text. Menu containers often carry
+     * a generic viewId (e.g. menu_item) while their label ("复制图片") lives in event.text or
+     * a child TextView, so a non-blank viewId must not short-circuit event.text inspection.
+     */
+    fun matchClickedAction(
+        nodeText: String,
+        nodeDescription: String,
+        nodeViewId: String,
+        nodeEnabled: Boolean,
+        eventText: String,
+        eventDescription: String
+    ): String? {
+        if (!nodeEnabled) return null
+        return copyLabel(nodeText, nodeDescription, nodeViewId)
+            ?: copyLabel(eventText, eventDescription, "")
     }
 
     fun isCopyToast(text: String): Boolean {

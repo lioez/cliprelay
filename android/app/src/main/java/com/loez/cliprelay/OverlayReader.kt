@@ -26,17 +26,41 @@ class OverlayReader(private val context: Context, private val clipboard: Clipboa
     @Volatile
     private var busy = false
 
+    private var pendingCallback: ((ClipSnapshot?) -> Unit)? = null
+
     fun available(): Boolean = RelayA11yService.instance != null || Settings.canDrawOverlays(context)
 
     fun read(onDone: (ClipSnapshot?) -> Unit) {
-        if (busy || !available()) {
+        if (!available()) {
             onDone(null)
             return
         }
-        val started = android.os.SystemClock.elapsedRealtime()
-        Trace.record("overlay_start", started)
-        busy = true
-        handler.post { showAndRead(onDone) }
+        handler.post {
+            if (busy) {
+                val replaced = pendingCallback
+                pendingCallback = onDone
+                replaced?.invoke(null)
+                return@post
+            }
+            val started = android.os.SystemClock.elapsedRealtime()
+            Trace.record("overlay_start", started)
+            busy = true
+            showAndRead(onDone)
+        }
+    }
+
+    private fun releaseAndDrain(allowNext: Boolean) {
+        busy = false
+        val next = pendingCallback
+        pendingCallback = null
+        if (next != null && allowNext && available()) {
+            val started = android.os.SystemClock.elapsedRealtime()
+            Trace.record("overlay_start", started)
+            busy = true
+            handler.post { showAndRead(next) }
+        } else {
+            next?.invoke(null)
+        }
     }
 
     private fun showAndRead(onDone: (ClipSnapshot?) -> Unit) {
@@ -52,7 +76,7 @@ class OverlayReader(private val context: Context, private val clipboard: Clipboa
             }
         }
         if (candidates.isEmpty()) {
-            busy = false
+            releaseAndDrain(allowNext = false)
             onDone(null)
             return
         }
@@ -91,7 +115,7 @@ class OverlayReader(private val context: Context, private val clipboard: Clipboa
         val view = activeView
         if (windowManager == null || view == null) {
             FaultJournal.record("overlay_failed")
-            busy = false
+            releaseAndDrain(allowNext = false)
             onDone(null)
             return
         }
@@ -108,7 +132,7 @@ class OverlayReader(private val context: Context, private val clipboard: Clipboa
             } catch (_: Throwable) {
                 // already detached
             }
-            busy = false
+            releaseAndDrain(allowNext = true)
         }
 
         fun finish(snapshot: ClipSnapshot?) {
@@ -129,7 +153,7 @@ class OverlayReader(private val context: Context, private val clipboard: Clipboa
                             handler.post { onDone(snapshot) }
                         }
                     }
-                    FocusedClip.SkippedSensitive -> finish(null)
+                    FocusedClip.SkippedSensitive, FocusedClip.OwnWrite -> finish(null)
                     null -> {
                         if (attempts >= 3) {
                             finish(null)

@@ -37,6 +37,7 @@ sealed class TileSyncResult {
     data object Paused : TileSyncResult()
     data object Initializing : TileSyncResult()
     data object SensitiveSkipped : TileSyncResult()
+    data object AlreadySynced : TileSyncResult()
     data object Unavailable : TileSyncResult()
 }
 

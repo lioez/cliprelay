@@ -71,4 +71,41 @@ class CopySignalMatcherTest {
             )
         )
     }
+
+    @Test
+    fun matchesMenuContainerWithGenericViewIdUsingEventText() {
+        // Via browser menu item container carries a generic id while label lives in event.text.
+        assertEquals(
+            "复制图片",
+            CopySignalMatcher.matchClickedAction(
+                nodeText = "",
+                nodeDescription = "",
+                nodeViewId = "mark.via:id/menu_item",
+                nodeEnabled = true,
+                eventText = "复制图片",
+                eventDescription = ""
+            )
+        )
+        // Clicking "更多" on a photo or a disabled button must never trigger.
+        assertNull(
+            CopySignalMatcher.matchClickedAction(
+                nodeText = "",
+                nodeDescription = "更多",
+                nodeViewId = "com.vivo.gallery:id/more",
+                nodeEnabled = true,
+                eventText = "更多",
+                eventDescription = ""
+            )
+        )
+        assertNull(
+            CopySignalMatcher.matchClickedAction(
+                nodeText = "复制图片",
+                nodeDescription = "",
+                nodeViewId = "",
+                nodeEnabled = false,
+                eventText = "复制图片",
+                eventDescription = ""
+            )
+        )
+    }
 }

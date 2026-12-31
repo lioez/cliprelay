@@ -30,6 +30,13 @@ class FileProviderConfigTest {
                 "com.loez.cliprelay"
             )
         )
+        assertTrue(
+            ClipboardIO.isOwnImageUri(
+                "com.loez.cliprelay.fileprovider",
+                "/clipboard/cliprelay-incoming-1798701234567-1.png",
+                "com.loez.cliprelay"
+            )
+        )
         assertFalse(
             ClipboardIO.isOwnImageUri(
                 "com.vivo.gallery.provider",
@@ -44,5 +51,50 @@ class FileProviderConfigTest {
                 "com.loez.cliprelay"
             )
         )
+    }
+
+    @Test
+    fun imageExtensionAndEnhancerUriFiltersHandleRealSources() {
+        assertTrue(ClipboardIO.hasImageExtension("/download/images-v2/photo.PNG?v=1"))
+        assertTrue(ClipboardIO.hasImageExtension("content://demo/pic.webp#frag"))
+        assertFalse(ClipboardIO.hasImageExtension("content://demo/document.pdf"))
+        assertFalse(ClipboardIO.hasImageExtension(""))
+
+        assertTrue(
+            ShizukuClipService.isOwnIncomingImageUri(
+                "com.loez.cliprelay.fileprovider",
+                "/clipboard/cliprelay-incoming-1798701999-2.png"
+            )
+        )
+        assertTrue(
+            ShizukuClipService.isOwnIncomingImageUri(
+                "com.loez.cliprelay.fileprovider",
+                "/clipboard/cliprelay-incoming.jpg"
+            )
+        )
+        assertFalse(
+            ShizukuClipService.isOwnIncomingImageUri(
+                "com.loez.cliprelay.fileprovider",
+                "/updates/cliprelay-0.3.1.apk"
+            )
+        )
+        assertFalse(
+            ShizukuClipService.isOwnIncomingImageUri(
+                "mark.via.provider",
+                "/external/Android/data/mark.via/cache/download/images-v2/image-123.png"
+            )
+        )
+
+        assertTrue(ClipboardIO.isLocalMediaScheme("content"))
+        assertTrue(ClipboardIO.isLocalMediaScheme("FILE"))
+        assertFalse(ClipboardIO.isLocalMediaScheme("https"))
+        assertFalse(ClipboardIO.isLocalMediaScheme("http"))
+        assertFalse(ClipboardIO.isLocalMediaScheme(null))
+
+        assertTrue(ShizukuClipService.looksLikeImageUri("content://media/external/images/media/1000030347"))
+        assertTrue(ShizukuClipService.looksLikeImageUri("content://mark.via.provider/images/test.PNG"))
+        assertFalse(ShizukuClipService.looksLikeImageUri("https://example.com/images/photo.png"))
+        assertFalse(ShizukuClipService.looksLikeImageUri("http://example.com/banner.jpg"))
+        assertFalse(ShizukuClipService.looksLikeImageUri("content://com.example.docs/files/report.pdf"))
     }
 }

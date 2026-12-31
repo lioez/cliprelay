@@ -2,6 +2,7 @@ package com.loez.cliprelay.usb;
 
 import android.content.*;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -88,6 +89,16 @@ public final class ClipRelayUsb {
             if (description == null) return;
             if (skipSensitive && sensitive(description)) return;
             if (description.hasMimeType("image/*")) {
+                ClipData probe = null;
+                try {
+                    probe = readClip();
+                } catch (Exception ignored) {
+                    // Fall through and let the host app attempt a focused read.
+                }
+                if (probe != null) {
+                    if (skipSensitive && sensitive(probe.getDescription())) return;
+                    if (isOwnIncomingUri(probe)) return;
+                }
                 stream.writeInt(-1);
                 stream.flush();
                 return;
@@ -98,15 +109,22 @@ public final class ClipRelayUsb {
             if (skipSensitive && sensitive(data.getDescription())) return;
             ClipData.Item item = data.getItemAt(0);
             if (item == null) return;
+            Uri uri = item.getUri();
+            if (uri != null && isOwnIncomingImageUri(uri)) return;
             CharSequence text = item.getText();
-            if (text == null || text.length() == 0) {
-                if (item.getUri() != null && data.getDescription() != null
-                        && data.getDescription().hasMimeType("image/*")) {
+            boolean localUri = uri != null && isLocalMediaScheme(uri.getScheme());
+            if (localUri) {
+                boolean isImage = (data.getDescription() != null && data.getDescription().hasMimeType("image/*"))
+                        || looksLikeImageUri(uri.toString())
+                        || ((text == null || text.length() == 0)
+                            && !hasExplicitNonImageMime(data.getDescription()));
+                if (isImage) {
                     stream.writeInt(-1);
                     stream.flush();
+                    return;
                 }
-                return;
             }
+            if (text == null || text.length() == 0) return;
             if (text.length() > 2097152) return;
             byte[] bytes = text.toString().getBytes(StandardCharsets.UTF_8);
             if (bytes.length > 2097152) return;
@@ -126,6 +144,57 @@ public final class ClipRelayUsb {
             currentSocket = null;
         }
         try { sock.close(); } catch (IOException ignored) {}
+    }
+
+    private static boolean isOwnIncomingUri(ClipData data) {
+        if (data == null || data.getItemCount() == 0) return false;
+        ClipData.Item item = data.getItemAt(0);
+        return item != null && item.getUri() != null && isOwnIncomingImageUri(item.getUri());
+    }
+
+    private static boolean isOwnIncomingImageUri(Uri uri) {
+        if (!"com.loez.cliprelay.fileprovider".equals(uri.getAuthority())) return false;
+        String path = uri.getPath();
+        if (path == null) return false;
+        int slash = path.lastIndexOf('/');
+        String name = (slash >= 0) ? path.substring(slash + 1) : path;
+        return name.startsWith("cliprelay-incoming.") || name.startsWith("cliprelay-incoming-");
+    }
+
+    private static boolean isLocalMediaScheme(String scheme) {
+        return "content".equalsIgnoreCase(scheme) || "file".equalsIgnoreCase(scheme);
+    }
+
+    private static boolean hasExplicitNonImageMime(ClipDescription desc) {
+        if (desc == null) return false;
+        int count = desc.getMimeTypeCount();
+        if (count == 0) return false;
+        for (int i = 0; i < count; i++) {
+            String m = desc.getMimeType(i);
+            if (m == null) continue;
+            String lower = m.toLowerCase(java.util.Locale.US);
+            if (lower.startsWith("image/")
+                    || "text/uri-list".equals(lower)
+                    || "application/octet-stream".equals(lower)
+                    || "*/*".equals(lower)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean looksLikeImageUri(String pathOrUri) {
+        if (pathOrUri == null || pathOrUri.isEmpty()) return false;
+        String lower = pathOrUri.toLowerCase(java.util.Locale.US);
+        if (!lower.startsWith("content:") && !lower.startsWith("file:")) return false;
+        int q = lower.indexOf('?');
+        if (q >= 0) lower = lower.substring(0, q);
+        int h = lower.indexOf('#');
+        if (h >= 0) lower = lower.substring(0, h);
+        return lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg")
+                || lower.endsWith(".webp") || lower.endsWith(".gif") || lower.endsWith(".bmp")
+                || lower.endsWith(".heic") || lower.endsWith(".heif")
+                || lower.contains("/images/") || lower.contains("media/external/images");
     }
 
     private static boolean sensitive(ClipDescription desc) {

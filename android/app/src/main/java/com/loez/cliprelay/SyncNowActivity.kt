@@ -198,6 +198,9 @@ class SyncNowActivity : Activity() {
                 TileSyncResult.SensitiveSkipped -> {
                     showManualPrompt("检测到密码或验证码等敏感内容，已按设置跳过。可在「常用设置」中调整。", showPaste = false)
                 }
+                TileSyncResult.AlreadySynced -> {
+                    showManualPrompt("当前剪贴板已是本机刚接收的图片，无需重复发送。", showPaste = false)
+                }
                 TileSyncResult.Initializing -> {
                     if (!manual && elapsed() < 3500) {
                         messageView.text = "正在启动同步服务…"

@@ -5,6 +5,7 @@ import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.ContextWrapper;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -92,6 +93,57 @@ public class ShizukuClipService extends IShizukuClipMonitor.Stub {
         return description != null && description.hasMimeType("image/*");
     }
 
+    static boolean isOwnIncomingImageUri(String authority, String path) {
+        if (!"com.loez.cliprelay.fileprovider".equals(authority) || path == null) return false;
+        int slash = path.lastIndexOf('/');
+        String name = (slash >= 0) ? path.substring(slash + 1) : path;
+        return name.startsWith("cliprelay-incoming.") || name.startsWith("cliprelay-incoming-");
+    }
+
+    static boolean isLocalMediaScheme(String scheme) {
+        return "content".equalsIgnoreCase(scheme) || "file".equalsIgnoreCase(scheme);
+    }
+
+    static boolean hasExplicitNonImageMime(ClipDescription description) {
+        if (description == null) return false;
+        int count = description.getMimeTypeCount();
+        if (count == 0) return false;
+        for (int i = 0; i < count; i++) {
+            String m = description.getMimeType(i);
+            if (m == null) continue;
+            String lower = m.toLowerCase(java.util.Locale.US);
+            if (lower.startsWith("image/")
+                    || "text/uri-list".equals(lower)
+                    || "application/octet-stream".equals(lower)
+                    || "*/*".equals(lower)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static boolean looksLikeImageUri(String pathOrUri) {
+        if (pathOrUri == null || pathOrUri.isEmpty()) return false;
+        String lower = pathOrUri.toLowerCase(java.util.Locale.US);
+        if (!lower.startsWith("content:") && !lower.startsWith("file:")) return false;
+        int q = lower.indexOf('?');
+        if (q >= 0) lower = lower.substring(0, q);
+        int h = lower.indexOf('#');
+        if (h >= 0) lower = lower.substring(0, h);
+        return lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg")
+                || lower.endsWith(".webp") || lower.endsWith(".gif") || lower.endsWith(".bmp")
+                || lower.endsWith(".heic") || lower.endsWith(".heif")
+                || lower.contains("/images/") || lower.contains("media/external/images");
+    }
+
+    private static boolean isOwnIncomingUri(ClipData data) {
+        if (data == null || data.getItemCount() == 0) return false;
+        ClipData.Item item = data.getItemAt(0);
+        if (item == null || item.getUri() == null) return false;
+        Uri uri = item.getUri();
+        return isOwnIncomingImageUri(uri.getAuthority(), uri.getPath());
+    }
+
     private void onClipChanged() {
         IShizukuClipSink sink = activeSink;
         if (sink == null || clipboard == null) return;
@@ -101,6 +153,16 @@ public class ShizukuClipService extends IShizukuClipMonitor.Stub {
             if (description == null) return;
             if (skip && isSensitive(description)) return;
             if (isImageDescription(description)) {
+                ClipData probe = null;
+                try {
+                    probe = readClip();
+                } catch (Throwable ignored) {
+                    // Fall through and let the host app attempt a focused read.
+                }
+                if (probe != null) {
+                    if (skip && isSensitive(probe.getDescription())) return;
+                    if (isOwnIncomingUri(probe)) return;
+                }
                 sink.onImageCopied();
                 return;
             }
@@ -109,13 +171,21 @@ public class ShizukuClipService extends IShizukuClipMonitor.Stub {
             if (skip && isSensitive(data.getDescription())) return;
             ClipData.Item item = data.getItemAt(0);
             if (item == null) return;
+            Uri uri = item.getUri();
+            if (uri != null && isOwnIncomingImageUri(uri.getAuthority(), uri.getPath())) return;
             CharSequence text = item.getText();
-            if (text == null || text.length() == 0) {
-                if (item.getUri() != null && isImageDescription(data.getDescription())) {
+            boolean localUri = uri != null && isLocalMediaScheme(uri.getScheme());
+            if (localUri) {
+                boolean isImage = isImageDescription(data.getDescription())
+                        || looksLikeImageUri(uri.toString())
+                        || ((text == null || text.length() == 0)
+                            && !hasExplicitNonImageMime(data.getDescription()));
+                if (isImage) {
                     sink.onImageCopied();
+                    return;
                 }
-                return;
             }
+            if (text == null || text.length() == 0) return;
             if (text.length() > MAX_TEXT_BYTES) return;
             String value = text.toString();
             byte[] utf8 = value.getBytes(StandardCharsets.UTF_8);
