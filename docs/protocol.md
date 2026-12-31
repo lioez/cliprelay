@@ -362,3 +362,41 @@ Once the receiver verifies `EOF`, total byte count and SHA-256, it writes a
 relay poll. While a `lan` transfer is active, the sender replaces per-block
 `status` requests with a low-frequency background lease heartbeat (30 s). Direct
 failure must never fall back silently to public relay.
+
+## Directed transfer event hints (`transfer_event`, 2026-12-31)
+
+Additive v1 frame on the existing authenticated `/v2/ws` managed-room socket.
+Legacy `/ws` rooms and clipboard snapshots are unaffected.
+
+Server -> client frame:
+
+```json
+{
+  "v": 1,
+  "type": "transfer_event",
+  "id": "<32-hex transfer id>",
+  "ts": 1798730000000,
+  "event": "offer" | "accepted" | "rejected" | "cancelled" | "done" | "expired"
+}
+```
+
+Design constraints:
+- **Zero sensitive payload**: no filename, byte size, IP, key, or file content.
+  Clients treat the frame purely as an invalidation hint and still fetch
+  authoritative state via authenticated `POST /v2/transfers` (`pending` /
+  `list` / `status`).
+- **Isolated from clipboard state**: `transfer_event` never mutates `room.latest`,
+  never increments `room.seq`, and never travels through the clipboard
+  `watch::channel` (each WebSocket peer carries a separate bounded `mpsc` queue
+  for hints, dropping non-blockingly when full so clipboard fan-out is never
+  delayed).
+- **Directed per-member delivery**:
+  - `offer`: sent only to recipient `e.to` (or to other room members for
+    `report`). Unrelated devices in the same room receive nothing.
+  - `accepted`: sent only to sender `e.from`.
+  - `rejected` / `cancelled`: sent to both `e.from` and `e.to`.
+  - `done`: sent to sender `e.from`.
+- **Backwards compatibility & fallback**: older clients ignore unknown frame
+  types and continue polling. Newer clients still run low-frequency catch-up
+  checks on reconnect, screen wake, and slow timers. Disabling file transfer on
+  a client stops processing these hints.

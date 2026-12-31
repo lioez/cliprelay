@@ -38,11 +38,24 @@ public enum AgentControlError: Error, Equatable, Sendable {
     case transport(String)
 }
 
+public struct TransferEventItem: Equatable, Sendable, Decodable {
+    public let seq: UInt64
+    public let id: String
+    public let event: String
+    public let ts: Int64
+}
+
+public struct TransferEventFeed: Equatable, Sendable, Decodable {
+    public let seq: UInt64
+    public let events: [TransferEventItem]
+}
+
 /// Fast loopback HTTP client talking directly to the running agent's 127.0.0.1 control plane.
 /// Avoids spawning CLI subprocesses on every menu open or UI poll.
 public final class AgentControlClient: @unchecked Sendable {
     private let discoveryURL: URL
     private let session: URLSession
+    private let longPollSession: URLSession
 
     public init(discoveryURL: URL? = nil, timeout: TimeInterval = 1.5) {
         if let discoveryURL {
@@ -56,6 +69,13 @@ public final class AgentControlClient: @unchecked Sendable {
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         config.connectionProxyDictionary = [:]
         self.session = URLSession(configuration: config)
+
+        let lpConfig = URLSessionConfiguration.ephemeral
+        lpConfig.timeoutIntervalForRequest = 30.0
+        lpConfig.timeoutIntervalForResource = 30.0
+        lpConfig.requestCachePolicy = .reloadIgnoringLocalCacheData
+        lpConfig.connectionProxyDictionary = [:]
+        self.longPollSession = URLSession(configuration: lpConfig)
     }
 
     public static func defaultDiscoveryURL(environment: [String: String] = ProcessInfo.processInfo.environment) -> URL {
@@ -118,6 +138,35 @@ public final class AgentControlClient: @unchecked Sendable {
             return .success(())
         case .failure(let error):
             return .failure(error)
+        }
+    }
+
+    public func waitForTransferEvents(after: UInt64? = nil, timeoutMs: Int = 20_000) async -> Result<TransferEventFeed, AgentControlError> {
+        var path = "/transfers/events?timeout_ms=\(max(0, min(timeoutMs, 25_000)))"
+        if let after {
+            path += "&after=\(after)"
+        }
+        guard let discovery = loadDiscovery(),
+              let url = discovery.endpointURL(path: path) else {
+            return .failure(.notRunning)
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = "GET"
+        req.setValue("Bearer \(discovery.token)", forHTTPHeaderField: "Authorization")
+        do {
+            let (data, response) = try await longPollSession.data(for: req)
+            guard let http = response as? HTTPURLResponse else {
+                return .failure(.invalidResponse)
+            }
+            guard (200..<300).contains(http.statusCode) else {
+                return .failure(.httpError(http.statusCode))
+            }
+            guard let feed = try? JSONDecoder().decode(TransferEventFeed.self, from: data) else {
+                return .failure(.invalidResponse)
+            }
+            return .success(feed)
+        } catch {
+            return .failure(.notRunning)
         }
     }
 

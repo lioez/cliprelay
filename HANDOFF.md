@@ -1,11 +1,12 @@
 # HANDOFF — 剪贴桥
 
-- **2026-12-31 `lan2` 文件传输优化已完成 `1/10/100 MiB` + `1 GiB` 真机复测、冷启动加固与异常回归（未提交、未发布、未部署生产中转）**：
-  - 正式发布基线仍为 `v0.3.1 (32)`（`0d2bbe4`），生产中转 `clip.loez.store` 为 `v0.2.13`；X100 Ultra (`V2366HA`) 已装加固预览版 **`0.4.0-beta.2 (34)`**（签名 `c3d2115f`，APK `11,667,482 B` 仅 `+12 B`）；Mac 独立包已编出 `apps/macos/build/剪贴桥.app`（未覆盖 `/Applications/剪贴桥.app`）。
-  - 同 AP Wi-Fi 6 实测中位数（全部 SHA-256 一致，详表见 `docs/planning/transfer-benchmark.md`）：
-    - `100 MiB` Mac → Android：`2.990 → 26.251 MiB/s`（**`8.78×`**，RX `193.52 → 108.68 MB`，CPU `27.65 → 1.83 s`）。
-    - **`1 GiB` Mac → Android**：**`32.615 MiB/s`**（`31.582–33.440`，`31.4 s` 完成，纯数据段 `33.72 MiB/s`，达 LocalSend HTTP `100 MiB` 的 **`85.4%–87.6%`**；手机 PSS `88.5–92.7 MB`、Mac RSS `73.2–77.3 MB` 有界）。
-    - `100 MiB` Android → Mac：`2.783 → 27.735 MiB/s`（**`9.97×`**，warmup `31.023` = LocalSend HTTP 的 `81.3%`，TX `1.002×`，建连 `200 → 1`，CPU `23.20 → 1.84 s`）。
-  - 已通过冷启动复核（0 P0 / 5 P1 修复）、全端门禁 `make verify`（Rust 44 / macOS 41 / Android 70）及真机拒收/中途取消清理/`SIGTERM` 取消/伪造 `CRL2` 抗 DoS；手机测试临时文件已清理。
-- **工作区现状（严禁重置/清理）**：保留未跟踪 `docs/planning/`、`docs/temporary-room.md`、`docs/wiki/`、`docs/ui-gallery/` 及本次 `lan2` 改动。`android/version.properties` 为 `base=0.4.0 / beta=2 / code=34`。
-- **下一步**：待用户决定是否替换 `/Applications/剪贴桥.app` 亲自体验、做 git commit 检查点及正式发布 `v0.4.0`（暂不进入临时房间开发）。
+- **2026-12-31 已完成第一阶段（文件打开/保存/记录）与定向事件通知 `transfer_event`（未提交、未部署生产服务端）**：
+  - **基线**：`v0.3.1 (32)`（`0d2bbe4`）；`main` 领先 `origin/main` 1 个提交（`4d6f1ea`）。
+  - **已验收**：Mac `/Applications/剪贴桥.app`（PID `58780`）已包含第一阶段保存位置/打开方式/本机记录；Android `0.4.0-beta.4 (36)` 已安装到 vivo X100 Ultra (`100u`)，截图验收新版 UI、6 类打开方式菜单与系统选择器正常，`RelayA11yService` 保持绑定。`100 MiB` Mac→`100u` 第二轮实测（`lan2` 加密，4/4 SHA-256 一致）：准备 `0.424 s`、邀请至弹窗 **`2.032 s`**（预热 `5.075 s`）、点击接收到首字节 **`0.698 s`**、纯数据 **`3.121 s`（`32.038 MiB/s`）**、校验 `0.018 s`、端到端 **`27.196 MiB/s`**。
+  - **新增 `transfer_event` 全端代码（协议先行：`docs/protocol.md`、`docs/decisions.md §26`）**：
+    - 服务端（`crates/protocol/src/lib.rs` / `crates/server/src/{main,transfers}.rs`）：独立有界 `mpsc` 队列、不触碰剪贴板 `seq/latest`、按成员定向投递（A→B 不通知 C）；单测 `directed_transfer_event_isolates_third_party_and_preserves_clipboard` 通过。
+    - Mac（`crates/cli/src/{control,main,managed/transfer}.rs` / `AgentControlClient.swift` / `AppStore.swift`）：控制面 `GET /transfers/events` 长轮询打通「WS → 菜单栏弹窗 & 独立发送 CLI」，旧端自动回退轮询。
+    - Android（`TransferEvents.kt` / `Wire.kt` / `RelayClient.kt` / `RelayService.kt` / `FileExchange.kt` / `TransferPage.kt`）：收到定向事件立刻唤醒后台通知、`TransferPage` 与 `FileExchange.send()`，旧服务端自动回退轮询。
+  - **全端门禁**：`make verify-rust`（38+1+6+2，1 ignored）、`make verify-macos`（41/41）、`make verify-android`（4 s 全绿）。
+- **工作区现状（严禁重置/清理）**：保留未跟踪 `docs/planning/`、`docs/temporary-room.md`、`docs/ui-gallery/`、`docs/wiki/` 及全部未提交代码改动。
+- **下一步**：① 用户确认是否交叉编译部署新版 `cliprelay-server` 并打包安装双端（`0.4.0-beta.5`）复测百毫秒级唤醒延迟；② 确认后做 git commit 检查点并评估发布 `v0.4.0`。

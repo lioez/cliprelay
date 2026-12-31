@@ -78,17 +78,87 @@ final class AppStore: ObservableObject {
         }
     }
 
+    @Published var pendingFiles: Int = 0
+    @Published var transferItems: [Delivery] = []
+    @Published var transferOffline = false
+    @Published var transferBusy = false
+    @Published var transferNote = ""
+    @Published var transferIsError = false
+    @Published var transferProgress: TransferProgressEvent?
+    @Published var transferReceived: URL?
+    @Published var transferRetryAction: (() -> Void)?
+    @Published var transferActiveName = ""
+    @Published var transferActivePeer = ""
+    @Published var transferActiveDirection = "" // "send" | "receive" | ""
+    @Published var transferActiveRouteHint = "" // "lan2" | "lan" | "relay" | ""
+    @Published var queuedSendURL: URL?
+    @Published var transferHistory: [TransferHistoryEntry] = []
+    @Published var transferHistoryEnabled: Bool = true {
+        didSet {
+            UserDefaults.standard.set(transferHistoryEnabled, forKey: Self.transferHistoryEnabledKey)
+        }
+    }
+    @Published var transferHistoryRetentionDays: Int = 30 {
+        didSet {
+            UserDefaults.standard.set(transferHistoryRetentionDays, forKey: Self.transferHistoryRetentionKey)
+            pruneTransferHistory()
+        }
+    }
+    @Published var defaultSaveFolder: String = "" {
+        didSet {
+            UserDefaults.standard.set(defaultSaveFolder, forKey: Self.defaultSaveFolderKey)
+        }
+    }
+
     var onStatusChange: (() -> Void)?
+    var onIncomingOffer: ((Delivery) -> Void)?
+    var onOfferGone: ((String) -> Void)?
+    var onOpenTransferUI: (() -> Void)?
 
     private var pollTask: Task<Void, Never>?
+    private var incomingWatchTask: Task<Void, Never>?
     private var lightweightCountdownTask: Task<Void, Never>?
     private var fastRefreshInFlight = false
+    private var incomingPollInFlight = false
+    private var seenIncomingIDs: Set<String> = []
+    private var activeTransferHandle: CLIProgressHandle?
+    private var activeTransferRunId: UUID?
+    private var transferCancelledByUser = false
     private var hasAutoCheckedUpdates = false
     private static let ignoredUpdateKey = "cliprelay.ignoredUpdateVersion"
+    private static let defaultSaveFolderKey = "transferDefaultSaveFolder"
+    private static let transferHistoryKey = "transferLocalHistory"
+    private static let transferHistoryEnabledKey = "transferLocalHistoryEnabled"
+    private static let transferHistoryRetentionKey = "transferLocalHistoryRetentionDays"
+    private static let maxTransferHistory = 20
+
+    static var systemDownloadsPath: String {
+        FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first?.path ?? ""
+    }
 
     init() {
         self.cliPath = CLILocator.resolveDefault()
         self.autoLightweightMinutes = UserDefaults.standard.integer(forKey: Self.autoLightweightKey)
+        if let saved = UserDefaults.standard.string(forKey: Self.defaultSaveFolderKey) {
+            self.defaultSaveFolder = saved
+        } else {
+            self.defaultSaveFolder = Self.systemDownloadsPath
+        }
+        if UserDefaults.standard.object(forKey: Self.transferHistoryEnabledKey) != nil {
+            self.transferHistoryEnabled = UserDefaults.standard.bool(forKey: Self.transferHistoryEnabledKey)
+        } else {
+            self.transferHistoryEnabled = true
+        }
+        if UserDefaults.standard.object(forKey: Self.transferHistoryRetentionKey) != nil {
+            self.transferHistoryRetentionDays = UserDefaults.standard.integer(forKey: Self.transferHistoryRetentionKey)
+        } else {
+            self.transferHistoryRetentionDays = 30
+        }
+        if let raw = UserDefaults.standard.data(forKey: Self.transferHistoryKey),
+           let decoded = try? JSONDecoder().decode([TransferHistoryEntry].self, from: raw) {
+            self.transferHistory = decoded
+        }
+        pruneTransferHistory()
     }
 
     var cliMissing: Bool { cliPath == nil }
@@ -117,6 +187,456 @@ final class AppStore: ObservableObject {
                 await self.refreshFast()
             }
         }
+        startIncomingWatcher()
+    }
+
+    private func startIncomingWatcher() {
+        guard incomingWatchTask == nil else { return }
+        incomingWatchTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            var lastSeq: UInt64? = nil
+            while !Task.isCancelled {
+                await self.pollIncomingOffersOnce()
+                if self.transfersEnabled && self.status?.phase == .connected {
+                    let feedRes = await self.control.waitForTransferEvents(after: lastSeq, timeoutMs: 20_000)
+                    switch feedRes {
+                    case .success(let feed):
+                        lastSeq = feed.seq
+                    case .failure:
+                        lastSeq = nil
+                        try? await Task.sleep(nanoseconds: 4_000_000_000)
+                    }
+                } else {
+                    lastSeq = nil
+                    try? await Task.sleep(nanoseconds: 4_000_000_000)
+                }
+            }
+        }
+    }
+
+    private func pollIncomingOffersOnce() async {
+        guard transfersEnabled,
+              status?.phase == .connected,
+              !transferBusy,
+              !incomingPollInFlight else {
+            if !transfersEnabled {
+                if pendingFiles != 0 { pendingFiles = 0 }
+                for id in seenIncomingIDs { onOfferGone?(id) }
+                seenIncomingIDs.removeAll()
+            }
+            return
+        }
+        incomingPollInFlight = true
+        defer { incomingPollInFlight = false }
+
+        let result = await makeCLI(timeout: 8).run(["room", "transfer", "pending"])
+        guard case .success(let data) = result,
+              let ids = try? JSONDecoder().decode([String].self, from: data) else {
+            return
+        }
+        let current = Set(ids)
+        let gone = seenIncomingIDs.subtracting(current)
+        for id in gone {
+            seenIncomingIDs.remove(id)
+            onOfferGone?(id)
+        }
+        pendingFiles = current.count
+
+        let newIDs = current.subtracting(seenIncomingIDs)
+        guard !newIDs.isEmpty else { return }
+
+        await refreshTransfers()
+        for id in newIDs {
+            seenIncomingIDs.insert(id)
+            if let item = transferItems.first(where: { $0.id == id && !$0.mine && !$0.report }) {
+                onIncomingOffer?(item)
+            }
+        }
+    }
+
+    func refreshTransfers() async {
+        let result = await makeCLI(timeout: 12).run(["room", "transfer", "list"])
+        if case .success(let data) = result,
+           let list = try? JSONDecoder().decode([Delivery].self, from: data) {
+            transferItems = list
+            transferOffline = false
+            let incoming = list.filter { !$0.mine && !$0.report }
+            pendingFiles = incoming.count
+        } else {
+            transferItems = []
+            transferOffline = true
+        }
+    }
+
+    func performTransfer(
+        _ args: [String],
+        _ initialNote: String,
+        streamProgress: Bool = false,
+        destination: URL? = nil,
+        allowRetry: Bool = false,
+        activeName: String = "",
+        activePeer: String = "",
+        activeDirection: String = "",
+        routeHint: String = "",
+        isReport: Bool = false
+    ) {
+        guard !transferBusy else { return }
+        transferReceived = nil
+        let runId = UUID()
+        activeTransferRunId = runId
+        transferCancelledByUser = false
+        transferBusy = true
+        transferIsError = false
+        transferProgress = nil
+        transferNote = initialNote
+        transferActiveName = activeName
+        transferActivePeer = activePeer
+        transferActiveDirection = activeDirection
+        transferActiveRouteHint = routeHint
+        let retryClosure: (() -> Void)? = allowRetry ? { [weak self] in
+            self?.performTransfer(
+                args, initialNote,
+                streamProgress: streamProgress,
+                destination: destination,
+                allowRetry: true,
+                activeName: activeName,
+                activePeer: activePeer,
+                activeDirection: activeDirection,
+                routeHint: routeHint,
+                isReport: isReport
+            )
+        } : nil
+        transferRetryAction = retryClosure
+
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let cli = self.makeCLI(timeout: 7200)
+            let result: CLIOutcome
+            if streamProgress {
+                result = await cli.runStreaming(["room", "transfer"] + args + ["--progress"], onLine: { [weak self] jsonLine in
+                    guard let data = jsonLine.data(using: .utf8),
+                          let evt = try? JSONDecoder().decode(TransferProgressEvent.self, from: data) else { return }
+                    Task { @MainActor [weak self] in
+                        guard let self, self.activeTransferRunId == runId, self.transferBusy else { return }
+                        self.transferProgress = evt
+                        if !evt.detail.isEmpty { self.transferNote = evt.detail }
+                    }
+                }, onHandle: { [weak self] handle in
+                    Task { @MainActor [weak self] in
+                        guard let self, self.activeTransferRunId == runId, self.transferBusy else { return }
+                        self.activeTransferHandle = handle
+                    }
+                })
+            } else {
+                result = await cli.run(["room", "transfer"] + args)
+            }
+            self.activeTransferRunId = nil
+            self.activeTransferHandle = nil
+            self.transferBusy = false
+            switch result {
+            case .success:
+                self.transferRetryAction = nil
+                self.transferIsError = false
+                let via = self.transferProgress?.routeBadge ?? ""
+                let suffix = via.isEmpty ? "" : "（\(via)）"
+                self.transferNote = "已完成" + suffix
+                let finalRoute = self.transferProgress?.route ?? ""
+                if let destination {
+                    self.transferReceived = destination
+                    self.transferNote = "已保存到 \(destination.lastPathComponent)\(suffix)"
+                    if !isReport {
+                        let finalSize = (try? destination.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init)
+                            ?? self.transferProgress?.total ?? 0
+                        self.recordTransferHistory(
+                            name: destination.lastPathComponent,
+                            size: finalSize,
+                            direction: "receive",
+                            route: finalRoute,
+                            peer: activePeer,
+                            filePath: destination.path
+                        )
+                    }
+                } else if activeDirection == "send", !isReport, !activeName.isEmpty {
+                    self.recordTransferHistory(
+                        name: activeName,
+                        size: self.transferProgress?.total ?? 0,
+                        direction: "send",
+                        route: finalRoute,
+                        peer: activePeer,
+                        filePath: ""
+                    )
+                }
+            case .failure(let err):
+                self.transferIsError = true
+                if self.transferCancelledByUser {
+                    self.transferNote = "已取消，可重新发起或重试"
+                } else if case .nonZero(_, let stderr) = err {
+                    let clean = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let lastLine = clean.split(separator: "\n").last.map(String.init) ?? ""
+                    self.transferNote = lastLine.isEmpty ? "操作未完成。直连失败不会自动切换公网中转。" : lastLine
+                } else {
+                    self.transferNote = "操作未完成。请检查设备连接、保存位置或请求是否过期。"
+                }
+            }
+            await self.refreshTransfers()
+        }
+    }
+
+    func startReceive(_ item: Delivery, route: String, destination: URL) {
+        seenIncomingIDs.insert(item.id)
+        onOfferGone?(item.id)
+        let hint = route == "lan" ? (item.supportsLan2 ? "lan2" : "lan") : "relay"
+        performTransfer(
+            ["receive", item.id, route, destination.path],
+            "正在连接并接收校验…",
+            streamProgress: !item.report,
+            destination: destination,
+            allowRetry: !item.report,
+            activeName: item.safeFileName,
+            activePeer: item.device,
+            activeDirection: "receive",
+            routeHint: hint,
+            isReport: item.report
+        )
+    }
+
+    func startSend(to memberId: String, fileURL: URL) {
+        let peerName = roomInfo?.otherMembers.first(where: { $0.id == memberId })?.device ?? "目标设备"
+        queuedSendURL = nil
+        performTransfer(
+            ["send", memberId, fileURL.path],
+            "正在校验原文件…",
+            streamProgress: true,
+            allowRetry: true,
+            activeName: fileURL.lastPathComponent,
+            activePeer: peerName,
+            activeDirection: "send",
+            routeHint: "lan2"
+        )
+    }
+
+    func cancelActiveTransfer() {
+        transferCancelledByUser = true
+        activeTransferHandle?.cancel()
+    }
+
+    func cancelOffer(_ id: String) {
+        seenIncomingIDs.remove(id)
+        onOfferGone?(id)
+        performTransfer(["cancel", id], "正在拒绝…")
+    }
+
+    func queueFileForSend(_ url: URL) {
+        var isDir: ObjCBool = false
+        guard url.isFileURL,
+              FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir),
+              !isDir.boolValue else {
+            return
+        }
+        if !transfersEnabled {
+            transfersEnabled = true
+        }
+        queuedSendURL = url
+        selectedTab = .transfers
+        onOpenTransferUI?()
+        if roomInfo == nil {
+            Task { @MainActor [weak self] in
+                await self?.refreshRoomInfo()
+            }
+        }
+    }
+
+    var isSaveFolderValid: Bool {
+        guard !defaultSaveFolder.isEmpty else { return false }
+        var isDir: ObjCBool = false
+        return FileManager.default.fileExists(atPath: defaultSaveFolder, isDirectory: &isDir)
+            && isDir.boolValue
+            && FileManager.default.isWritableFile(atPath: defaultSaveFolder)
+    }
+
+    var isCustomSaveFolder: Bool {
+        !defaultSaveFolder.isEmpty && defaultSaveFolder != Self.systemDownloadsPath
+    }
+
+    func resetDefaultSaveFolder() {
+        defaultSaveFolder = Self.systemDownloadsPath
+    }
+
+    var saveFolderDisplayName: String {
+        guard !defaultSaveFolder.isEmpty else { return "每次接收时询问" }
+        let home = NSHomeDirectory()
+        if defaultSaveFolder == home + "/Downloads" { return "下载（~/Downloads）" }
+        if defaultSaveFolder.hasPrefix(home) {
+            return "~" + String(defaultSaveFolder.dropFirst(home.count))
+        }
+        return defaultSaveFolder
+    }
+
+    func chooseDefaultSaveFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = true
+        panel.prompt = "设为默认"
+        if isSaveFolderValid {
+            panel.directoryURL = URL(fileURLWithPath: defaultSaveFolder)
+        }
+        if panel.runModal() == .OK, let url = panel.url {
+            defaultSaveFolder = url.path
+        }
+    }
+
+    func openDefaultSaveFolder() {
+        guard isSaveFolderValid else { return }
+        NSWorkspace.shared.open(URL(fileURLWithPath: defaultSaveFolder))
+    }
+
+    func resolveReceiveDestination(for item: Delivery) -> URL? {
+        if !item.report, isSaveFolderValid {
+            let folderURL = URL(fileURLWithPath: defaultSaveFolder, isDirectory: true)
+            return uniqueDestinationURL(in: folderURL, fileName: item.safeFileName)
+        }
+        let dialog = NSSavePanel()
+        dialog.nameFieldStringValue = item.safeFileName
+        if !item.report && !defaultSaveFolder.isEmpty && !isSaveFolderValid {
+            dialog.message = "默认保存文件夹当前不可用（已移动、无权限或磁盘未挂载），请重新选择保存位置。"
+        } else {
+            dialog.message = "请选择保存位置（已有文件不会被覆盖）。"
+        }
+        if isSaveFolderValid {
+            dialog.directoryURL = URL(fileURLWithPath: defaultSaveFolder, isDirectory: true)
+        }
+        guard dialog.runModal() == .OK else { return nil }
+        return dialog.url
+    }
+
+    private func uniqueDestinationURL(in folder: URL, fileName: String) -> URL {
+        let fm = FileManager.default
+        let candidate = folder.appendingPathComponent(fileName)
+        if !fm.fileExists(atPath: candidate.path) { return candidate }
+        let ext = (fileName as NSString).pathExtension
+        let stem = (fileName as NSString).deletingPathExtension
+        for n in 1...999 {
+            let nextName = ext.isEmpty ? "\(stem) (\(n))" : "\(stem) (\(n)).\(ext)"
+            let nextURL = folder.appendingPathComponent(nextName)
+            if !fm.fileExists(atPath: nextURL.path) { return nextURL }
+        }
+        return folder.appendingPathComponent("\(UUID().uuidString.prefix(8))-\(fileName)")
+    }
+
+    func recommendedApps(for url: URL) -> [URL] {
+        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+        return NSWorkspace.shared.urlsForApplications(toOpen: url)
+            .filter { $0.path != Bundle.main.bundleURL.path }
+            .prefix(8)
+            .map { $0 }
+    }
+
+    func openFile(_ url: URL, withApplicationAt appURL: URL? = nil) {
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            transferNote = "文件已移动或删除，无法打开"
+            transferIsError = true
+            return
+        }
+        if let appURL {
+            NSWorkspace.shared.open([url], withApplicationAt: appURL, configuration: .init()) { [weak self] _, err in
+                if let err {
+                    Task { @MainActor [weak self] in
+                        self?.transferNote = "无法打开：\(err.localizedDescription)"
+                        self?.transferIsError = true
+                    }
+                }
+            }
+        } else {
+            if !NSWorkspace.shared.open(url) {
+                transferNote = "没有找到可打开此文件的应用"
+                transferIsError = true
+            }
+        }
+    }
+
+    func openWithChooser(for url: URL) {
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            transferNote = "文件已移动或删除，无法打开"
+            transferIsError = true
+            return
+        }
+        let panel = NSOpenPanel()
+        panel.title = "选择打开方式"
+        panel.prompt = "打开"
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
+        if panel.runModal() == .OK, let appURL = panel.url {
+            openFile(url, withApplicationAt: appURL)
+        }
+    }
+
+    @discardableResult
+    func copyFileReference(_ url: URL) -> Bool {
+        let board = NSPasteboard.general
+        board.clearContents()
+        let ok = board.writeObjects([url as NSURL])
+        transferNote = ok ? "已复制文件引用，可在访达中粘贴" : "复制失败"
+        transferIsError = !ok
+        return ok
+    }
+
+    func removeTransferHistoryEntry(id: String) {
+        transferHistory.removeAll { $0.id == id }
+        persistTransferHistory()
+    }
+
+    func clearTransferHistory() {
+        transferHistory = []
+        UserDefaults.standard.removeObject(forKey: Self.transferHistoryKey)
+    }
+
+    private func pruneTransferHistory() {
+        var next = transferHistory
+        if transferHistoryRetentionDays > 0 {
+            let cutoffMs = Int64((Date().timeIntervalSince1970 - Double(transferHistoryRetentionDays) * 86400.0) * 1000.0)
+            next = next.filter { $0.timeMs >= cutoffMs }
+        }
+        if next.count > Self.maxTransferHistory {
+            next = Array(next.prefix(Self.maxTransferHistory))
+        }
+        if next != transferHistory {
+            transferHistory = next
+            persistTransferHistory()
+        }
+    }
+
+    private func persistTransferHistory() {
+        if let encoded = try? JSONEncoder().encode(transferHistory) {
+            UserDefaults.standard.set(encoded, forKey: Self.transferHistoryKey)
+        }
+    }
+
+    private func recordTransferHistory(
+        name: String,
+        size: Int64,
+        direction: String,
+        route: String,
+        peer: String,
+        filePath: String
+    ) {
+        guard transferHistoryEnabled else { return }
+        let entry = TransferHistoryEntry(
+            id: UUID().uuidString,
+            name: name,
+            size: size,
+            direction: direction,
+            route: route,
+            peer: peer,
+            filePath: filePath,
+            timeMs: Int64(Date().timeIntervalSince1970 * 1000)
+        )
+        transferHistory.insert(entry, at: 0)
+        pruneTransferHistory()
+        persistTransferHistory()
     }
 
     func makeCLI(timeout: TimeInterval = 12) -> CLIClient {

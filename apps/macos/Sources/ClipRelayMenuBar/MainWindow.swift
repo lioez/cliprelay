@@ -99,7 +99,8 @@ private struct DashboardView: View {
                     ForEach(visibleTabs) { tab in
                         SidebarNavItem(
                             tab: tab,
-                            selected: store.selectedTab == tab
+                            selected: store.selectedTab == tab,
+                            badge: tab == .transfers ? store.pendingFiles : 0
                         ) {
                             store.selectedTab = tab
                         }
@@ -177,6 +178,7 @@ private struct DashboardView: View {
 private struct SidebarNavItem: View {
     let tab: DashboardTab
     let selected: Bool
+    let badge: Int
     let action: () -> Void
 
     var body: some View {
@@ -188,6 +190,14 @@ private struct SidebarNavItem: View {
                 Text(tab.rawValue)
                     .font(.system(size: 13, weight: selected ? .semibold : .regular))
                 Spacer()
+                if badge > 0 {
+                    Text("\(badge)")
+                        .font(.caption2.monospacedDigit().weight(.bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(RelayPalette.teal, in: Capsule())
+                }
             }
             .foregroundStyle(selected ? RelayPalette.teal : RelayPalette.ink)
             .padding(.horizontal, 11)
@@ -287,7 +297,6 @@ private struct OverviewTab: View {
         case received = "接收"
     }
 
-    @State private var pendingFiles = 0
     @AppStorage("hasSeenAgentStatus") private var hasSeenAgentStatus = false
     @State private var showGuide = false
     @State private var historyQuery = ""
@@ -334,12 +343,12 @@ private struct OverviewTab: View {
                     UpdateBanner(report: report, store: store)
                 }
 
-                if store.transfersEnabled && pendingFiles > 0 {
+                if store.transfersEnabled && store.pendingFiles > 0 {
                     RelayCard(padding: 12, background: RelayPalette.tealSoft, border: RelayPalette.teal.opacity(0.28)) {
                         HStack(spacing: 10) {
                             Image(systemName: "arrow.down.circle.fill")
                                 .foregroundStyle(RelayPalette.teal)
-                            Text("有 \(pendingFiles) 个文件等待接收，请选择保存位置。")
+                            Text("有 \(store.pendingFiles) 个文件等待接收，请选择保存位置。")
                                 .font(.callout.weight(.medium))
                                 .foregroundStyle(RelayPalette.ink)
                             Spacer()
@@ -520,16 +529,6 @@ private struct OverviewTab: View {
                 }
             }
             .padding(24)
-        }
-        .task {
-            while !Task.isCancelled {
-                if store.transfersEnabled && store.roomInfo != nil && NSApp.isActive {
-                    if case .success(let data) = await store.makeCLI().run(["room", "transfer", "pending"]) {
-                        pendingFiles = (try? JSONDecoder().decode([String].self, from: data))?.count ?? 0
-                    } else { pendingFiles = 0 }
-                }
-                try? await Task.sleep(nanoseconds: 15_000_000_000)
-            }
         }
         .task(id: store.status?.server) {
             if store.status != nil && !store.roomLoading { await store.refreshRoomInfo() }

@@ -86,14 +86,101 @@ cat > "$APP_DIR/Contents/Info.plist" <<PLIST
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>AGPL-3.0-or-later</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>ClipRelay Action</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>cliprelay</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSServices</key>
+	<array>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>用剪贴桥发送</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>sendFileService</string>
+			<key>NSPortName</key>
+			<string>剪贴桥</string>
+			<key>NSSendTypes</key>
+			<array>
+				<string>public.file-url</string>
+				<string>NSFilenamesPboardType</string>
+			</array>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>public.item</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>
 PLIST
 
 printf 'APPL????' > "$APP_DIR/Contents/PkgInfo"
 
+echo "==> 构建访达右键扩展 ClipRelayFinderSync.appex"
+EXT_ID="$BUNDLE_ID.findersync"
+EXT_DIR="$APP_DIR/Contents/PlugIns/ClipRelayFinderSync.appex"
+mkdir -p "$EXT_DIR/Contents/MacOS" "$EXT_DIR/Contents/Resources"
+swiftc -O -target arm64-apple-macos13.0 \
+  -framework Cocoa -framework FinderSync \
+  -emit-executable -Xlinker -e -Xlinker _NSExtensionMain \
+  "FinderSync/ClipRelayFinderSync.swift" \
+  -o "$EXT_DIR/Contents/MacOS/ClipRelayFinderSync"
+strip -S "$EXT_DIR/Contents/MacOS/ClipRelayFinderSync" || true
+cp "$APP_DIR/Contents/Resources/ClipRelay.icns" "$EXT_DIR/Contents/Resources/ClipRelay.icns"
+cat > "$EXT_DIR/Contents/Info.plist" <<EXTPLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>zh_CN</string>
+	<key>CFBundleDisplayName</key>
+	<string>用剪贴桥发送</string>
+	<key>CFBundleExecutable</key>
+	<string>ClipRelayFinderSync</string>
+	<key>CFBundleIconFile</key>
+	<string>ClipRelay.icns</string>
+	<key>CFBundleIdentifier</key>
+	<string>$EXT_ID</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>ClipRelayFinderSync</string>
+	<key>CFBundlePackageType</key>
+	<string>XPC!</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$VERSION</string>
+	<key>CFBundleVersion</key>
+	<string>$BUILD_NUMBER</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>13.0</string>
+	<key>NSExtension</key>
+	<dict>
+		<key>NSExtensionAttributes</key>
+		<dict/>
+		<key>NSExtensionPointIdentifier</key>
+		<string>com.apple.FinderSync</string>
+		<key>NSExtensionPrincipalClass</key>
+		<string>ClipRelayFinderSync</string>
+	</dict>
+</dict>
+</plist>
+EXTPLIST
+
 echo "==> codesign (ad-hoc)"
-codesign --force --deep --sign - "$APP_DIR"
+codesign --force --sign - "$APP_DIR/Contents/MacOS/cliprelay"
+codesign --force --sign - --entitlements "FinderSync/ClipRelayFinderSync.entitlements" "$EXT_DIR"
+codesign --force --sign - "$APP_DIR"
 codesign --verify --deep --strict "$APP_DIR"
 
 echo "==> 产出: $(pwd)/$APP_DIR"

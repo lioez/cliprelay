@@ -84,6 +84,9 @@ pub async fn handle(
         {
             return Err(StatusCode::CONFLICT);
         }
+        let notify_to = to.clone();
+        let notify_room = room.clone();
+        let notify_from = me.clone();
         db.insert(
             id.into(),
             Entry {
@@ -98,6 +101,21 @@ pub async fn handle(
                 finished: false,
             },
         );
+        drop(db);
+        if report {
+            super::notify_transfer_members(
+                &app,
+                &notify_room,
+                id,
+                "offer",
+                &[],
+                Some(&notify_from),
+            )
+            .await;
+        } else {
+            super::notify_transfer_members(&app, &notify_room, id, "offer", &[notify_to], None)
+                .await;
+        }
         return Ok(ok);
     }
     let e = db
@@ -107,7 +125,20 @@ pub async fn handle(
     let sender = e.from == me;
     let recipient = e.to == me;
     if op == "cancel" && (sender || recipient) {
+        let notify_room = e.room.clone();
+        let targets = if e.to.is_empty() {
+            vec![e.from.clone()]
+        } else {
+            vec![e.from.clone(), e.to.clone()]
+        };
+        let event = if recipient && !e.to.is_empty() && e.route.is_empty() {
+            "rejected"
+        } else {
+            "cancelled"
+        };
         db.remove(id);
+        drop(db);
+        super::notify_transfer_members(&app, &notify_room, id, event, &targets, None).await;
         return Ok(ok);
     }
     if e.to.is_empty() {
@@ -126,6 +157,7 @@ pub async fn handle(
     if e.finished {
         return Err(StatusCode::CONFLICT);
     }
+    let mut notify_target: Option<(String, String, &'static str)> = None;
     match op {
         "accept" if recipient => {
             let route = q["route"]
@@ -141,11 +173,17 @@ pub async fn handle(
                 e.index = start;
                 e.route = route.into();
             }
+            notify_target = Some((e.room.clone(), e.from.clone(), "accepted"));
         }
         "done" if recipient && !e.route.is_empty() => {
+            let notify_room = e.room.clone();
+            let notify_from = e.from.clone();
             e.finished = true;
             e.block = None;
             e.until = now + 30000;
+            drop(db);
+            super::notify_transfer_members(&app, &notify_room, id, "done", &[notify_from], None)
+                .await;
             return Ok(ok);
         }
         "put" if sender && e.route == "relay" => {
@@ -174,5 +212,9 @@ pub async fn handle(
         _ => return Err(denied),
     }
     e.until = now + IDLE;
+    drop(db);
+    if let Some((notify_room, notify_from, event)) = notify_target {
+        super::notify_transfer_members(&app, &notify_room, id, event, &[notify_from], None).await;
+    }
     Ok(ok)
 }

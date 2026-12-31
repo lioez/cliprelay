@@ -409,7 +409,12 @@ async fn session(
                 match message? {
                     Message::Text(text) => {
                         let header: serde_json::Value = serde_json::from_str(text.as_str())?;
-                        if !matches!(header["type"].as_str(), Some("push" | "welcome" | "error" | "pong")) { continue; }
+                        if !matches!(
+                            header["type"].as_str(),
+                            Some("push" | "welcome" | "error" | "pong" | "transfer_event")
+                        ) {
+                            continue;
+                        }
                         let frame: Frame = serde_json::from_value(header)?;
                         if matches!(frame.kind, FrameType::Welcome) {
                             welcomed = true;
@@ -460,6 +465,11 @@ async fn session(
                                             error: Some(format!("decrypt failed: {e}")),
                                         });
                                     }
+                                }
+                            }
+                            FrameType::TransferEvent => {
+                                if let Some(ev) = frame.event {
+                                    control::lock(state).record_transfer_event(frame.id, ev, frame.ts);
                                 }
                             }
                             FrameType::Pong => {}

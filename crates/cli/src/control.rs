@@ -27,8 +27,19 @@ use crate::http1;
 
 /// Ring buffer size for recent sync events.
 pub const HISTORY_CAP: usize = 50;
+/// Ring buffer size for recent directed transfer-event hints.
+pub const TRANSFER_EVENT_CAP: usize = 32;
 /// How many characters of a text payload end up in the preview.
 pub const PREVIEW_CHARS: usize = 40;
+
+/// One directed transfer-event hint received from the relay WebSocket.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TransferEventItem {
+    pub seq: u64,
+    pub id: String,
+    pub event: String,
+    pub ts: i64,
+}
 
 /// Discovery file contents, field names are frozen.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -187,6 +198,9 @@ pub struct ControlState {
     last_sync_ms: Option<i64>,
     pending: usize,
     history: Ring<Event>,
+    transfer_seq: u64,
+    transfer_events: Ring<TransferEventItem>,
+    pub transfer_notify: Arc<tokio::sync::Notify>,
     config: ConfigView,
     pub atoms: Atoms,
     pub pause_epoch: u64,
@@ -209,6 +223,9 @@ impl ControlState {
             last_sync_ms: None,
             pending: 0,
             history: Ring::new(HISTORY_CAP),
+            transfer_seq: 0,
+            transfer_events: Ring::new(TRANSFER_EVENT_CAP),
+            transfer_notify: Arc::new(tokio::sync::Notify::new()),
             config,
             pause_epoch: 0,
             atoms,
@@ -246,6 +263,33 @@ impl ControlState {
         self.last_sync_ms = Some(event.ts);
         self.history.push(event);
         debug_assert!(self.history.len() <= HISTORY_CAP);
+    }
+
+    pub fn record_transfer_event(&mut self, id: String, event: String, ts: i64) {
+        self.transfer_seq = self.transfer_seq.saturating_add(1);
+        let item = TransferEventItem {
+            seq: self.transfer_seq,
+            id,
+            event,
+            ts,
+        };
+        self.transfer_events.push(item);
+        self.transfer_notify.notify_waiters();
+    }
+
+    pub fn transfer_events_after(&self, after: u64) -> (u64, Vec<TransferEventItem>) {
+        let mut items: Vec<TransferEventItem> = self
+            .transfer_events
+            .newest_first()
+            .filter(|e| e.seq > after)
+            .cloned()
+            .collect();
+        items.reverse();
+        (self.transfer_seq, items)
+    }
+
+    pub fn transfer_seq(&self) -> u64 {
+        self.transfer_seq
     }
 
     pub fn state_name(&self) -> &'static str {
@@ -551,10 +595,53 @@ pub async fn serve(listener: TcpListener, state: Arc<Mutex<ControlState>>) {
 
 async fn handle(mut stream: TcpStream, state: Arc<Mutex<ControlState>>) -> io::Result<()> {
     let request = read_request(&mut stream).await?;
-    let (status, body) = route(&request, &state);
+    let (status, body) = if request.method == "GET" && request.path == "/transfers/events" {
+        handle_transfer_events(&request, &state).await
+    } else {
+        route(&request, &state)
+    };
     stream.write_all(&http1::response(status, &body)).await?;
     stream.flush().await?;
     Ok(())
+}
+
+async fn handle_transfer_events(
+    request: &http1::Request,
+    state: &Arc<Mutex<ControlState>>,
+) -> (u16, String) {
+    let (expected, notify, current_seq) = {
+        let guard = lock(state);
+        (
+            guard.token().to_string(),
+            Arc::clone(&guard.transfer_notify),
+            guard.transfer_seq(),
+        )
+    };
+    let authorized = request
+        .bearer_token()
+        .map(|token| token == expected)
+        .unwrap_or(false);
+    if !authorized {
+        return unauthorized();
+    }
+    let after = request
+        .query_usize("after")
+        .map(|n| n as u64)
+        .unwrap_or(current_seq);
+    let timeout_ms = request
+        .query_usize("timeout_ms")
+        .map(|n| (n as u64).min(25_000))
+        .unwrap_or(20_000);
+    if current_seq <= after && timeout_ms > 0 {
+        let notified = notify.notified();
+        let recheck = lock(state).transfer_seq();
+        if recheck <= after {
+            let _ =
+                tokio::time::timeout(std::time::Duration::from_millis(timeout_ms), notified).await;
+        }
+    }
+    let (seq, events) = lock(state).transfer_events_after(after);
+    (200, json!({ "seq": seq, "events": events }).to_string())
 }
 
 async fn read_request(stream: &mut TcpStream) -> io::Result<http1::Request> {

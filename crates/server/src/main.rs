@@ -33,6 +33,11 @@ const DEFAULT_PORT: u16 = 8080;
 const DEFAULT_MAX_BLOB_BYTES: usize = 8 * 1024 * 1024;
 const PING_INTERVAL: Duration = Duration::from_secs(25);
 
+struct Peer {
+    clipboard: watch::Sender<Option<Arc<Frame>>>,
+    events: tokio::sync::mpsc::Sender<Arc<Frame>>,
+}
+
 #[derive(Default)]
 struct Room {
     seq: u64,
@@ -42,7 +47,7 @@ struct Room {
     latest: Option<Arc<Frame>>,
     /// Unix ms of the last connect or push. Used to expire cold rooms.
     last_activity: i64,
-    peers: HashMap<String, watch::Sender<Option<Arc<Frame>>>>,
+    peers: HashMap<String, Peer>,
 }
 
 impl Room {
@@ -333,6 +338,7 @@ async fn handle_socket(
 ) {
     let (mut sink, mut stream) = socket.split();
     let (tx, mut rx) = watch::channel(None);
+    let (event_tx, mut event_rx) = tokio::sync::mpsc::channel(32);
     let peer_owner = membership.as_ref().map_or(device.as_str(), |(id, _)| id);
     let peer_id = format!("{peer_owner}#{}", cliprelay_protocol::random_id());
 
@@ -362,7 +368,13 @@ async fn handle_socket(
             }
         }
         let entry = rooms.entry(room.clone()).or_default();
-        entry.peers.insert(peer_id.clone(), tx);
+        entry.peers.insert(
+            peer_id.clone(),
+            Peer {
+                clipboard: tx,
+                events: event_tx,
+            },
+        );
         entry.last_activity = now_ms();
         (entry.welcome(), entry.peers.len())
     };
@@ -418,6 +430,12 @@ async fn handle_socket(
                     break;
                 }
                 let Some(frame) = rx.borrow_and_update().clone() else { continue };
+                if send_frame(&mut sink, &frame).await.is_err() {
+                    break;
+                }
+            }
+            event = event_rx.recv() => {
+                let Some(frame) = event else { continue };
                 if send_frame(&mut sink, &frame).await.is_err() {
                     break;
                 }
@@ -495,7 +513,7 @@ async fn dispatch(
             entry.last_activity = now_ms();
             for (id, peer) in entry.peers.iter() {
                 if id != peer_id {
-                    peer.send_replace(Some(frame.clone()));
+                    peer.clipboard.send_replace(Some(frame.clone()));
                 }
             }
             drop(rooms);
@@ -556,5 +574,110 @@ async fn unregister(app: &Arc<App>, room: &str, peer_id: &str) {
         // Never drop latest here: the point of the in-memory cache is the
         // "phone was killed, reconnect, catch up" path. Cold-room expiry is the
         // pruner's job, not the disconnect path's.
+    }
+}
+
+/// Sends a non-blocking directed transfer-event hint to matching member sockets
+/// in a managed room without touching clipboard seq/latest.
+pub(crate) async fn notify_transfer_members(
+    app: &Arc<App>,
+    room_id: &str,
+    transfer_id: &str,
+    event: &str,
+    targets: &[String],
+    exclude_member: Option<&str>,
+) {
+    let key = managed::relay_key(room_id);
+    let frame = Arc::new(Frame::transfer_event(transfer_id, event));
+    let rooms = app.rooms.lock().await;
+    let Some(entry) = rooms.get(&key) else {
+        return;
+    };
+    for (peer_id, peer) in entry.peers.iter() {
+        let Some((member_id, _)) = peer_id.split_once('#') else {
+            continue;
+        };
+        if exclude_member == Some(member_id) {
+            continue;
+        }
+        if targets.is_empty() || targets.iter().any(|t| t == member_id) {
+            let _ = peer.events.try_send(frame.clone());
+        }
+    }
+}
+
+#[cfg(test)]
+mod transfer_event_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn directed_transfer_event_isolates_third_party_and_preserves_clipboard() {
+        let app = Arc::new(App {
+            transfers: Default::default(),
+            rooms: Mutex::new(HashMap::new()),
+            managed: managed::Managed::load(None).expect("load managed"),
+            diagnostics: diagnostics::Reports::new(None),
+            max_blob_bytes: DEFAULT_MAX_BLOB_BYTES,
+            started: std::time::Instant::now(),
+            last_fanout_ms: std::sync::atomic::AtomicI64::new(0),
+        });
+        let room_id = "1ba3dd5fc35a135184d364180f517d41";
+        let key = managed::relay_key(room_id);
+        let (clip_a, _) = watch::channel(None);
+        let (ev_a, mut rx_a) = tokio::sync::mpsc::channel(8);
+        let (clip_b, _) = watch::channel(None);
+        let (ev_b, mut rx_b) = tokio::sync::mpsc::channel(8);
+        let (clip_c, _) = watch::channel(None);
+        let (ev_c, mut rx_c) = tokio::sync::mpsc::channel(8);
+        {
+            let mut rooms = app.rooms.lock().await;
+            let entry = rooms.entry(key.clone()).or_default();
+            entry.seq = 7;
+            entry.peers.insert(
+                "memberA#1".into(),
+                Peer {
+                    clipboard: clip_a,
+                    events: ev_a,
+                },
+            );
+            entry.peers.insert(
+                "memberB#2".into(),
+                Peer {
+                    clipboard: clip_b,
+                    events: ev_b,
+                },
+            );
+            entry.peers.insert(
+                "memberC#3".into(),
+                Peer {
+                    clipboard: clip_c,
+                    events: ev_c,
+                },
+            );
+        }
+
+        // A -> B offer: only B receives the hint.
+        notify_transfer_members(
+            &app,
+            room_id,
+            "00112233445566778899aabbccddeeff",
+            "offer",
+            &["memberB".into()],
+            None,
+        )
+        .await;
+
+        let got_b = rx_b.try_recv().expect("B should receive offer hint");
+        assert_eq!(got_b.kind, FrameType::TransferEvent);
+        assert_eq!(got_b.event.as_deref(), Some("offer"));
+        assert!(got_b.blob.is_none());
+        assert!(rx_a.try_recv().is_err(), "A should not receive offer hint");
+        assert!(rx_c.try_recv().is_err(), "C must not receive offer hint");
+
+        // Clipboard seq & latest must remain completely untouched.
+        let rooms = app.rooms.lock().await;
+        let entry = rooms.get(&key).expect("room exists");
+        assert_eq!(entry.seq, 7);
+        assert!(entry.latest.is_none());
     }
 }

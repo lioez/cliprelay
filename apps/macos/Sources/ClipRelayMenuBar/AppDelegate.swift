@@ -6,6 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private var store: AppStore?
     private var windowController: MainWindowController?
+    private var incomingPanel: IncomingTransferPanelController?
     private var menuController: MenuController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -15,6 +16,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let mainWindow = MainWindowController(store: appStore)
         self.windowController = mainWindow
+
+        let incoming = IncomingTransferPanelController(store: appStore) { [weak mainWindow] in
+            mainWindow?.show(tab: .transfers)
+        }
+        self.incomingPanel = incoming
+        appStore.onIncomingOffer = { [weak incoming] item in
+            incoming?.show(item: item)
+        }
+        appStore.onOfferGone = { [weak incoming] id in
+            incoming?.dismiss(id: id)
+        }
+        appStore.onOpenTransferUI = { [weak mainWindow] in
+            mainWindow?.show(tab: .transfers)
+        }
+
+        NSApp.servicesProvider = self
+        NSUpdateDynamicServices()
 
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.autosaveName = "ClipRelayStatusItem"
@@ -38,6 +56,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             mainWindow.show(tab: .overview)
         }
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard let appStore = store else { return }
+        for url in urls {
+            if url.isFileURL {
+                appStore.queueFileForSend(url)
+                return
+            }
+            if url.scheme?.lowercased() == "cliprelay",
+               url.host?.lowercased() == "send",
+               let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
+               let path = comps.queryItems?.first(where: { $0.name == "path" })?.value,
+               !path.isEmpty {
+                appStore.queueFileForSend(URL(fileURLWithPath: path))
+                return
+            }
+        }
+    }
+
+    @objc func sendFileService(
+        _ pboard: NSPasteboard,
+        userData: String?,
+        error: AutoreleasingUnsafeMutablePointer<NSString?>
+    ) {
+        guard let appStore = store else { return }
+        if let urls = pboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
+           let first = urls.first {
+            appStore.queueFileForSend(first)
+            return
+        }
+        if let names = pboard.propertyList(forType: NSPasteboard.PasteboardType("NSFilenamesPboardType")) as? [String],
+           let first = names.first {
+            appStore.queueFileForSend(URL(fileURLWithPath: first))
+            return
+        }
+        error.pointee = "未找到可发送的文件路径" as NSString
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

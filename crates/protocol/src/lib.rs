@@ -20,12 +20,13 @@ pub mod lan2;
 pub const PROTOCOL_VERSION: u8 = 1;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "snake_case")]
 pub enum FrameType {
     Push,
     Welcome,
     Pong,
     Error,
+    TransferEvent,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -60,6 +61,9 @@ pub struct Frame {
     pub blob: Option<Blob>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// Directed file-transfer event hint ("offer"|"accepted"|"rejected"|"cancelled"|"done"|"expired").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event: Option<String>,
 }
 
 impl Frame {
@@ -73,6 +77,7 @@ impl Frame {
             seq: None,
             blob: Some(blob),
             error: None,
+            event: None,
         }
     }
 
@@ -88,6 +93,7 @@ impl Frame {
             seq: Some(seq),
             blob: latest.and_then(|frame| frame.blob.clone()),
             error: None,
+            event: None,
         }
     }
 
@@ -101,6 +107,7 @@ impl Frame {
             seq: None,
             blob: None,
             error: None,
+            event: None,
         }
     }
 
@@ -114,6 +121,22 @@ impl Frame {
             seq: None,
             blob: None,
             error: Some(msg.into()),
+            event: None,
+        }
+    }
+
+    /// Build a directed transfer-event hint carrying no sensitive metadata.
+    pub fn transfer_event(transfer_id: impl Into<String>, event: impl Into<String>) -> Self {
+        Self {
+            v: PROTOCOL_VERSION,
+            kind: FrameType::TransferEvent,
+            id: transfer_id.into(),
+            ts: now_ms(),
+            device: None,
+            seq: None,
+            blob: None,
+            error: None,
+            event: Some(event.into()),
         }
     }
 }

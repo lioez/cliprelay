@@ -256,7 +256,15 @@ class RelayService : Service() {
                         FaultJournal.record("membership_revoked")
                         LogBus.log("房间成员身份已失效，请向管理员获取新邀请。")
                     }
-                } }
+                } },
+                { id, ev, ts ->
+                    if (store.transfersEnabled) {
+                        TransferEvents.emit(id, ev, ts)
+                        if (ev == "offer" || ev == "cancelled" || ev == "rejected" || ev == "done") {
+                            scope.launch(Dispatchers.IO) { checkIncoming() }
+                        }
+                    }
+                }
             )
             client = c
             c.connect(config.wsUrl(), config.token)

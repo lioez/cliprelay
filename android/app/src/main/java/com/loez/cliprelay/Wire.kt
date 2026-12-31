@@ -12,7 +12,8 @@ data class IncomingFrame(
     val device: String?,
     val seq: Long?,
     val blob: WireBlob?,
-    val error: String?
+    val error: String?,
+    val event: String? = null
 )
 
 /** Frame construction and parsing for protocol v1. */
@@ -54,7 +55,8 @@ object Wire {
                     blobJson.optString("n"),
                     blobJson.optString("c")
                 ),
-                error = if (json.has("error")) json.optString("error") else null
+                error = if (json.has("error")) json.optString("error") else null,
+                event = if (json.has("event")) json.optString("event") else null
             )
         } catch (t: Throwable) {
             null

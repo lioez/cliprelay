@@ -167,3 +167,7 @@ Android 无障碍点击分别检查文本和内容描述，去除首尾空白后
 
 ## 25. 局域网文件传输 `lan2` 加密持久二进制流与零多余拷贝（2026-12-31）
 基于 `v0.3.1 (32)` 在 vivo X100 Ultra ↔ MacBook Air 的真实 Wi-Fi 6 基准测速（剪贴桥 `2.78–2.99 MiB/s`、1.85–1.88× 无线流量放大、200 次 TCP 建连、手机单核 CPU 23–28 s；对照 LocalSend `38.18 MiB/s`），在不修改生产中转服务端、不削弱端到端加密与成员授权、不引入 Flutter 工程的前提下，新增向后兼容的 `lan2` 传输通道（复用同一 `host:port` 监听端口并按 `CRL2` 魔数分流，旧端继续走 v1 协议）：① 单条持久 TCP 流 + `TCP_NODELAY`；② 去除局域网逐块公网 `status` 查询，改为 30 s 后台租约心跳 + `0xAC` 结束确认；③ 去除双层 Base64 与 JSON 块封装，使用基于既有 `transfer-v1/<room>` 密钥派生的每连接子密钥与 RFC 8439 `ChaCha20-Poly1305`（Android API 28+ 优先走系统 Conscrypt/BoringSSL 原生加速，API 26–27 回退 BouncyCastle）；④ Android 取消发送前整文件 `cacheDir` 临时复制，接收端边收边算 SHA-256（无断点续传文件时直写 SAF 流并失败清理）；⑤ 保留明确失败原因与禁止静默回落公网中转约束；⑥ Mac CLI 与 Android 客户端补充真实进度/速率/已传字节/ETA/取消与重试。
+
+## 26. 托管房间定向文件事件通知 `transfer_event`（2026-12-31）
+
+第二轮 `100 MiB` Mac → Android 真机分段实测（`0.4.0-beta.4 (36)`，4/4 SHA-256 一致）表明：`offer → 手机弹窗可见` 中位数 `2.032 s`（预热 `5.075 s`）、`点击接受 → 首字节` 中位数 `0.698 s`（`0.196–0.731 s`），两段轮询等待合计已接近传输整份 `100 MiB` 文件本身（`3.121 s`）。因此决定在既有已认证 `/v2/ws` 上新增轻量、定向、无正文的 `transfer_event` 通知帧：① 独立有界 `mpsc` 队列，绝不覆写 `room.latest` 或递增 `room.seq`；② `offer` 仅投递给目标成员 `e.to`，`accepted`/`done` 仅投递给 `e.from`，`rejected`/`cancelled` 投递给双方；③ Mac 常驻 agent 暴露本机控制面 `GET /v1/transfers/events` 长轮询，彻底打通「WS → 菜单栏 & 独立发送 CLI」；④ Android 由 `RelayService` 经 `TransferEvents` 内存流同时唤醒后台通知、`TransferPage` 与 `FileExchange.send()`；⑤ 旧端/旧服务端平滑回退原有轮询，绝不强依赖新服务端。本轮仅完成代码与本机回环隔离验证，不擅自部署生产中转服务端。

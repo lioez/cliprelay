@@ -241,6 +241,39 @@ fn cancelled() -> bool {
     CANCEL_REQUESTED.load(Ordering::Relaxed)
 }
 
+fn read_exact_cancelable<R: Read>(
+    reader: &mut R,
+    buf: &mut [u8],
+    idle_timeout: Duration,
+    cancel_flag: &AtomicBool,
+) -> Res<()> {
+    let mut pos = 0;
+    let mut last_data = Instant::now();
+    while pos < buf.len() {
+        if cancel_flag.load(Ordering::Relaxed) {
+            return Err("已取消传输".into());
+        }
+        match reader.read(&mut buf[pos..]) {
+            Ok(0) => return Err("局域网连接中断".into()),
+            Ok(n) => {
+                pos += n;
+                last_data = Instant::now();
+            }
+            Err(e)
+                if e.kind() == std::io::ErrorKind::Interrupted
+                    || e.kind() == std::io::ErrorKind::WouldBlock
+                    || e.kind() == std::io::ErrorKind::TimedOut =>
+            {
+                if last_data.elapsed() >= idle_timeout {
+                    return Err("等待局域网数据超时".into());
+                }
+            }
+            Err(e) => return Err(format!("局域网读取失败：{e}").into()),
+        }
+    }
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments)]
 fn send_lan2_stream(
     stream: &mut TcpStream,
@@ -299,9 +332,9 @@ fn send_lan2_stream(
     drop(writer);
 
     progress.emit("verify", "lan2", size, size, "等待对方校验完成");
-    stream.set_read_timeout(Some(Duration::from_secs(20)))?;
+    stream.set_read_timeout(Some(Duration::from_millis(500)))?;
     let mut ack = [0u8; 1];
-    match stream.read_exact(&mut ack) {
+    match read_exact_cancelable(stream, &mut ack, Duration::from_secs(20), &CANCEL_REQUESTED) {
         Ok(()) if ack[0] == ACK_OK => {
             progress.emit("done", "lan2", size, size, "局域网发送完成");
             Ok(())
@@ -325,8 +358,39 @@ fn receive_lan2_stream(
     cap_hex: &str,
     progress: &mut ProgressReporter,
 ) -> Res<()> {
+    receive_lan2_stream_inner(
+        stream,
+        file,
+        hash,
+        size,
+        start_block,
+        raw_key,
+        id_hex,
+        from_hex,
+        to_hex,
+        cap_hex,
+        progress,
+        &CANCEL_REQUESTED,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn receive_lan2_stream_inner(
+    stream: &mut TcpStream,
+    file: &mut File,
+    hash: &mut Sha256,
+    size: u64,
+    start_block: u64,
+    raw_key: &[u8; 32],
+    id_hex: &str,
+    from_hex: &str,
+    to_hex: &str,
+    cap_hex: &str,
+    progress: &mut ProgressReporter,
+    cancel_flag: &AtomicBool,
+) -> Res<()> {
     tune_stream(stream);
-    stream.set_read_timeout(Some(Duration::from_secs(15)))?;
+    stream.set_read_timeout(Some(Duration::from_millis(500)))?;
     stream.set_write_timeout(Some(Duration::from_secs(10)))?;
 
     let id = decode_hex16(id_hex).ok_or("无效传输 ID")?;
@@ -356,11 +420,19 @@ fn receive_lan2_stream(
     progress.reset_timer();
     progress.emit("transfer", "lan2", received, size, "正在局域网加密接收");
 
+    let idle_timeout = Duration::from_secs(15);
     loop {
+        if cancel_flag.load(Ordering::Relaxed) {
+            return Err("已取消接收".into());
+        }
         let mut hdr = [0u8; FRAME_HEADER_LEN];
-        reader
-            .read_exact(&mut hdr)
-            .map_err(|e| format!("局域网连接中断：{e}"))?;
+        read_exact_cancelable(&mut reader, &mut hdr, idle_timeout, cancel_flag).map_err(|e| {
+            if cancel_flag.load(Ordering::Relaxed) {
+                "已取消接收".to_string()
+            } else {
+                format!("局域网连接中断：{e}")
+            }
+        })?;
         let (tag, seq, ct_len) = decode_header(&hdr);
         if seq != expected_seq {
             return Err("局域网数据帧序号异常".into());
@@ -372,9 +444,17 @@ fn receive_lan2_stream(
                     return Err("局域网数据块长度超出限制".into());
                 }
                 ct_buf.resize(ct_len_usize, 0);
-                reader
-                    .read_exact(&mut ct_buf)
-                    .map_err(|e| format!("读取局域网数据块失败：{e}"))?;
+                read_exact_cancelable(&mut reader, &mut ct_buf, idle_timeout, cancel_flag)
+                    .map_err(|e| {
+                        if cancel_flag.load(Ordering::Relaxed) {
+                            "已取消接收".to_string()
+                        } else {
+                            format!("读取局域网数据块失败：{e}")
+                        }
+                    })?;
+                if cancel_flag.load(Ordering::Relaxed) {
+                    return Err("已取消接收".into());
+                }
                 let block_index = start_block + seq;
                 let plain = cipher
                     .open(FRAME_DATA, seq, block_index, &ct_buf)
@@ -394,7 +474,7 @@ fn receive_lan2_stream(
                     return Err("局域网结束帧长度无效".into());
                 }
                 ct_buf.resize(TAG_LEN, 0);
-                reader.read_exact(&mut ct_buf)?;
+                read_exact_cancelable(&mut reader, &mut ct_buf, idle_timeout, cancel_flag)?;
                 let plain = cipher
                     .open(FRAME_EOF, seq, total_blocks, &ct_buf)
                     .map_err(|_| "局域网结束帧校验失败")?;
@@ -409,7 +489,7 @@ fn receive_lan2_stream(
                     return Err("发送端报告传输错误".into());
                 }
                 ct_buf.resize(ct_len_usize, 0);
-                reader.read_exact(&mut ct_buf)?;
+                read_exact_cancelable(&mut reader, &mut ct_buf, idle_timeout, cancel_flag)?;
                 let plain = cipher.open(FRAME_ERR, seq, total_blocks, &ct_buf)?;
                 let msg = String::from_utf8_lossy(&plain);
                 return Err(format!("发送端中断传输：{msg}").into());
@@ -489,7 +569,11 @@ impl Session<'_> {
         progress.emit("wait", "", 0, size, "等待对方确认接收…");
 
         // Phase 1: wait for recipient to choose lan or relay.
+        // Prefer local agent long-poll (instant wakeup on directed transfer_event),
+        // falling back seamlessly to 650 ms polling when agent is offline or legacy.
         let wait_start = Instant::now();
+        let local_agent = LocalTransferEvents::connect();
+        let mut last_seq = local_agent.as_ref().and_then(|a| a.current_seq());
         let route = loop {
             if cancelled() {
                 let _ = self.request(json!({"op":"cancel","id":id}));
@@ -507,7 +591,19 @@ impl Session<'_> {
             match s["route"].as_str().unwrap_or("") {
                 "lan" => break "lan",
                 "relay" => break "relay",
-                _ => sleep(Duration::from_millis(650)),
+                _ => {
+                    if let (Some(agent), Some(seq)) = (local_agent.as_ref(), last_seq) {
+                        match agent.wait_for_id(&id, seq, 1000) {
+                            Ok(next_seq) => last_seq = Some(next_seq),
+                            Err(_) => {
+                                last_seq = None;
+                                sleep(Duration::from_millis(650));
+                            }
+                        }
+                    } else {
+                        sleep(Duration::from_millis(650));
+                    }
+                }
             }
         };
 
@@ -580,6 +676,10 @@ impl Session<'_> {
         let mut last = Instant::now();
         let mut sent_buf = vec![0u8; BLOCK as usize];
         while last.elapsed() < Duration::from_secs(600) {
+            if cancelled() {
+                let _ = self.request(json!({"op":"cancel","id":id}));
+                return Err("已取消发送".into());
+            }
             let s = self.request(json!({"op":"status","id":id}))?;
             if s["done"] == true {
                 progress.emit("done", "relay", size, size, "中转发送完成");
@@ -817,6 +917,10 @@ impl Session<'_> {
         }
         f.seek(SeekFrom::Start(start * BLOCK))?;
 
+        if cancelled() {
+            let _ = std::fs::remove_file(&part);
+            return Err("已取消接收".into());
+        }
         self.request(json!({"op":"accept","id":id,"route":route,"start":start}))?;
 
         if let Some(addr) = addr {
@@ -825,7 +929,7 @@ impl Session<'_> {
                     .map_err(|e| {
                         format!("无法直连对端 {addr}（可能不在同一网段或被防火墙拦截）：{e}")
                     })?;
-                receive_lan2_stream(
+                if let Err(e) = receive_lan2_stream(
                     &mut stream,
                     &mut f,
                     &mut hash,
@@ -837,7 +941,22 @@ impl Session<'_> {
                     self.me,
                     field(v, "cap")?,
                     progress,
-                )?;
+                ) {
+                    drop(f);
+                    drop(stream);
+                    if cancelled() {
+                        let _ = std::fs::remove_file(&part);
+                        let _ = self.request(json!({"op":"cancel","id":id}));
+                    }
+                    return Err(e);
+                }
+                if cancelled() {
+                    drop(f);
+                    drop(stream);
+                    let _ = std::fs::remove_file(&part);
+                    let _ = self.request(json!({"op":"cancel","id":id}));
+                    return Err("已取消接收".into());
+                }
                 progress.emit("verify", "lan2", size, size, "正在校验 SHA-256…");
                 if v["sha"] != format!("{:x}", hash.finalize()) {
                     let _ = std::fs::remove_file(&part);
@@ -845,8 +964,7 @@ impl Session<'_> {
                 }
                 f.sync_all()?;
                 drop(f);
-                std::fs::hard_link(&part, path)?;
-                std::fs::remove_file(&part)?;
+                finalize_part_no_overwrite(&part, path)?;
                 // Send fast ACK so sender exits immediately without waiting for status poll.
                 let _ = stream.write_all(&[ACK_OK]);
                 let _ = stream.flush();
@@ -860,6 +978,13 @@ impl Session<'_> {
             progress.reset_timer();
             let mut received = start * BLOCK;
             for index in start..size.div_ceil(BLOCK) {
+                if cancelled() {
+                    drop(writer);
+                    drop(f);
+                    let _ = std::fs::remove_file(&part);
+                    let _ = self.request(json!({"op":"cancel","id":id}));
+                    return Err("已取消接收".into());
+                }
                 let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(3))
                     .map_err(|e| format!("无法直连对端 {addr}：{e}"))?;
                 tune_stream(&stream);
@@ -899,8 +1024,22 @@ impl Session<'_> {
             let mut received = start * BLOCK;
             progress.emit("transfer", "relay", received, size, "正在通过公网中转接收");
             for index in start..size.div_ceil(BLOCK) {
+                if cancelled() {
+                    drop(writer);
+                    drop(f);
+                    let _ = std::fs::remove_file(&part);
+                    let _ = self.request(json!({"op":"cancel","id":id}));
+                    return Err("已取消接收".into());
+                }
                 let begin = Instant::now();
                 let text = loop {
+                    if cancelled() {
+                        drop(writer);
+                        drop(f);
+                        let _ = std::fs::remove_file(&part);
+                        let _ = self.request(json!({"op":"cancel","id":id}));
+                        return Err("已取消接收".into());
+                    }
                     let r = self.request(json!({"op":"get","id":id,"index":index}))?;
                     if let Some(t) = r["data"].as_str() {
                         break t.to_string();
@@ -938,17 +1077,119 @@ impl Session<'_> {
         }
 
         progress.emit("verify", route, size, size, "正在校验 SHA-256…");
+        if cancelled() {
+            drop(f);
+            let _ = std::fs::remove_file(&part);
+            let _ = self.request(json!({"op":"cancel","id":id}));
+            return Err("已取消接收".into());
+        }
         if v["sha"] != format!("{:x}", hash.finalize()) {
             let _ = std::fs::remove_file(&part);
             return Err("文件 SHA-256 校验失败，已删除损坏文件".into());
         }
         f.sync_all()?;
         drop(f);
-        std::fs::hard_link(&part, path)?;
-        std::fs::remove_file(&part)?;
+        finalize_part_no_overwrite(&part, path)?;
         let _ = self.request(json!({"op":"done","id":id}));
         progress.emit("done", route, size, size, "接收并校验完成");
         Ok(())
+    }
+}
+
+fn finalize_part_no_overwrite(part: &Path, dest: &Path) -> Res<()> {
+    match std::fs::hard_link(part, dest) {
+        Ok(()) => {
+            let _ = std::fs::remove_file(part);
+            Ok(())
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            Err("目标文件已存在，已拒绝覆盖".into())
+        }
+        Err(e) => {
+            // Some filesystems (e.g. exFAT/FAT32 on external drives) do not support hard links.
+            // Fall back to create_new copy so we never overwrite an existing file.
+            let raw = e.raw_os_error();
+            let unsupported = e.kind() == std::io::ErrorKind::Unsupported
+                || raw == Some(45) // ENOTSUP (macOS)
+                || raw == Some(95) // EOPNOTSUPP (Linux)
+                || raw == Some(18); // EXDEV
+            if !unsupported {
+                return Err(e.into());
+            }
+            let mut src = std::fs::File::open(part)?;
+            let mut dst = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(dest)
+                .map_err(|oe| {
+                    if oe.kind() == std::io::ErrorKind::AlreadyExists {
+                        "目标文件已存在，已拒绝覆盖".to_string()
+                    } else {
+                        oe.to_string()
+                    }
+                })?;
+            if let Err(ce) = std::io::copy(&mut src, &mut dst).and_then(|_| dst.sync_all()) {
+                drop(dst);
+                let _ = std::fs::remove_file(dest);
+                return Err(ce.into());
+            }
+            drop(dst);
+            drop(src);
+            let _ = std::fs::remove_file(part);
+            Ok(())
+        }
+    }
+}
+
+struct LocalTransferEvents {
+    base: String,
+    token: String,
+    http: ureq::Agent,
+}
+
+impl LocalTransferEvents {
+    fn connect() -> Option<Self> {
+        let raw = std::fs::read_to_string(crate::control::agent_json_path()).ok()?;
+        let info: crate::control::AgentInfo = serde_json::from_str(&raw).ok()?;
+        if info.port == 0 || info.token.is_empty() {
+            return None;
+        }
+        let http = ureq::AgentBuilder::new()
+            .timeout(Duration::from_secs(3))
+            .redirects(0)
+            .build();
+        Some(Self {
+            base: format!("http://127.0.0.1:{}", info.port),
+            token: info.token,
+            http,
+        })
+    }
+
+    fn current_seq(&self) -> Option<u64> {
+        let url = format!("{}/transfers/events?timeout_ms=0", self.base);
+        let resp = self
+            .http
+            .get(&url)
+            .set("Authorization", &format!("Bearer {}", self.token))
+            .call()
+            .ok()?;
+        let body: Value = resp.into_json().ok()?;
+        body["seq"].as_u64()
+    }
+
+    fn wait_for_id(&self, _id: &str, after: u64, timeout_ms: u64) -> Result<u64, ()> {
+        let url = format!(
+            "{}/transfers/events?after={after}&timeout_ms={timeout_ms}",
+            self.base
+        );
+        let resp = self
+            .http
+            .get(&url)
+            .set("Authorization", &format!("Bearer {}", self.token))
+            .call()
+            .map_err(|_| ())?;
+        let body: Value = resp.into_json().map_err(|_| ())?;
+        body["seq"].as_u64().ok_or(())
     }
 }
 
@@ -1246,6 +1487,69 @@ mod tests {
             &mut rep,
         );
         assert!(res.is_err());
+        server.join().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn lan2_receive_respects_cancel_flag() {
+        let dir = std::env::temp_dir().join(format!("cliprelay-lan2-cancel-{}", random_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let dst_path = dir.join("dst.bin");
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let raw_key = [0x55u8; 32];
+        let id_s = random_id();
+        let from_s = random_id();
+        let to_s = random_id();
+        let cap_s = random_id();
+
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut hs_raw = [0u8; HANDSHAKE_LEN];
+            stream.read_exact(&mut hs_raw).unwrap();
+            // Stall intentionally so cancellation must break out of read_exact_cancelable.
+            sleep(Duration::from_secs(3));
+        });
+
+        let flag = Arc::new(AtomicBool::new(false));
+        let flag_bg = flag.clone();
+        let trigger = thread::spawn(move || {
+            sleep(Duration::from_millis(120));
+            flag_bg.store(true, Ordering::Relaxed);
+        });
+
+        let mut client = TcpStream::connect(addr).unwrap();
+        let mut out = File::create(&dst_path).unwrap();
+        let mut hasher = Sha256::new();
+        let mut rep = ProgressReporter::new(false);
+        let started = Instant::now();
+        let res = receive_lan2_stream_inner(
+            &mut client,
+            &mut out,
+            &mut hasher,
+            1024,
+            0,
+            &raw_key,
+            &id_s,
+            &from_s,
+            &to_s,
+            &cap_s,
+            &mut rep,
+            &flag,
+        );
+        let elapsed = started.elapsed();
+        drop(client);
+        assert!(res.is_err());
+        assert!(
+            res.unwrap_err().to_string().contains("已取消"),
+            "expected cancel error"
+        );
+        assert!(
+            elapsed < Duration::from_secs(2),
+            "cancel took too long: {elapsed:?}"
+        );
+        trigger.join().unwrap();
         server.join().unwrap();
         let _ = std::fs::remove_dir_all(&dir);
     }

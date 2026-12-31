@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.SystemClock
 import android.provider.OpenableColumns
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -257,7 +258,9 @@ internal class FileExchange(private val context: Context, val config: AppConfig)
                         when (state.optString("route")) {
                             "lan" -> return@run "lan"
                             "relay" -> return@run "relay"
-                            else -> delay(650)
+                            else -> withTimeoutOrNull(650) {
+                                TransferEvents.flow.first { it.id == id || it.event == "sync" }
+                            }
                         }
                     }
                     throw TransferFailure("等待对方确认超时")

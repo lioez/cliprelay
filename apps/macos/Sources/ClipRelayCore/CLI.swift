@@ -208,6 +208,11 @@ public final class CLIClient: @unchecked Sendable {
             onHandle?(CLIProgressHandle {
                 if process.isRunning {
                     process.terminate()
+                    DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 2.0) {
+                        if process.isRunning {
+                            kill(process.processIdentifier, SIGKILL)
+                        }
+                    }
                 }
             })
 

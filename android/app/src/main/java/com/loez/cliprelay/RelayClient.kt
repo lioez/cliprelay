@@ -20,7 +20,8 @@ class RelayClient(
     private val onStatus: (ConnStatus, String) -> Unit,
     private val onRemoteBlob: (WireBlob, String?) -> Boolean,
     private val onServerError: (String) -> Unit,
-    private val onRevoked: () -> Unit = {}
+    private val onRevoked: () -> Unit = {},
+    private val onTransferEvent: (String, String, Long) -> Unit = { _, _, _ -> }
 ) {
     private val http = OkHttpClient.Builder()
         .followRedirects(false)
@@ -231,6 +232,12 @@ class RelayClient(
                 }
             }
             "push" -> deliver(frame)
+            "transfer_event" -> {
+                val ev = frame.event
+                if (!ev.isNullOrEmpty()) {
+                    onTransferEvent(frame.id, ev, frame.ts)
+                }
+            }
             "pong" -> Unit
             "error" -> onServerError(frame.error ?: "unknown error")
             else -> LogBus.log("忽略未知帧类型：" + frame.type)

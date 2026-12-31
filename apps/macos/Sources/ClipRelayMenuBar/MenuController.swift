@@ -17,6 +17,7 @@ final class MenuController: NSObject, NSMenuDelegate {
     private var slotEvents: [SyncEvent?] = [nil, nil, nil]
     private let historyEmptyItem = NSMenuItem(title: "暂无同步记录", action: nil, keyEquivalent: "")
     private let historyUnavailableItem = NSMenuItem(title: "后台内核未运行", action: nil, keyEquivalent: "")
+    private lazy var transfersMenuItem: NSMenuItem = makeItem("文件传输…", #selector(openTransfersTab), icon: "arrow.up.arrow.down.circle")
 
     init(
         statusItem: NSStatusItem,
@@ -96,6 +97,7 @@ final class MenuController: NSObject, NSMenuDelegate {
 
         menu.addItem(NSMenuItem.separator())
         menu.addItem(makeItem("打开主界面", #selector(openDashboard), key: "o", icon: "macwindow"))
+        menu.addItem(transfersMenuItem)
         menu.addItem(makeItem("房间与二维码…", #selector(openRoomTab), icon: "qrcode"))
         menu.addItem(makeItem("故障日志…", #selector(openFaultsTab), icon: "exclamationmark.triangle"))
         menu.addItem(makeItem("设置…", #selector(openSettingsTab), icon: "gearshape"))
@@ -133,6 +135,9 @@ final class MenuController: NSObject, NSMenuDelegate {
         pauseItem.title = isPaused ? "恢复同步" : "暂停同步"
         pauseItem.state = isPaused ? .on : .off
         pauseItem.isEnabled = (store.status != nil)
+
+        transfersMenuItem.isHidden = !store.transfersEnabled
+        transfersMenuItem.title = store.pendingFiles > 0 ? "文件传输（\(store.pendingFiles) 待接收）…" : "文件传输…"
 
         if !store.historyAvailable {
             slotEvents = [nil, nil, nil]
@@ -239,6 +244,10 @@ final class MenuController: NSObject, NSMenuDelegate {
 
     @objc private func openDashboard() {
         onOpenWindow(.overview)
+    }
+
+    @objc private func openTransfersTab() {
+        onOpenWindow(.transfers)
     }
 
     @objc private func openRoomTab() {

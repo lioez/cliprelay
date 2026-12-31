@@ -1,329 +1,354 @@
 import AppKit
 import ClipRelayCore
 import SwiftUI
+import UniformTypeIdentifiers
 
-private struct Delivery: Decodable, Identifiable {
-    let id, name, device, to: String
-    let size: Int64
-    let host: String?
-    let lan2: Int?
-    let mine: Bool
-    var report: Bool { to.isEmpty }
-    var supportsLan2: Bool { lan2 == 1 }
-}
-
-private struct TransferProgressEvent: Decodable {
-    let phase: String
-    let route: String
-    let bytes: Int64
-    let total: Int64
-    let bps: Int64
-    let eta_s: Int64
-    let detail: String
-
-    var routeBadge: String {
-        switch route {
-        case "lan2": return "局域网加密直连"
-        case "lan": return "局域网兼容模式"
-        case "relay": return "公网中转"
-        default: return ""
-        }
-    }
-
-    var speedLabel: String {
-        if bps <= 0 { return "—" }
-        let mib = Double(bps) / (1024.0 * 1024.0)
-        if mib >= 1.0 { return String(format: "%.2f MiB/s", mib) }
-        return String(format: "%.0f KiB/s", Double(bps) / 1024.0)
-    }
-
-    var etaLabel: String {
-        if eta_s <= 0 { return "—" }
-        if eta_s < 60 { return "\(eta_s)秒" }
-        return "\(eta_s / 60)分\(eta_s % 60)秒"
-    }
-
-    var fraction: Double {
-        guard total > 0 else { return 0 }
-        return min(1.0, max(0.0, Double(bytes) / Double(total)))
+private func fileSymbol(for name: String) -> String {
+    let ext = (name as NSString).pathExtension.lowercased()
+    switch ext {
+    case "mp4", "mov", "mkv", "avi", "webm", "m4v": return "film"
+    case "jpg", "jpeg", "png", "webp", "heic", "gif": return "photo"
+    case "zip", "rar", "7z", "tar", "gz": return "archivebox"
+    case "pdf", "doc", "docx", "txt", "md", "json": return "doc.text"
+    default: return "doc"
     }
 }
 
 struct TransfersTab: View {
     @ObservedObject var store: AppStore
-    @State private var items = [Delivery]()
     @State private var selectedMemberId = ""
-    @State private var busy = false
-    @State private var note = ""
-    @State private var isError = false
-    @State private var progress: TransferProgressEvent?
-    @State private var activeHandle: CLIProgressHandle?
-    @State private var activeRunId: UUID?
-    @State private var cancelledByUser = false
-    @State private var retryAction: (() -> Void)?
     @State private var shareReport = false
-    @State private var received: URL?
-    @State private var offline = false
-
-    private func refresh() async {
-        let result = await store.makeCLI().run(["room", "transfer", "list"])
-        if case .success(let data) = result,
-           let list = try? JSONDecoder().decode([Delivery].self, from: data) {
-            items = list
-            offline = false
-        } else {
-            items = []
-            offline = true
-        }
-    }
-
-    private func perform(
-        _ args: [String],
-        _ initialNote: String,
-        streamProgress: Bool = false,
-        destination: URL? = nil,
-        allowRetry: Bool = false
-    ) {
-        received = nil
-        let runId = UUID()
-        activeRunId = runId
-        cancelledByUser = false
-        busy = true
-        isError = false
-        progress = nil
-        note = initialNote
-        let retryClosure: (() -> Void)? = allowRetry ? {
-            perform(args, initialNote, streamProgress: streamProgress, destination: destination, allowRetry: true)
-        } : nil
-        retryAction = retryClosure
-
-        Task {
-            let cli = store.makeCLI(timeout: 7200)
-            let result: CLIOutcome
-            if streamProgress {
-                result = await cli.runStreaming(["room", "transfer"] + args + ["--progress"], onLine: { jsonLine in
-                    guard let data = jsonLine.data(using: .utf8),
-                          let evt = try? JSONDecoder().decode(TransferProgressEvent.self, from: data) else { return }
-                    Task { @MainActor in
-                        guard activeRunId == runId, busy else { return }
-                        progress = evt
-                        if !evt.detail.isEmpty { note = evt.detail }
-                    }
-                }, onHandle: { handle in
-                    Task { @MainActor in
-                        guard activeRunId == runId, busy else { return }
-                        activeHandle = handle
-                    }
-                })
-            } else {
-                result = await cli.run(["room", "transfer"] + args)
-            }
-            activeRunId = nil
-            activeHandle = nil
-            busy = false
-            switch result {
-            case .success:
-                retryAction = nil
-                isError = false
-                let via = progress?.routeBadge ?? ""
-                let suffix = via.isEmpty ? "" : "（\(via)）"
-                note = "已完成" + suffix
-                if let destination {
-                    received = destination
-                    NSWorkspace.shared.activateFileViewerSelecting([destination])
-                    note = "已保存到 \(destination.lastPathComponent)\(suffix)"
-                }
-            case .failure(let err):
-                isError = true
-                if cancelledByUser {
-                    note = "已取消，可重新发起或重试"
-                } else if case .nonZero(_, let stderr) = err {
-                    let clean = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
-                    let lastLine = clean.split(separator: "\n").last.map(String.init) ?? ""
-                    note = lastLine.isEmpty ? "操作未完成。直连失败不会自动切换公网中转。" : lastLine
-                } else {
-                    note = "操作未完成。请检查设备连接、保存位置或请求是否过期。"
-                }
-            }
-            await refresh()
-        }
-    }
+    @State private var dropTargeted = false
+    @State private var pendingOpenExecutable: URL?
 
     private func receive(_ item: Delivery, _ route: String) {
-        let dialog = NSSavePanel()
-        dialog.nameFieldStringValue = (item.name as NSString).lastPathComponent
-        dialog.message = "请选择新的文件名，已有文件不会被覆盖。"
-        guard dialog.runModal() == .OK, let url = dialog.url else { return }
-        perform(
-            ["receive", item.id, route, url.path],
-            "正在连接并接收校验…",
-            streamProgress: !item.report,
-            destination: url,
-            allowRetry: !item.report
-        )
+        guard let url = store.resolveReceiveDestination(for: item) else { return }
+        store.startReceive(item, route: route, destination: url)
+    }
+
+    private func queuedFileSize(_ url: URL) -> String {
+        let values = try? url.resourceValues(forKeys: [.fileSizeKey])
+        guard let bytes = values?.fileSize else { return "" }
+        return ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .binary)
     }
 
     private var otherMembers: [RoomMember] {
         store.roomInfo?.otherMembers ?? []
     }
 
+    private var effectiveMemberId: String {
+        if otherMembers.contains(where: { $0.id == selectedMemberId }) {
+            return selectedMemberId
+        }
+        return otherMembers.first?.id ?? ""
+    }
+
+    private var incomingFiles: [Delivery] {
+        store.transferItems.filter { !$0.report && !$0.mine }
+    }
+
+    private var reportItems: [Delivery] {
+        store.transferItems.filter { $0.report }
+    }
+
+    private var ownPendingOffers: [Delivery] {
+        store.transferItems.filter { !$0.report && $0.mine }
+    }
+
+    private var activeRouteCode: String {
+        let r = store.transferProgress?.route ?? ""
+        return r.isEmpty ? store.transferActiveRouteHint : r
+    }
+
+    private var activeRouteLabel: String {
+        switch activeRouteCode {
+        case "lan2": return "局域网加密直连"
+        case "lan": return "局域网兼容模式"
+        case "relay": return "公网中转"
+        default: return "等待协商"
+        }
+    }
+
+    private var activeIsLan: Bool {
+        activeRouteCode.hasPrefix("lan")
+    }
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 14) {
                 RelayPageHeader("文件传输") {
-                    Button {
-                        Task { await refresh() }
-                    } label: {
-                        Label("刷新", systemImage: "arrow.clockwise")
+                    HStack(spacing: 8) {
+                        Button {
+                            Task { await store.refreshTransfers() }
+                        } label: {
+                            Label("刷新", systemImage: "arrow.clockwise")
+                        }
+                        .buttonStyle(RelaySecondaryButtonStyle())
+                        .disabled(store.transferBusy)
+
+                        Button {
+                            shareReport = true
+                        } label: {
+                            Label("共享诊断报告", systemImage: "doc.text")
+                        }
+                        .buttonStyle(RelaySecondaryButtonStyle())
+                        .disabled(store.transferBusy)
                     }
-                    .buttonStyle(RelaySecondaryButtonStyle())
-                    .disabled(busy)
                 }
 
-                RelayCard {
+                // Finder 快捷待发横幅
+                if let queued = store.queuedSendURL {
+                    RelayCard(padding: 12, background: RelayPalette.tealSoft, border: RelayPalette.teal.opacity(0.32)) {
+                        HStack(spacing: 10) {
+                            Image(systemName: fileSymbol(for: queued.lastPathComponent))
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(RelayPalette.teal)
+                            VStack(alignment: .leading, spacing: 1) {
+                                HStack(spacing: 6) {
+                                    Text("准备发送：")
+                                        .font(.callout.weight(.semibold))
+                                        .foregroundStyle(RelayPalette.teal)
+                                    Text(queued.lastPathComponent)
+                                        .font(.callout.weight(.semibold))
+                                        .foregroundStyle(RelayPalette.ink)
+                                        .lineLimit(1)
+                                    let sizeText = queuedFileSize(queued)
+                                    if !sizeText.isEmpty {
+                                        Text("(\(sizeText))")
+                                            .font(.caption.monospacedDigit())
+                                            .foregroundStyle(RelayPalette.inkSecondary)
+                                    }
+                                }
+                            }
+                            Spacer(minLength: 8)
+                            if otherMembers.isEmpty {
+                                Text("暂无可发送设备")
+                                    .font(.caption)
+                                    .foregroundStyle(RelayPalette.amber)
+                            } else {
+                                ForEach(otherMembers.prefix(3), id: \.id) { member in
+                                    Button("发送到 \(member.device)") {
+                                        store.startSend(to: member.id, fileURL: queued)
+                                    }
+                                    .buttonStyle(RelayPrimaryButtonStyle())
+                                    .disabled(store.transferBusy)
+                                }
+                            }
+                            Button("取消选择") { store.queuedSendURL = nil }
+                                .buttonStyle(.plain)
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(RelayPalette.inkSecondary)
+                        }
+                    }
+                }
+
+                // 正在发送/接收：实时大数字主卡
+                if store.transferBusy {
+                    activeTransferCard
+                } else if !store.transferNote.isEmpty || store.transferReceived != nil {
+                    statusBannerCard
+                }
+
+                // 发送原文件：左拖放选文件区 + 右在线设备卡
+                RelayCard(padding: 16) {
                     VStack(alignment: .leading, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 4) {
+                        HStack(alignment: .firstTextBaseline) {
                             Text("发送原文件")
                                 .font(.headline)
                                 .foregroundStyle(RelayPalette.ink)
-                            Text("选择设备和文件。对方确认后开始传输，同网优先加密直连，失败不会自动切换公网中转。")
-                                .font(.callout)
+                            Spacer()
+                            Text("支持拖入文件，或在访达右键选择「用剪贴桥发送」")
+                                .font(.caption)
                                 .foregroundStyle(RelayPalette.inkSecondary)
                         }
 
-                        if otherMembers.isEmpty {
-                            Text("当前房间暂无其他可发送设备。")
-                                .font(.callout)
-                                .foregroundStyle(RelayPalette.inkSecondary)
-                        } else {
-                            let activeMemberId = Binding<String>(
-                                get: {
-                                    if otherMembers.contains(where: { $0.id == selectedMemberId }) {
-                                        return selectedMemberId
-                                    }
-                                    return otherMembers.first?.id ?? ""
-                                },
-                                set: { selectedMemberId = $0 }
-                            )
-                            HStack(spacing: 12) {
-                                Picker("目标设备", selection: activeMemberId) {
-                                    ForEach(otherMembers, id: \.id) { member in
-                                        Text("\(member.device)（\(member.online ? "在线" : "离线")）")
-                                            .tag(member.id)
-                                    }
+                        HStack(alignment: .top, spacing: 14) {
+                            // 左侧：拖放 / 选择文件区
+                            VStack(spacing: 10) {
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                        .fill(dropTargeted ? RelayPalette.teal.opacity(0.18) : RelayPalette.tealSoft)
+                                        .frame(width: 40, height: 40)
+                                    Image(systemName: "arrow.up.doc")
+                                        .font(.system(size: 17, weight: .semibold))
+                                        .foregroundStyle(RelayPalette.teal)
                                 }
-                                .labelsHidden()
-                                .frame(maxWidth: 260)
-
-                                Button {
-                                    let targetId = otherMembers.contains(where: { $0.id == selectedMemberId })
-                                        ? selectedMemberId
-                                        : (otherMembers.first?.id ?? "")
-                                    guard !targetId.isEmpty else { return }
+                                Text(dropTargeted ? "松开即可准备发送" : "拖放原图、视频或文档到此处")
+                                    .font(.callout)
+                                    .foregroundStyle(dropTargeted ? RelayPalette.teal : RelayPalette.inkSecondary)
+                                Button("选择文件…") {
+                                    guard !effectiveMemberId.isEmpty else { return }
                                     let dialog = NSOpenPanel()
                                     guard dialog.runModal() == .OK, let url = dialog.url else { return }
-                                    perform(
-                                        ["send", targetId, url.path],
-                                        "正在校验原文件…",
-                                        streamProgress: true,
-                                        allowRetry: true
-                                    )
-                                } label: {
-                                    Label("选择文件…", systemImage: "plus.circle")
+                                    store.startSend(to: effectiveMemberId, fileURL: url)
                                 }
                                 .buttonStyle(RelayPrimaryButtonStyle())
-
-                                Spacer()
+                                .disabled(otherMembers.isEmpty || store.transferBusy)
                             }
-                        }
-                    }
-                    .disabled(busy)
-                }
-
-                if busy || !note.isEmpty || received != nil {
-                    RelayCard(padding: 14) {
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack(spacing: 8) {
-                                if let badge = progress?.routeBadge, !badge.isEmpty {
-                                    let isLan = progress?.route.hasPrefix("lan") == true
-                                    RelayPill(
-                                        text: badge,
-                                        foreground: isLan ? RelayPalette.teal : RelayPalette.amber,
-                                        background: isLan ? RelayPalette.tealSoft : RelayPalette.amberSoft
+                            .frame(maxWidth: .infinity, minHeight: 132)
+                            .padding(.vertical, 10)
+                            .background(
+                                (dropTargeted ? RelayPalette.tealSoft.opacity(0.7) : RelayPalette.surfaceMuted.opacity(0.45)),
+                                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(
+                                        dropTargeted ? RelayPalette.teal : RelayPalette.border,
+                                        style: StrokeStyle(lineWidth: dropTargeted ? 1.5 : 1, dash: [6, 5])
                                     )
-                                }
-                                if !note.isEmpty {
-                                    Text(note)
-                                        .font(.callout)
-                                        .foregroundStyle(isError ? RelayPalette.amber : RelayPalette.ink)
-                                        .textSelection(.enabled)
-                                }
-                                Spacer()
-                                if busy, let activeHandle {
-                                    Button("取消") {
-                                        cancelledByUser = true
-                                        activeHandle.cancel()
+                            )
+                            .onDrop(of: [UTType.fileURL], isTargeted: $dropTargeted) { providers in
+                                guard let first = providers.first else { return false }
+                                _ = first.loadObject(ofClass: URL.self) { url, _ in
+                                    guard let url else { return }
+                                    Task { @MainActor in
+                                        store.queueFileForSend(url)
                                     }
-                                    .buttonStyle(RelayDestructiveButtonStyle())
-                                } else if isError, let retryAction {
-                                    Button("重试") { retryAction() }
-                                        .buttonStyle(RelaySecondaryButtonStyle())
-                                } else if let received {
-                                    Button {
-                                        let board = NSPasteboard.general
-                                        board.clearContents()
-                                        note = board.writeObjects([received as NSURL]) ? "可在访达中粘贴文件" : "复制失败"
-                                    } label: {
-                                        Label("复制文件", systemImage: "doc.on.doc")
-                                    }
-                                    .buttonStyle(RelaySecondaryButtonStyle())
                                 }
+                                return true
                             }
 
-                            if busy {
-                                if let progress, progress.total > 0 && progress.phase == "transfer" {
-                                    ProgressView(value: progress.fraction)
-                                    Text(
-                                        "\(ByteCountFormatter.string(fromByteCount: progress.bytes, countStyle: .binary)) / " +
-                                        "\(ByteCountFormatter.string(fromByteCount: progress.total, countStyle: .binary)) · " +
-                                        "\(progress.speedLabel) · 剩余 \(progress.etaLabel)"
-                                    )
-                                    .font(.caption.monospacedDigit())
+                            // 右侧：目标设备卡片组
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("选择在线接收设备")
+                                    .font(.caption.weight(.medium))
                                     .foregroundStyle(RelayPalette.inkSecondary)
+
+                                if otherMembers.isEmpty {
+                                    Text("当前房间暂无其他可发送设备。")
+                                        .font(.callout)
+                                        .foregroundStyle(RelayPalette.inkSecondary)
+                                        .padding(.top, 12)
                                 } else {
-                                    ProgressView().controlSize(.small)
+                                    ForEach(otherMembers, id: \.id) { member in
+                                        let selected = (member.id == effectiveMemberId)
+                                        Button {
+                                            selectedMemberId = member.id
+                                        } label: {
+                                            HStack(spacing: 10) {
+                                                Image(systemName: member.device.lowercased().contains("mac") ? "laptopcomputer" : "iphone")
+                                                    .font(.system(size: 16, weight: .medium))
+                                                    .foregroundStyle(selected ? RelayPalette.teal : RelayPalette.inkSecondary)
+                                                    .frame(width: 22)
+                                                VStack(alignment: .leading, spacing: 2) {
+                                                    HStack(spacing: 5) {
+                                                        Text(member.device)
+                                                            .font(.callout.weight(.semibold))
+                                                            .foregroundStyle(RelayPalette.ink)
+                                                        Circle()
+                                                            .fill(member.online ? RelayPalette.green : RelayPalette.offline)
+                                                            .frame(width: 6, height: 6)
+                                                        Text(member.online ? "在线" : "离线")
+                                                            .font(.caption)
+                                                            .foregroundStyle(member.online ? RelayPalette.green : RelayPalette.inkSecondary)
+                                                    }
+                                                    Text(member.online ? "局域网可用 · 加密直连" : "上线后可接收")
+                                                        .font(.caption)
+                                                        .foregroundStyle(RelayPalette.inkSecondary)
+                                                }
+                                                Spacer()
+                                                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                                                    .font(.system(size: 16))
+                                                    .foregroundStyle(selected ? RelayPalette.teal : RelayPalette.border)
+                                            }
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 10)
+                                            .background(
+                                                selected ? RelayPalette.tealSoft.opacity(0.6) : RelayPalette.surface,
+                                                in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                            )
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                                    .stroke(selected ? RelayPalette.teal : RelayPalette.border, lineWidth: selected ? 1.5 : 1)
+                                            )
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
                                 }
                             }
+                            .frame(width: 268, alignment: .leading)
                         }
+                    }
+                    .disabled(store.transferBusy)
+                }
+
+                // 保存位置设置条
+                RelayCard(padding: 12) {
+                    HStack(spacing: 10) {
+                        Image(systemName: !store.defaultSaveFolder.isEmpty && !store.isSaveFolderValid ? "exclamationmark.triangle.fill" : "folder")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(!store.defaultSaveFolder.isEmpty && !store.isSaveFolderValid ? RelayPalette.amber : RelayPalette.teal)
+                        Text("保存位置")
+                            .font(.callout.weight(.semibold))
+                            .foregroundStyle(RelayPalette.ink)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(store.saveFolderDisplayName)
+                                .font(.callout)
+                                .foregroundStyle(RelayPalette.inkSecondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            if !store.defaultSaveFolder.isEmpty && !store.isSaveFolderValid {
+                                Text("目录已失效或无写入权限，接收时将自动改为询问保存位置")
+                                    .font(.caption2)
+                                    .foregroundStyle(RelayPalette.amber)
+                            }
+                        }
+                        Spacer(minLength: 8)
+                        if store.isSaveFolderValid {
+                            Button("打开") { store.openDefaultSaveFolder() }
+                                .buttonStyle(RelaySecondaryButtonStyle())
+                        }
+                        if store.isCustomSaveFolder {
+                            Button("恢复默认") { store.resetDefaultSaveFolder() }
+                                .buttonStyle(.plain)
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(RelayPalette.inkSecondary)
+                        }
+                        if !store.defaultSaveFolder.isEmpty {
+                            Button("每次询问") { store.defaultSaveFolder = "" }
+                                .buttonStyle(.plain)
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(RelayPalette.inkSecondary)
+                        }
+                        Button("更改") { store.chooseDefaultSaveFolder() }
+                            .buttonStyle(RelaySecondaryButtonStyle())
                     }
                 }
 
-                HStack(alignment: .center) {
-                    Text("待接收与共享报告")
-                        .font(.headline)
-                        .foregroundStyle(RelayPalette.ink)
-                    Spacer()
-                    Button {
-                        shareReport = true
-                    } label: {
-                        Label("共享诊断报告", systemImage: "doc.text")
+                // 待接收文件列表
+                HStack(alignment: .firstTextBaseline) {
+                    HStack(spacing: 7) {
+                        Text("待接收文件")
+                            .font(.headline)
+                            .foregroundStyle(RelayPalette.ink)
+                        if !incomingFiles.isEmpty {
+                            Text("\(incomingFiles.count)")
+                                .font(.caption2.monospacedDigit().weight(.bold))
+                                .foregroundStyle(RelayPalette.teal)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(RelayPalette.tealSoft, in: Capsule())
+                        }
                     }
-                    .buttonStyle(RelaySecondaryButtonStyle())
-                    .disabled(busy)
+                    Spacer()
+                    Text(store.defaultSaveFolder.isEmpty ? "选择接收方式后将提示保存位置" : "接收后自动存入默认文件夹（不覆盖同名文件）")
+                        .font(.caption)
+                        .foregroundStyle(RelayPalette.inkSecondary)
                 }
                 .padding(.top, 2)
 
-                if offline {
+                if store.transferOffline {
                     RelayCard {
                         Text("无法获取列表，请确认已加入房间并升级中转服务。")
                             .font(.callout)
                             .foregroundStyle(RelayPalette.amber)
                     }
-                } else if items.isEmpty {
-                    RelayCard(padding: 28) {
-                        VStack(spacing: 6) {
+                } else if incomingFiles.isEmpty && ownPendingOffers.isEmpty && reportItems.isEmpty {
+                    RelayCard(padding: 20) {
+                        HStack(spacing: 10) {
                             Image(systemName: "tray")
-                                .font(.system(size: 22))
+                                .font(.system(size: 18))
                                 .foregroundStyle(RelayPalette.inkSecondary)
                             Text("暂无待接收文件或报告")
                                 .font(.callout)
@@ -333,68 +358,98 @@ struct TransfersTab: View {
                     }
                 } else {
                     VStack(spacing: 10) {
-                        ForEach(items) { item in
-                            RelayCard(padding: 14) {
-                                HStack(spacing: 14) {
-                                    ZStack {
-                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                            .fill(item.report ? RelayPalette.surfaceMuted : RelayPalette.tealSoft)
-                                            .frame(width: 40, height: 40)
-                                        Image(systemName: item.report ? "doc.text" : "photo.on.rectangle.angled")
-                                            .font(.system(size: 16, weight: .medium))
-                                            .foregroundStyle(item.report ? RelayPalette.inkSecondary : RelayPalette.teal)
-                                    }
+                        ForEach(incomingFiles + ownPendingOffers) { item in
+                            incomingRowCard(item)
+                        }
+                        ForEach(reportItems) { item in
+                            reportRowCard(item)
+                        }
+                    }
+                }
 
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(item.name)
-                                            .font(.body.weight(.semibold))
-                                            .foregroundStyle(RelayPalette.ink)
-                                            .lineLimit(1)
-                                        HStack(spacing: 6) {
-                                            Text(ByteCountFormatter.string(fromByteCount: item.size, countStyle: .binary))
-                                                .font(.caption.monospacedDigit())
-                                            Text("·")
-                                            Text(item.report ? "共享诊断报告 · 来自 \(item.device)" : "来自 \(item.device)")
-                                                .font(.caption)
-                                            if !item.report && item.host != nil {
-                                                RelayPill(
-                                                    text: item.supportsLan2 ? "加密直连" : "兼容直连",
-                                                    foreground: RelayPalette.teal,
-                                                    background: RelayPalette.tealSoft
-                                                )
-                                            }
-                                        }
-                                        .foregroundStyle(RelayPalette.inkSecondary)
-                                    }
-
-                                    Spacer(minLength: 8)
-
-                                    HStack(spacing: 8) {
-                                        if !item.report && item.host != nil {
-                                            Button("局域网接收") { receive(item, "lan") }
-                                                .buttonStyle(RelayPrimaryButtonStyle())
-                                        }
-                                        Button(item.report ? "下载报告" : "中转接收") { receive(item, "relay") }
-                                            .buttonStyle(RelaySecondaryButtonStyle())
-                                        if !item.report || item.mine {
-                                            Button(item.report ? "删除" : "拒绝") {
-                                                perform(["cancel", item.id], "正在处理…")
-                                            }
-                                            .buttonStyle(RelayDestructiveButtonStyle())
-                                        }
-                                    }
-                                    .disabled(busy)
-                                }
+                // 本机最近传输记录（仅存本机，默认保留 20 条 / 30 天）
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("最近传输（仅本机）")
+                        .font(.headline)
+                        .foregroundStyle(RelayPalette.ink)
+                    if store.transferHistoryEnabled {
+                        let retentionLabel = TransferHistoryRetention(rawValue: store.transferHistoryRetentionDays)?.label ?? "\(store.transferHistoryRetentionDays) 天"
+                        Text("最多 20 条 · \(retentionLabel) · 不上传服务器")
+                            .font(.caption)
+                            .foregroundStyle(RelayPalette.inkSecondary)
+                    } else {
+                        Text("已关闭保存记录")
+                            .font(.caption)
+                            .foregroundStyle(RelayPalette.inkSecondary)
+                    }
+                    Spacer()
+                    Menu {
+                        Toggle("保存本机传输记录", isOn: $store.transferHistoryEnabled)
+                        Divider()
+                        Picker("自动清理周期", selection: $store.transferHistoryRetentionDays) {
+                            ForEach(TransferHistoryRetention.allCases) { opt in
+                                Text(opt.label).tag(opt.rawValue)
                             }
+                        }
+                        if !store.transferHistory.isEmpty {
+                            Divider()
+                            Button("清空记录（不删除原文件）", role: .destructive) {
+                                store.clearTransferHistory()
+                            }
+                        }
+                    } label: {
+                        Label("记录设置", systemImage: "ellipsis.circle")
+                            .font(.caption.weight(.medium))
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                }
+                .padding(.top, 4)
+
+                if store.transferHistory.isEmpty {
+                    if store.transferHistoryEnabled {
+                        RelayCard(padding: 14) {
+                            Text("暂无本机传输记录")
+                                .font(.caption)
+                                .foregroundStyle(RelayPalette.inkSecondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                } else {
+                    VStack(spacing: 8) {
+                        ForEach(store.transferHistory) { entry in
+                            historyRowCard(entry)
                         }
                     }
                 }
             }
             .padding(24)
         }
+        .alert("确认打开可执行或安装文件？", isPresented: Binding(
+            get: { pendingOpenExecutable != nil },
+            set: { if !$0 { pendingOpenExecutable = nil } }
+        )) {
+            Button("取消", role: .cancel) { pendingOpenExecutable = nil }
+            Button("仍然打开") {
+                if let url = pendingOpenExecutable {
+                    pendingOpenExecutable = nil
+                    store.openFile(url)
+                }
+            }
+        } message: {
+            Text("「\(pendingOpenExecutable?.lastPathComponent ?? "")」可能是脚本、程序或安装包。仅在你确认来源可信时继续打开。")
+        }
         .alert("向房间成员共享诊断报告？", isPresented: $shareReport) {
             Button("取消", role: .cancel) {}
-            Button("共享") { perform(["report"], "正在加密上传…") }
+            Button("共享") {
+                store.performTransfer(
+                    ["report"], "正在加密上传…",
+                    activeName: "diagnostics.json",
+                    activeDirection: "send",
+                    routeHint: "relay",
+                    isReport: true
+                )
+            }
         } message: {
             Text("包含近期故障类型、版本和时间，不包含剪贴板内容。中转最多保留七天。")
         }
@@ -407,11 +462,391 @@ struct TransfersTab: View {
             await store.refreshRoomInfo()
             selectedMemberId = otherMembers.first?.id ?? ""
             while !Task.isCancelled {
-                if !busy {
-                    await refresh()
+                if !store.transferBusy {
+                    await store.refreshTransfers()
                 }
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
             }
+        }
+    }
+
+    private var activeTransferCard: some View {
+        let progress = store.transferProgress
+        let hasBytes = (progress != nil && (progress?.total ?? 0) > 0 && progress?.phase == "transfer")
+        let pct = hasBytes ? Int(((progress?.fraction ?? 0) * 100).rounded()) : 0
+        let dirLabel = store.transferActiveDirection == "receive" ? "正在接收" : (store.transferActiveDirection == "send" ? "正在发送" : "正在处理")
+
+        return RelayCard(padding: 16) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                            .fill(activeIsLan ? RelayPalette.tealSoft : RelayPalette.amberSoft)
+                            .frame(width: 42, height: 42)
+                        Image(systemName: fileSymbol(for: store.transferActiveName))
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(activeIsLan ? RelayPalette.teal : RelayPalette.amber)
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 7) {
+                            Text(dirLabel)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(RelayPalette.inkSecondary)
+                            RelayPill(
+                                text: activeRouteLabel,
+                                systemImage: activeIsLan ? "lock.fill" : "exclamationmark.triangle.fill",
+                                foreground: activeIsLan ? RelayPalette.green : RelayPalette.amber,
+                                background: activeIsLan ? RelayPalette.greenSoft : RelayPalette.amberSoft
+                            )
+                        }
+                        HStack(spacing: 6) {
+                            Text(store.transferActiveName.isEmpty ? store.transferNote : store.transferActiveName)
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(RelayPalette.ink)
+                                .lineLimit(1)
+                            if !store.transferActivePeer.isEmpty {
+                                Text(store.transferActiveDirection == "receive" ? "来自 \(store.transferActivePeer)" : "发往 \(store.transferActivePeer)")
+                                    .font(.caption)
+                                    .foregroundStyle(RelayPalette.inkSecondary)
+                            }
+                        }
+                    }
+                    Spacer()
+                    Button("取消") { store.cancelActiveTransfer() }
+                        .buttonStyle(RelayDestructiveButtonStyle())
+                }
+
+                if let progress, hasBytes {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(progress.speedLabel)
+                            .font(.system(size: 26, weight: .bold, design: .monospaced))
+                            .foregroundStyle(activeIsLan ? RelayPalette.teal : RelayPalette.amber)
+                        Text("实时速率")
+                            .font(.caption)
+                            .foregroundStyle(RelayPalette.inkSecondary)
+                        Spacer()
+                        Text("\(pct)%")
+                            .font(.system(size: 18, weight: .bold, design: .monospaced))
+                            .foregroundStyle(RelayPalette.ink)
+                    }
+
+                    ProgressView(value: progress.fraction)
+                        .progressViewStyle(.linear)
+                        .tint(activeIsLan ? RelayPalette.teal : RelayPalette.amber)
+                        .scaleEffect(x: 1, y: 1.6, anchor: .center)
+
+                    HStack {
+                        Text(
+                            "\(ByteCountFormatter.string(fromByteCount: progress.bytes, countStyle: .binary)) / " +
+                            "\(ByteCountFormatter.string(fromByteCount: progress.total, countStyle: .binary)) · " +
+                            "剩余 \(progress.etaLabel)"
+                        )
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(RelayPalette.inkSecondary)
+                        Spacer()
+                        HStack(spacing: 4) {
+                            Image(systemName: "checkmark.shield")
+                                .font(.system(size: 11, weight: .semibold))
+                            Text("实时 SHA-256 校验")
+                                .font(.caption.weight(.medium))
+                        }
+                        .foregroundStyle(RelayPalette.green)
+                    }
+                } else {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text(store.transferNote)
+                            .font(.callout)
+                            .foregroundStyle(RelayPalette.inkSecondary)
+                    }
+                }
+            }
+        }
+    }
+
+    private var statusBannerCard: some View {
+        let isErr = store.transferIsError
+        return RelayCard(
+            padding: 13,
+            background: isErr ? RelayPalette.amberSoft : RelayPalette.surface,
+            border: isErr ? RelayPalette.amber.opacity(0.38) : RelayPalette.border
+        ) {
+            HStack(spacing: 12) {
+                Image(systemName: isErr ? "wifi.exclamationmark" : "checkmark.circle.fill")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(isErr ? RelayPalette.amber : RelayPalette.green)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(isErr ? "传输未完成" : "传输已完成")
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(RelayPalette.ink)
+                    Text(store.transferNote)
+                        .font(.caption)
+                        .foregroundStyle(RelayPalette.inkSecondary)
+                        .textSelection(.enabled)
+                }
+                Spacer()
+                if isErr, let retryAction = store.transferRetryAction {
+                    Button("重试") { retryAction() }
+                        .buttonStyle(RelaySecondaryButtonStyle())
+                } else if let received = store.transferReceived {
+                    let isExec = TransferHistoryEntry.isPotentiallyExecutable(url: received)
+                    HStack(spacing: 6) {
+                        Button {
+                            if isExec {
+                                pendingOpenExecutable = received
+                            } else {
+                                store.openFile(received)
+                            }
+                        } label: {
+                            Label("打开", systemImage: "arrow.up.forward.app")
+                        }
+                        .buttonStyle(RelayPrimaryButtonStyle())
+
+                        Menu("打开方式") {
+                            let apps = store.recommendedApps(for: received)
+                            if !apps.isEmpty {
+                                ForEach(apps, id: \.path) { appURL in
+                                    Button(appURL.deletingPathExtension().lastPathComponent) {
+                                        store.openFile(received, withApplicationAt: appURL)
+                                    }
+                                }
+                                Divider()
+                            }
+                            Button("选择其他应用…") {
+                                store.openWithChooser(for: received)
+                            }
+                        }
+                        .buttonStyle(RelaySecondaryButtonStyle())
+
+                        Button("在访达中显示") {
+                            NSWorkspace.shared.activateFileViewerSelecting([received])
+                        }
+                        .buttonStyle(RelaySecondaryButtonStyle())
+
+                        Button {
+                            store.copyFileReference(received)
+                        } label: {
+                            Label("复制", systemImage: "doc.on.doc")
+                        }
+                        .buttonStyle(RelaySecondaryButtonStyle())
+                    }
+                }
+            }
+        }
+    }
+
+    private func incomingRowCard(_ item: Delivery) -> some View {
+        RelayCard(padding: 13) {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(RelayPalette.tealSoft)
+                        .frame(width: 40, height: 40)
+                    Image(systemName: fileSymbol(for: item.safeFileName))
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(RelayPalette.teal)
+                }
+
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 7) {
+                        Text(item.safeFileName)
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(RelayPalette.ink)
+                            .lineLimit(1)
+                        if item.host != nil {
+                            RelayPill(
+                                text: item.supportsLan2 ? "局域网加密直连" : "兼容直连",
+                                systemImage: "lock.fill",
+                                foreground: RelayPalette.green,
+                                background: RelayPalette.greenSoft
+                            )
+                        } else {
+                            RelayPill(
+                                text: "公网中转",
+                                foreground: RelayPalette.amber,
+                                background: RelayPalette.amberSoft
+                            )
+                        }
+                    }
+                    HStack(spacing: 6) {
+                        Text(ByteCountFormatter.string(fromByteCount: item.size, countStyle: .binary))
+                            .font(.caption.monospacedDigit())
+                        Text("·")
+                        Text(item.mine ? "已发出，等待对方确认" : "来自 \(item.device)")
+                            .font(.caption)
+                    }
+                    .foregroundStyle(RelayPalette.inkSecondary)
+                }
+
+                Spacer(minLength: 8)
+
+                HStack(spacing: 8) {
+                    if !item.mine {
+                        if item.host != nil {
+                            Button("局域网接收") { receive(item, "lan") }
+                                .buttonStyle(RelayPrimaryButtonStyle())
+                        }
+                        Button("中转接收") { receive(item, "relay") }
+                            .buttonStyle(RelaySecondaryButtonStyle())
+                    }
+                    Button(item.mine ? "撤回" : "拒绝") {
+                        store.cancelOffer(item.id)
+                    }
+                    .buttonStyle(RelayDestructiveButtonStyle())
+                }
+                .disabled(store.transferBusy)
+            }
+        }
+    }
+
+    private func reportRowCard(_ item: Delivery) -> some View {
+        RelayCard(padding: 12) {
+            HStack(spacing: 10) {
+                Image(systemName: "doc.text")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(RelayPalette.inkSecondary)
+                    .frame(width: 24)
+                Text("共享诊断报告")
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(RelayPalette.ink)
+                Text("·")
+                    .foregroundStyle(RelayPalette.inkSecondary)
+                Text(item.safeFileName)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(RelayPalette.inkSecondary)
+                    .lineLimit(1)
+                Text(ByteCountFormatter.string(fromByteCount: item.size, countStyle: .binary))
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(RelayPalette.inkSecondary)
+                Text("· 来自 \(item.device)")
+                    .font(.caption)
+                    .foregroundStyle(RelayPalette.inkSecondary)
+                Spacer()
+                Button {
+                    receive(item, "relay")
+                } label: {
+                    Label("下载报告", systemImage: "arrow.down.to.line")
+                }
+                .buttonStyle(RelaySecondaryButtonStyle())
+                .disabled(store.transferBusy)
+                if item.mine {
+                    Button("删除") { store.cancelOffer(item.id) }
+                        .buttonStyle(RelayDestructiveButtonStyle())
+                        .disabled(store.transferBusy)
+                }
+            }
+        }
+    }
+
+    private func historyRowCard(_ entry: TransferHistoryEntry) -> some View {
+        let isReceive = entry.direction == "receive"
+        let clock = HistoryFormatter.clockString(Double(entry.timeMs) / 1000, timeZone: .current)
+        let exists = entry.fileExists
+        let isExec = entry.isPotentiallyExecutable
+        return RelayCard(padding: 11) {
+            HStack(spacing: 10) {
+                Image(systemName: isReceive ? "arrow.down.circle" : "arrow.up.circle")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(isReceive ? RelayPalette.teal : RelayPalette.inkSecondary)
+                    .frame(width: 22)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(entry.name)
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(RelayPalette.ink)
+                        .lineLimit(1)
+                    HStack(spacing: 5) {
+                        Text(isReceive ? "接收" : "发送")
+                        Text("·")
+                        Text(ByteCountFormatter.string(fromByteCount: entry.size, countStyle: .binary))
+                            .monospacedDigit()
+                        if !entry.peer.isEmpty {
+                            Text("·")
+                            Text(isReceive ? "来自 \(entry.peer)" : "发往 \(entry.peer)")
+                        }
+                        Text("·")
+                        Text(entry.routeBadge)
+                        Text("·")
+                        Text(clock).monospacedDigit()
+                        if isReceive && !exists {
+                            Text("· 文件已移动或删除")
+                                .foregroundStyle(RelayPalette.amber)
+                        } else if isReceive && isExec {
+                            Text("· 可执行/安装包")
+                                .foregroundStyle(RelayPalette.amber)
+                        }
+                    }
+                    .font(.caption)
+                    .foregroundStyle(RelayPalette.inkSecondary)
+                }
+                Spacer(minLength: 8)
+                if isReceive, exists, let url = entry.fileURL {
+                    Button("打开") {
+                        if isExec {
+                            pendingOpenExecutable = url
+                        } else {
+                            store.openFile(url)
+                        }
+                    }
+                    .buttonStyle(RelaySecondaryButtonStyle())
+
+                    Menu {
+                        let apps = store.recommendedApps(for: url)
+                        if !apps.isEmpty {
+                            Menu("打开方式") {
+                                ForEach(apps, id: \.path) { appURL in
+                                    Button(appURL.deletingPathExtension().lastPathComponent) {
+                                        store.openFile(url, withApplicationAt: appURL)
+                                    }
+                                }
+                                Divider()
+                                Button("选择其他应用…") { store.openWithChooser(for: url) }
+                            }
+                        } else {
+                            Button("打开方式…") { store.openWithChooser(for: url) }
+                        }
+                        Button("在访达中显示") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                        Button("复制文件引用") { store.copyFileReference(url) }
+                        Divider()
+                        Button("移除记录", role: .destructive) { store.removeTransferHistoryEntry(id: entry.id) }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .font(.system(size: 15))
+                            .foregroundStyle(RelayPalette.inkSecondary)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                } else {
+                    Button("移除") { store.removeTransferHistoryEntry(id: entry.id) }
+                        .buttonStyle(.plain)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(RelayPalette.inkSecondary)
+                }
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if isReceive, exists, !isExec, let url = entry.fileURL {
+                store.openFile(url)
+            }
+        }
+        .contextMenu {
+            if isReceive, exists, let url = entry.fileURL {
+                Button("打开") {
+                    if isExec { pendingOpenExecutable = url } else { store.openFile(url) }
+                }
+                Menu("打开方式") {
+                    ForEach(store.recommendedApps(for: url), id: \.path) { appURL in
+                        Button(appURL.deletingPathExtension().lastPathComponent) {
+                            store.openFile(url, withApplicationAt: appURL)
+                        }
+                    }
+                    Button("选择其他应用…") { store.openWithChooser(for: url) }
+                }
+                Button("在访达中显示") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                Button("复制文件引用") { store.copyFileReference(url) }
+                Divider()
+            }
+            Button("移除记录", role: .destructive) { store.removeTransferHistoryEntry(id: entry.id) }
         }
     }
 }
