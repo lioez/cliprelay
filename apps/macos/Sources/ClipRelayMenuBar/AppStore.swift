@@ -245,16 +245,20 @@ final class AppStore: ObservableObject {
         let newIDs = current.subtracting(seenIncomingIDs)
         guard !newIDs.isEmpty else { return }
 
-        await refreshTransfers()
+        guard await refreshTransfers() else {
+            // Keep pending IDs unseen so the next poll/event retries fetching them.
+            return
+        }
         for id in newIDs {
-            seenIncomingIDs.insert(id)
             if let item = transferItems.first(where: { $0.id == id && !$0.mine && !$0.report }) {
+                seenIncomingIDs.insert(id)
                 onIncomingOffer?(item)
             }
         }
     }
 
-    func refreshTransfers() async {
+    @discardableResult
+    func refreshTransfers() async -> Bool {
         let result = await makeCLI(timeout: 12).run(["room", "transfer", "list"])
         if case .success(let data) = result,
            let list = try? JSONDecoder().decode([Delivery].self, from: data) {
@@ -262,9 +266,10 @@ final class AppStore: ObservableObject {
             transferOffline = false
             let incoming = list.filter { !$0.mine && !$0.report }
             pendingFiles = incoming.count
+            return true
         } else {
-            transferItems = []
             transferOffline = true
+            return false
         }
     }
 
@@ -379,6 +384,8 @@ final class AppStore: ObservableObject {
                 }
             }
             await self.refreshTransfers()
+            // Catch up any incoming offers that arrived while transferBusy was true.
+            await self.pollIncomingOffersOnce()
         }
     }
 

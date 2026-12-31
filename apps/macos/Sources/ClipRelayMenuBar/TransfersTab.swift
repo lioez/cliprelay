@@ -19,7 +19,7 @@ struct TransfersTab: View {
     @State private var selectedMemberId = ""
     @State private var shareReport = false
     @State private var dropTargeted = false
-    @State private var pendingOpenExecutable: URL?
+    @State private var pendingOpenExecutable: (url: URL, appURL: URL?, chooseOther: Bool)?
 
     private func receive(_ item: Delivery, _ route: String) {
         guard let url = store.resolveReceiveDestination(for: item) else { return }
@@ -374,7 +374,7 @@ struct TransfersTab: View {
                         .foregroundStyle(RelayPalette.ink)
                     if store.transferHistoryEnabled {
                         let retentionLabel = TransferHistoryRetention(rawValue: store.transferHistoryRetentionDays)?.label ?? "\(store.transferHistoryRetentionDays) 天"
-                        Text("最多 20 条 · \(retentionLabel) · 不上传服务器")
+                        Text("最多 20 条 · \(retentionLabel) · 仍受条数上限 · 不上传")
                             .font(.caption)
                             .foregroundStyle(RelayPalette.inkSecondary)
                     } else {
@@ -395,6 +395,7 @@ struct TransfersTab: View {
                             Divider()
                             Button("清空记录（不删除原文件）", role: .destructive) {
                                 store.clearTransferHistory()
+                                store.transferReceived = nil
                             }
                         }
                     } label: {
@@ -431,13 +432,17 @@ struct TransfersTab: View {
         )) {
             Button("取消", role: .cancel) { pendingOpenExecutable = nil }
             Button("仍然打开") {
-                if let url = pendingOpenExecutable {
+                if let pending = pendingOpenExecutable {
                     pendingOpenExecutable = nil
-                    store.openFile(url)
+                    if pending.chooseOther {
+                        store.openWithChooser(for: pending.url)
+                    } else {
+                        store.openFile(pending.url, withApplicationAt: pending.appURL)
+                    }
                 }
             }
         } message: {
-            Text("「\(pendingOpenExecutable?.lastPathComponent ?? "")」可能是脚本、程序或安装包。仅在你确认来源可信时继续打开。")
+            Text("「\(pendingOpenExecutable?.url.lastPathComponent ?? "")」可能是脚本、程序或安装包。仅在你确认来源可信时继续打开。")
         }
         .alert("向房间成员共享诊断报告？", isPresented: $shareReport) {
             Button("取消", role: .cancel) {}
@@ -593,7 +598,7 @@ struct TransfersTab: View {
                     HStack(spacing: 6) {
                         Button {
                             if isExec {
-                                pendingOpenExecutable = received
+                                pendingOpenExecutable = (received, nil, false)
                             } else {
                                 store.openFile(received)
                             }
@@ -607,13 +612,21 @@ struct TransfersTab: View {
                             if !apps.isEmpty {
                                 ForEach(apps, id: \.path) { appURL in
                                     Button(appURL.deletingPathExtension().lastPathComponent) {
-                                        store.openFile(received, withApplicationAt: appURL)
+                                        if isExec {
+                                            pendingOpenExecutable = (received, appURL, false)
+                                        } else {
+                                            store.openFile(received, withApplicationAt: appURL)
+                                        }
                                     }
                                 }
                                 Divider()
                             }
                             Button("选择其他应用…") {
-                                store.openWithChooser(for: received)
+                                if isExec {
+                                    pendingOpenExecutable = (received, nil, true)
+                                } else {
+                                    store.openWithChooser(for: received)
+                                }
                             }
                         }
                         .buttonStyle(RelaySecondaryButtonStyle())
@@ -782,7 +795,7 @@ struct TransfersTab: View {
                 if isReceive, exists, let url = entry.fileURL {
                     Button("打开") {
                         if isExec {
-                            pendingOpenExecutable = url
+                            pendingOpenExecutable = (url, nil, false)
                         } else {
                             store.openFile(url)
                         }
@@ -795,14 +808,30 @@ struct TransfersTab: View {
                             Menu("打开方式") {
                                 ForEach(apps, id: \.path) { appURL in
                                     Button(appURL.deletingPathExtension().lastPathComponent) {
-                                        store.openFile(url, withApplicationAt: appURL)
+                                        if isExec {
+                                            pendingOpenExecutable = (url, appURL, false)
+                                        } else {
+                                            store.openFile(url, withApplicationAt: appURL)
+                                        }
                                     }
                                 }
                                 Divider()
-                                Button("选择其他应用…") { store.openWithChooser(for: url) }
+                                Button("选择其他应用…") {
+                                    if isExec {
+                                        pendingOpenExecutable = (url, nil, true)
+                                    } else {
+                                        store.openWithChooser(for: url)
+                                    }
+                                }
                             }
                         } else {
-                            Button("打开方式…") { store.openWithChooser(for: url) }
+                            Button("打开方式…") {
+                                if isExec {
+                                    pendingOpenExecutable = (url, nil, true)
+                                } else {
+                                    store.openWithChooser(for: url)
+                                }
+                            }
                         }
                         Button("在访达中显示") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                         Button("复制文件引用") { store.copyFileReference(url) }
@@ -832,15 +861,25 @@ struct TransfersTab: View {
         .contextMenu {
             if isReceive, exists, let url = entry.fileURL {
                 Button("打开") {
-                    if isExec { pendingOpenExecutable = url } else { store.openFile(url) }
+                    if isExec { pendingOpenExecutable = (url, nil, false) } else { store.openFile(url) }
                 }
                 Menu("打开方式") {
                     ForEach(store.recommendedApps(for: url), id: \.path) { appURL in
                         Button(appURL.deletingPathExtension().lastPathComponent) {
-                            store.openFile(url, withApplicationAt: appURL)
+                            if isExec {
+                                pendingOpenExecutable = (url, appURL, false)
+                            } else {
+                                store.openFile(url, withApplicationAt: appURL)
+                            }
                         }
                     }
-                    Button("选择其他应用…") { store.openWithChooser(for: url) }
+                    Button("选择其他应用…") {
+                        if isExec {
+                            pendingOpenExecutable = (url, nil, true)
+                        } else {
+                            store.openWithChooser(for: url)
+                        }
+                    }
                 }
                 Button("在访达中显示") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                 Button("复制文件引用") { store.copyFileReference(url) }

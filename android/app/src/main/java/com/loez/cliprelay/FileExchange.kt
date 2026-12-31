@@ -31,7 +31,7 @@ private val hexId = Regex("[a-f0-9]{32}")
 private val secureRng = SecureRandom()
 
 internal data class TransferProgress(
-    val phase: String,      // prep | wait | transfer | verify | done
+    val phase: String,      // prep | wait | transfer | verify | save | done
     val route: String,      // lan2 | lan | relay | ""
     val bytes: Long,
     val total: Long,
@@ -40,7 +40,28 @@ internal data class TransferProgress(
     val detail: String,
 )
 
+internal data class ReceiveResult(
+    val cacheFile: File?,
+    val wroteDirect: Boolean,
+    val route: String,
+    val bytes: Long,
+)
+
+internal data class SendResult(
+    val route: String,
+    val bytes: Long,
+)
+
 internal class TransferFailure(val reason: String) : IOException(reason)
+
+internal class SaveLocationFailure(val reason: String) : IOException(reason)
+
+/** Computes a bounded ACK wait budget proportional to file size for slow final saves. */
+internal fun ackWaitBudgetMs(sizeBytes: Long): Long {
+    val safeSize = sizeBytes.coerceAtLeast(0L)
+    val extraMs = (safeSize / (8L * 1024L * 1024L)) * 1_000L
+    return (30_000L + extraMs).coerceIn(30_000L, 180_000L)
+}
 
 internal fun localAddress(): Inet4Address? {
     val ifaces = runCatching { NetworkInterface.getNetworkInterfaces().toList() }.getOrDefault(emptyList())
@@ -213,7 +234,7 @@ internal class FileExchange(private val context: Context, val config: AppConfig)
         override fun close() = closer()
     }
 
-    suspend fun send(uri: Uri, to: String, onProgress: (TransferProgress) -> Unit) {
+    suspend fun send(uri: Uri, to: String, onProgress: (TransferProgress) -> Unit): SendResult {
         require(uri.scheme == "content" && to != me && hexId.matches(to))
         val resolver = context.contentResolver
         val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
@@ -253,7 +274,7 @@ internal class FileExchange(private val context: Context, val config: AppConfig)
                         val state = call("status", id)
                         if (state.optBoolean("done")) {
                             emitProgress("done", "", size, size, SystemClock.elapsedRealtime(), "对方已接收文件", onProgress)
-                            return
+                            return SendResult(route = "", bytes = size)
                         }
                         when (state.optString("route")) {
                             "lan" -> return@run "lan"
@@ -287,17 +308,18 @@ internal class FileExchange(private val context: Context, val config: AppConfig)
                             }
                         }
                     }
-                    try {
+                    val actualRoute = try {
                         serveLan(srv, uri, size, id, to, cap, capRaw, remoteDone, remoteGone, onProgress)
                     } finally {
                         hbJob.cancel()
                         hbScope.cancel()
                     }
-                    return
+                    return SendResult(route = actualRoute, bytes = size)
                 }
 
                 // Phase 2b: legacy relay route (unchanged wire format for server v0.2.13+).
                 sendRelay(uri, size, id, to, onProgress)
+                return SendResult(route = "relay", bytes = size)
             }
         } catch (e: CancellationException) {
             if (offered) runCatching { cancel(id) }
@@ -319,7 +341,7 @@ internal class FileExchange(private val context: Context, val config: AppConfig)
         remoteDone: AtomicBoolean,
         remoteGone: AtomicBoolean,
         onProgress: (TransferProgress) -> Unit,
-    ) {
+    ): String {
         var lastActivity = SystemClock.elapsedRealtime()
         var v1Started = 0L
         var badHandshakes = 0
@@ -327,7 +349,7 @@ internal class FileExchange(private val context: Context, val config: AppConfig)
             currentCoroutineContext().ensureActive()
             if (remoteDone.get()) {
                 emitProgress("done", "lan", size, size, SystemClock.elapsedRealtime(), "局域网发送完成", onProgress)
-                return
+                return "lan"
             }
             if (remoteGone.get()) {
                 throw TransferFailure("对方已取消或传输已失效")
@@ -370,7 +392,7 @@ internal class FileExchange(private val context: Context, val config: AppConfig)
                         return@use
                     }
                     sendLan2Stream(sock, uri, size, id, to, capRaw, startBlock, blockSize, clientNonce, onProgress)
-                    return
+                    return "lan2"
                 }
                 // Legacy v1 single-block ASCII fallback
                 val tail = try {
@@ -457,10 +479,30 @@ internal class FileExchange(private val context: Context, val config: AppConfig)
         out.write(eofCt)
         out.flush()
 
-        emitProgress("verify", "lan2", size, size, started, "等待对方校验完成…", onProgress)
-        sock.soTimeout = 20_000
-        val ack = sock.getInputStream().read()
-        if (ack != Lan2.ACK_OK) throw TransferFailure("等待对端校验确认失败")
+        emitProgress("verify", "lan2", size, size, started, "等待对方校验与保存完成…", onProgress)
+        val budgetMs = ackWaitBudgetMs(size)
+        val waitStart = SystemClock.elapsedRealtime()
+        sock.soTimeout = 1_000
+        val input = sock.getInputStream()
+        var ack = -2
+        while (SystemClock.elapsedRealtime() - waitStart < budgetMs) {
+            currentCoroutineContext().ensureActive()
+            try {
+                ack = input.read()
+                break
+            } catch (_: SocketTimeoutException) {
+                continue
+            }
+        }
+        if (ack != Lan2.ACK_OK) {
+            // Do not blindly report failure or trigger resend if the peer already finished saving.
+            val doneOnRelay = runCatching { call("status", id).optBoolean("done") }.getOrDefault(false)
+            if (doneOnRelay) {
+                emitProgress("done", "lan2", size, size, started, "对方已完成接收并保存", onProgress)
+                return
+            }
+            throw TransferFailure("未收到对端最终保存确认，请先确认对方是否已收到文件，避免重复发送")
+        }
         emitProgress("done", "lan2", size, size, started, "局域网加密发送完成", onProgress)
     }
 
@@ -524,15 +566,16 @@ internal class FileExchange(private val context: Context, val config: AppConfig)
         v: JSONObject,
         lan: Boolean,
         openDirectOutput: (() -> OutputStream)? = null,
-        cleanupDirectOutput: (() -> Unit)? = null,
+        cleanupDirectOutput: (() -> Boolean)? = null,
+        persistFromCache: ((File) -> Unit)? = null,
         onProgress: (TransferProgress) -> Unit,
-    ): Pair<File?, Boolean> {
+    ): ReceiveResult {
         val id = v.getString("id")
         require(hexId.matches(id))
         val partFile = File(context.cacheDir, "in-$id.part")
         if (v.getString("to").isEmpty()) {
             partFile.writeText(v.getString("report"))
-            return partFile to false
+            return ReceiveResult(cacheFile = partFile, wroteDirect = false, route = "relay", bytes = partFile.length())
         }
         val size = v.getLong("size")
         val useLan2 = lan && v.optInt("lan2", 0) == 1
@@ -581,7 +624,7 @@ internal class FileExchange(private val context: Context, val config: AppConfig)
                         receiveLan2Stream(sock, out, hash, v, size, 0L, onProgress)
                         emitProgress("verify", "lan2", size, size, SystemClock.elapsedRealtime(), "正在校验完整性…", onProgress)
                         if (ClipCrypto.hex(hash.digest()) != v.getString("sha")) {
-                            throw TransferFailure("文件 SHA-256 校验失败，已清理损坏文件")
+                            throw TransferFailure("HASH_MISMATCH")
                         }
                         out.flush()
                     }
@@ -591,10 +634,24 @@ internal class FileExchange(private val context: Context, val config: AppConfig)
                         sock.getOutputStream().flush()
                     }
                     emitProgress("done", "lan2", size, size, SystemClock.elapsedRealtime(), "局域网接收完成", onProgress)
-                    return null to true
+                    return ReceiveResult(cacheFile = null, wroteDirect = true, route = "lan2", bytes = size)
                 } catch (e: Exception) {
-                    if (outputOpened || cleanupDirectOutput != null) {
-                        runCatching { cleanupDirectOutput?.invoke() }
+                    val cleaned = if (outputOpened && cleanupDirectOutput != null) {
+                        runCatching { cleanupDirectOutput.invoke() }.getOrDefault(false)
+                    } else {
+                        false
+                    }
+                    if (e is TransferFailure && e.reason == "HASH_MISMATCH") {
+                        throw TransferFailure(
+                            if (cleaned) "文件 SHA-256 校验失败，已删除损坏文件"
+                            else "文件 SHA-256 校验失败，未能自动清理，请检查保存位置"
+                        )
+                    }
+                    if (outputOpened && e !is CancellationException && e !is TransferFailure && e !is SaveLocationFailure) {
+                        throw SaveLocationFailure(
+                            if (cleaned) "保存文件失败（已清理未完成文件）：${e.message ?: "请检查存储空间或权限"}"
+                            else "保存文件失败（请检查保存位置是否残留未完成文件）：${e.message ?: "请检查存储空间或权限"}"
+                        )
                     }
                     throw e
                 }
@@ -602,6 +659,8 @@ internal class FileExchange(private val context: Context, val config: AppConfig)
         }
 
         // Resumable / relay / legacy v1 path writing to cacheDir/.part with inline SHA-256.
+        val finalRoute = if (useLan2) "lan2" else if (lan) "lan" else "relay"
+        var persistedInCallback = false
         RandomAccessFile(partFile, "rw").use { raf ->
             raf.setLength(start * BLOCK)
             raf.seek(start * BLOCK)
@@ -613,17 +672,20 @@ internal class FileExchange(private val context: Context, val config: AppConfig)
             if (useLan2) {
                 Socket().use { sock ->
                     connectLan(sock, checkNotNull(host), v.getInt("port"))
-                    try {
-                        receiveLan2Stream(sock, rafOut, hash, v, size, start, onProgress)
-                    } finally {
-                        runCatching { rafOut.flush() }
-                    }
+                    receiveLan2Stream(sock, rafOut, hash, v, size, start, onProgress)
+                    rafOut.flush()
                     emitProgress("verify", "lan2", size, size, SystemClock.elapsedRealtime(), "正在校验完整性…", onProgress)
                     if (ClipCrypto.hex(hash.digest()) != v.getString("sha")) {
                         partFile.delete()
                         throw TransferFailure("文件 SHA-256 校验失败，已删除损坏文件")
                     }
-                    runCatching { raf.fd.sync() }
+                    raf.fd.sync()
+                    // Copy & finalize into the user's destination BEFORE sending ACK_OK!
+                    if (persistFromCache != null) {
+                        emitProgress("save", "lan2", size, size, SystemClock.elapsedRealtime(), "正在保存到目标位置…", onProgress)
+                        persistFromCache(partFile)
+                        persistedInCallback = true
+                    }
                     runCatching {
                         sock.getOutputStream().write(Lan2.ACK_OK)
                         sock.getOutputStream().flush()
@@ -634,7 +696,6 @@ internal class FileExchange(private val context: Context, val config: AppConfig)
                 var lastEmit = 0L
                 var index = start
                 var written = start * BLOCK
-                val routeName = if (lan) "lan" else "relay"
                 while (written < size) {
                     currentCoroutineContext().ensureActive()
                     val data = if (host != null) Socket().use { socket ->
@@ -665,18 +726,28 @@ internal class FileExchange(private val context: Context, val config: AppConfig)
                     if (written >= size || now - lastEmit >= PROGRESS_INTERVAL_MS) {
                         lastEmit = now
                         val label = if (lan) "局域网兼容接收（旧版对端）" else "公网中转接收"
-                        emitProgress("transfer", routeName, written, size, started, label, onProgress)
+                        emitProgress("transfer", finalRoute, written, size, started, label, onProgress)
                     }
                 }
                 rafOut.flush()
-                emitProgress("verify", routeName, size, size, started, "正在校验完整性…", onProgress)
+                emitProgress("verify", finalRoute, size, size, started, "正在校验完整性…", onProgress)
                 if (ClipCrypto.hex(hash.digest()) != v.getString("sha")) {
                     partFile.delete()
                     throw TransferFailure("文件 SHA-256 校验失败，已删除损坏文件")
                 }
+                raf.fd.sync()
+                if (persistFromCache != null) {
+                    emitProgress("save", finalRoute, size, size, started, "正在保存到目标位置…", onProgress)
+                    persistFromCache(partFile)
+                    persistedInCallback = true
+                }
             }
         }
-        return partFile to false
+        return if (persistedInCallback) {
+            ReceiveResult(cacheFile = null, wroteDirect = true, route = finalRoute, bytes = size)
+        } else {
+            ReceiveResult(cacheFile = partFile, wroteDirect = false, route = finalRoute, bytes = size)
+        }
     }
 
     private fun connectLan(sock: Socket, host: Inet4Address, port: Int) {
@@ -783,7 +854,29 @@ internal class FileExchange(private val context: Context, val config: AppConfig)
         }
     }
 
-    fun complete(v: JSONObject) {
-        if (v.getString("to").isNotEmpty()) runCatching { call("done", v.getString("id")) }
+    /**
+     * Reports transfer completion (`done`) with bounded retries.
+     * Returns `true` if acknowledged (or already expired/closed on the relay),
+     * `false` if the network remained unreachable so the UI can mark it pending-sync.
+     */
+    suspend fun complete(v: JSONObject): Boolean {
+        if (v.optString("to").isEmpty()) return true
+        return completeById(v.getString("id"))
+    }
+
+    suspend fun completeById(id: String): Boolean {
+        val delays = longArrayOf(0L, 300L, 700L)
+        for (waitMs in delays) {
+            if (waitMs > 0L) delay(waitMs)
+            try {
+                call("done", id)
+                return true
+            } catch (e: ManagedRooms.Rejected) {
+                if (e.status == 404 || e.status == 409) return true
+            } catch (_: Exception) {
+                // Retry bounded times before reporting pending-sync to the caller.
+            }
+        }
+        return false
     }
 }

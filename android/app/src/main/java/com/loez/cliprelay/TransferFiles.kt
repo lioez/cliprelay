@@ -25,6 +25,16 @@ internal data class TransferHistoryEntry(
     val uri: String,
     val mime: String,
     val timeMs: Long,
+    val treeUri: String = "",
+)
+
+/** Persisted minimal metadata for pending `done` status reports (no file content/keys/creds). */
+internal data class PendingDoneEntry(
+    val id: String,
+    val name: String,
+    val createdMs: Long,
+    val attempts: Int = 0,
+    val nextRetryMs: Long = 0L,
 )
 
 internal enum class TransferUriStatus {
@@ -54,9 +64,13 @@ internal enum class HistoryRetention(val days: Int, val label: String) {
 
 internal object TransferFiles {
     private const val PREF_HISTORY = "history"
+    private const val PREF_PENDING_DONE = "pending_done"
     private const val PREF_HISTORY_ENABLED = "history_enabled"
     private const val PREF_HISTORY_RETENTION_DAYS = "history_retention_days"
     const val MAX_HISTORY = 20
+    const val MAX_PENDING_DONE = 20
+    const val PENDING_DONE_TTL_MS = 24L * 60L * 60L * 1000L
+    const val MAX_PENDING_DONE_ATTEMPTS = 8
     const val DEFAULT_RETENTION_DAYS = 30
 
     private val fallbackMimes = mapOf(
@@ -157,6 +171,97 @@ internal object TransferFiles {
         return name to mime
     }
 
+    /**
+     * Checks whether a saved tree folder permission is still needed by:
+     * - the active default save folder,
+     * - any in-flight receive task, or
+     * - any kept receive history entry whose `treeUri` matches (or whose document URI belongs to this tree
+     *   via the official `DocumentsContract.getTreeDocumentId` API for legacy entries missing `treeUri`).
+     */
+    fun folderIsStillReferenced(
+        treeUri: String,
+        keptEntries: List<TransferHistoryEntry>,
+        activeFolderUri: String? = null,
+        inFlightTreeUris: Set<String> = emptySet(),
+    ): Boolean {
+        if (treeUri.isBlank()) return false
+        if (treeUri == activeFolderUri || treeUri in inFlightTreeUris) return true
+        val targetTreeId = runCatching {
+            android.provider.DocumentsContract.getTreeDocumentId(Uri.parse(treeUri))
+        }.getOrNull()
+        return keptEntries.any { entry ->
+            if (entry.direction != "receive") return@any false
+            if (entry.treeUri == treeUri) return@any true
+            if (entry.treeUri.isBlank() && targetTreeId != null && entry.uri.isNotBlank()) {
+                val entryTreeId = runCatching {
+                    android.provider.DocumentsContract.getTreeDocumentId(Uri.parse(entry.uri))
+                }.getOrNull()
+                entryTreeId == targetTreeId
+            } else {
+                false
+            }
+        }
+    }
+
+    /** Computes standalone receive URIs that are no longer referenced by kept history, folder, or active tasks. */
+    internal fun urisToRelease(
+        oldEntries: List<TransferHistoryEntry>,
+        keptEntries: List<TransferHistoryEntry>,
+        activeFolderUri: String? = null,
+        inFlightUris: Set<String> = emptySet(),
+    ): Set<String> {
+        val stillUsed = keptEntries.asSequence()
+            .filter { it.direction == "receive" && it.uri.isNotBlank() }
+            .map { it.uri }
+            .toMutableSet()
+        if (!activeFolderUri.isNullOrBlank()) stillUsed.add(activeFolderUri)
+        stillUsed.addAll(inFlightUris)
+        val releasedDocs = oldEntries.asSequence()
+            .filter { it.direction == "receive" && it.uri.isNotBlank() && it.treeUri.isBlank() }
+            .map { it.uri }
+            .filterNot { it in stillUsed }
+            .toMutableSet()
+        // Also release any tree folder grant whose last dependent history entry just disappeared.
+        val oldTrees = oldEntries.asSequence()
+            .filter { it.direction == "receive" && it.treeUri.isNotBlank() }
+            .map { it.treeUri }
+            .toSet()
+        oldTrees.forEach { tree ->
+            if (!folderIsStillReferenced(tree, keptEntries, activeFolderUri, inFlightUris)) {
+                releasedDocs.add(tree)
+            }
+        }
+        return releasedDocs
+    }
+
+    /** Safely releases persisted READ/WRITE grants for URIs that are currently held by this app. */
+    fun releaseUnusedReadPermissions(resolver: ContentResolver, uris: Set<String>) {
+        if (uris.isEmpty()) return
+        val held = runCatching {
+            resolver.persistedUriPermissions.associateBy { it.uri.toString() }
+        }.getOrDefault(emptyMap())
+        uris.forEach { uriStr ->
+            val perm = held[uriStr] ?: return@forEach
+            val flags = (if (perm.isReadPermission) Intent.FLAG_GRANT_READ_URI_PERMISSION else 0) or
+                (if (perm.isWritePermission) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
+            if (flags != 0) {
+                runCatching {
+                    resolver.releasePersistableUriPermission(Uri.parse(uriStr), flags)
+                }
+            }
+        }
+    }
+
+    /** Safely releases persisted READ+WRITE grant for a previous tree folder if no longer needed. */
+    fun releaseFolderPermission(resolver: ContentResolver, folderUri: Uri?) {
+        if (folderUri == null) return
+        runCatching {
+            resolver.releasePersistableUriPermission(
+                folderUri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+        }
+    }
     /** Checks whether a saved content URI is still readable without throwing. */
     fun checkUriStatus(resolver: ContentResolver, uriString: String): TransferUriStatus {
         if (uriString.isBlank()) return TransferUriStatus.MISSING
@@ -228,10 +333,21 @@ internal object TransferFiles {
     fun getRetentionDays(prefs: SharedPreferences): Int =
         prefs.getInt(PREF_HISTORY_RETENTION_DAYS, DEFAULT_RETENTION_DAYS)
 
-    fun setRetentionDays(prefs: SharedPreferences, days: Int, nowMs: Long = System.currentTimeMillis()): List<TransferHistoryEntry> {
+    fun setRetentionDays(
+        prefs: SharedPreferences,
+        days: Int,
+        nowMs: Long = System.currentTimeMillis(),
+        resolver: ContentResolver? = null,
+        activeFolderUri: String? = null,
+        inFlightUris: Set<String> = emptySet(),
+    ): List<TransferHistoryEntry> {
         prefs.edit().putInt(PREF_HISTORY_RETENTION_DAYS, days).apply()
-        val pruned = pruneEntries(loadRawHistory(prefs), days, nowMs)
+        val old = loadRawHistory(prefs)
+        val pruned = pruneEntries(old, days, nowMs)
         saveHistory(prefs, pruned)
+        if (resolver != null) {
+            releaseUnusedReadPermissions(resolver, urisToRelease(old, pruned, activeFolderUri, inFlightUris))
+        }
         return pruned
     }
 
@@ -265,6 +381,7 @@ internal object TransferFiles {
                     uri = o.optString("uri"),
                     mime = o.optString("mime"),
                     timeMs = o.optLong("timeMs", 0L),
+                    treeUri = o.optString("treeUri"),
                 )
             }
         }.getOrDefault(emptyList())
@@ -284,16 +401,26 @@ internal object TransferFiles {
                     .put("uri", e.uri)
                     .put("mime", e.mime)
                     .put("timeMs", e.timeMs)
+                    .put("treeUri", e.treeUri)
             )
         }
         prefs.edit().putString(PREF_HISTORY, arr.toString()).apply()
     }
 
-    fun loadHistory(prefs: SharedPreferences, nowMs: Long = System.currentTimeMillis()): List<TransferHistoryEntry> {
+    fun loadHistory(
+        prefs: SharedPreferences,
+        nowMs: Long = System.currentTimeMillis(),
+        resolver: ContentResolver? = null,
+        activeFolderUri: String? = null,
+        inFlightUris: Set<String> = emptySet(),
+    ): List<TransferHistoryEntry> {
         val raw = loadRawHistory(prefs)
         val pruned = pruneEntries(raw, getRetentionDays(prefs), nowMs)
         if (pruned.size != raw.size) {
             saveHistory(prefs, pruned)
+            if (resolver != null) {
+                releaseUnusedReadPermissions(resolver, urisToRelease(raw, pruned, activeFolderUri, inFlightUris))
+            }
         }
         return pruned
     }
@@ -302,20 +429,121 @@ internal object TransferFiles {
         prefs: SharedPreferences,
         entry: TransferHistoryEntry,
         nowMs: Long = System.currentTimeMillis(),
+        resolver: ContentResolver? = null,
+        activeFolderUri: String? = null,
+        inFlightUris: Set<String> = emptySet(),
     ): List<TransferHistoryEntry> {
-        if (!isHistoryEnabled(prefs)) return loadHistory(prefs, nowMs)
-        val updated = pruneEntries(listOf(entry) + loadRawHistory(prefs), getRetentionDays(prefs), nowMs)
+        if (!isHistoryEnabled(prefs)) return loadHistory(prefs, nowMs, resolver, activeFolderUri, inFlightUris)
+        val old = loadRawHistory(prefs)
+        val updated = pruneEntries(listOf(entry) + old, getRetentionDays(prefs), nowMs)
         saveHistory(prefs, updated)
+        if (resolver != null) {
+            releaseUnusedReadPermissions(resolver, urisToRelease(old, updated, activeFolderUri, inFlightUris))
+        }
         return updated
     }
 
-    fun removeHistoryEntry(prefs: SharedPreferences, id: String): List<TransferHistoryEntry> {
-        val updated = loadRawHistory(prefs).filterNot { it.id == id }
+    fun removeHistoryEntry(
+        prefs: SharedPreferences,
+        id: String,
+        resolver: ContentResolver? = null,
+        activeFolderUri: String? = null,
+        inFlightUris: Set<String> = emptySet(),
+    ): List<TransferHistoryEntry> {
+        val old = loadRawHistory(prefs)
+        val updated = old.filterNot { it.id == id }
         saveHistory(prefs, updated)
+        if (resolver != null) {
+            releaseUnusedReadPermissions(resolver, urisToRelease(old, updated, activeFolderUri, inFlightUris))
+        }
         return updated
     }
 
-    fun clearHistory(prefs: SharedPreferences) {
+    fun clearHistory(
+        prefs: SharedPreferences,
+        resolver: ContentResolver? = null,
+        activeFolderUri: String? = null,
+        inFlightUris: Set<String> = emptySet(),
+    ) {
+        val old = loadRawHistory(prefs)
         prefs.edit().remove(PREF_HISTORY).apply()
+        if (resolver != null) {
+            releaseUnusedReadPermissions(resolver, urisToRelease(old, emptyList(), activeFolderUri, inFlightUris))
+        }
+    }
+
+    internal fun enqueuePendingDone(
+        list: List<PendingDoneEntry>,
+        id: String,
+        name: String,
+        nowMs: Long = System.currentTimeMillis(),
+    ): List<PendingDoneEntry> {
+        val pruned = list.filter { nowMs - it.createdMs < PENDING_DONE_TTL_MS && it.attempts < MAX_PENDING_DONE_ATTEMPTS }
+        val existing = pruned.firstOrNull { it.id == id }
+        val next = if (existing != null) {
+            pruned
+        } else {
+            (listOf(PendingDoneEntry(id = id, name = name, createdMs = nowMs)) + pruned).take(MAX_PENDING_DONE)
+        }
+        return next
+    }
+
+    internal fun recordPendingDoneFailure(
+        list: List<PendingDoneEntry>,
+        id: String,
+        nowMs: Long = System.currentTimeMillis(),
+    ): List<PendingDoneEntry> = list.mapNotNull { item ->
+        if (item.id != id) {
+            item
+        } else {
+            val nextAttempts = item.attempts + 1
+            if (nextAttempts >= MAX_PENDING_DONE_ATTEMPTS || nowMs - item.createdMs >= PENDING_DONE_TTL_MS) {
+                null
+            } else {
+                val backoffMs = minOf(60_000L, 2_000L shl minOf(nextAttempts, 5))
+                item.copy(attempts = nextAttempts, nextRetryMs = nowMs + backoffMs)
+            }
+        }
+    }
+
+    fun loadPendingDone(prefs: SharedPreferences, nowMs: Long = System.currentTimeMillis()): List<PendingDoneEntry> {
+        val raw = prefs.getString(PREF_PENDING_DONE, null) ?: return emptyList()
+        val parsed = runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { idx ->
+                val o = arr.optJSONObject(idx) ?: return@mapNotNull null
+                val id = o.optString("id")
+                if (id.isBlank()) return@mapNotNull null
+                PendingDoneEntry(
+                    id = id,
+                    name = o.optString("name"),
+                    createdMs = o.optLong("createdMs", nowMs),
+                    attempts = o.optInt("attempts", 0),
+                    nextRetryMs = o.optLong("nextRetryMs", 0L),
+                )
+            }
+        }.getOrDefault(emptyList())
+        val valid = parsed.filter { nowMs - it.createdMs < PENDING_DONE_TTL_MS && it.attempts < MAX_PENDING_DONE_ATTEMPTS }
+        if (valid.size != parsed.size) savePendingDone(prefs, valid)
+        return valid
+    }
+
+    fun savePendingDone(prefs: SharedPreferences, entries: List<PendingDoneEntry>) {
+        if (entries.isEmpty()) {
+            prefs.edit().remove(PREF_PENDING_DONE).apply()
+            return
+        }
+        val arr = JSONArray()
+        entries.take(MAX_PENDING_DONE).forEach { e ->
+            arr.put(
+                JSONObject()
+                    .put("id", e.id)
+                    .put("name", e.name)
+                    .put("createdMs", e.createdMs)
+                    .put("attempts", e.attempts)
+                    .put("nextRetryMs", e.nextRetryMs)
+            )
+        }
+        prefs.edit().putString(PREF_PENDING_DONE, arr.toString()).apply()
     }
 }

@@ -331,17 +331,25 @@ fn send_lan2_stream(
     writer.flush()?;
     drop(writer);
 
-    progress.emit("verify", "lan2", size, size, "等待对方校验完成");
+    progress.emit("verify", "lan2", size, size, "等待对方校验与保存完成");
     stream.set_read_timeout(Some(Duration::from_millis(500)))?;
     let mut ack = [0u8; 1];
-    match read_exact_cancelable(stream, &mut ack, Duration::from_secs(20), &CANCEL_REQUESTED) {
+    let ack_budget = ack_wait_budget(size);
+    match read_exact_cancelable(stream, &mut ack, ack_budget, &CANCEL_REQUESTED) {
         Ok(()) if ack[0] == ACK_OK => {
             progress.emit("done", "lan2", size, size, "局域网发送完成");
             Ok(())
         }
         Ok(()) => Err("对端返回异常确认字节".into()),
-        Err(e) => Err(format!("等待对端校验确认失败：{e}").into()),
+        Err(e) => Err(format!("ACK_PENDING:{e}").into()),
     }
+}
+
+/// Computes a bounded ACK wait budget proportional to file size for slow final saves.
+/// Base 30 s + 1 s per 8 MiB, clamped to [30 s, 180 s].
+fn ack_wait_budget(size: u64) -> Duration {
+    let extra_s = size / (8 * 1024 * 1024);
+    Duration::from_secs(30u64.saturating_add(extra_s).min(180))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -783,7 +791,7 @@ impl Session<'_> {
                     }
                     continue;
                 }
-                return send_lan2_stream(
+                match send_lan2_stream(
                     &mut stream,
                     file,
                     size,
@@ -794,7 +802,32 @@ impl Session<'_> {
                     cap_raw,
                     hs,
                     progress,
-                );
+                ) {
+                    Ok(()) => return Ok(()),
+                    Err(e) => {
+                        let msg = e.to_string();
+                        if msg.starts_with("ACK_PENDING:") {
+                            // Do not auto-resend or falsely declare failure before checking relay state.
+                            if let Ok(st) = self.request(json!({"op":"status","id":id})) {
+                                if st["done"] == true {
+                                    progress.emit(
+                                        "done",
+                                        "lan2",
+                                        size,
+                                        size,
+                                        "对方已完成接收并保存",
+                                    );
+                                    return Ok(());
+                                }
+                            }
+                            return Err(
+                                "未收到对端最终保存确认，请先确认对方是否已收到文件，避免重复发送"
+                                    .into(),
+                            );
+                        }
+                        return Err(e);
+                    }
+                }
             }
 
             // Legacy v1 single-block ASCII line protocol: "<cap> <index>\n"
@@ -968,8 +1001,17 @@ impl Session<'_> {
                 // Send fast ACK so sender exits immediately without waiting for status poll.
                 let _ = stream.write_all(&[ACK_OK]);
                 let _ = stream.flush();
-                let _ = self.request(json!({"op":"done","id":id}));
-                progress.emit("done", "lan2", size, size, "局域网接收并校验完成");
+                if self.notify_done_with_retry(id) {
+                    progress.emit("done", "lan2", size, size, "局域网接收并校验完成");
+                } else {
+                    progress.emit(
+                        "done",
+                        "lan2",
+                        size,
+                        size,
+                        "文件已保存并校验完成（完成状态待同步）",
+                    );
+                }
                 return Ok(());
             }
 
@@ -1090,9 +1132,40 @@ impl Session<'_> {
         f.sync_all()?;
         drop(f);
         finalize_part_no_overwrite(&part, path)?;
-        let _ = self.request(json!({"op":"done","id":id}));
-        progress.emit("done", route, size, size, "接收并校验完成");
+        if self.notify_done_with_retry(id) {
+            progress.emit("done", route, size, size, "接收并校验完成");
+        } else {
+            progress.emit(
+                "done",
+                route,
+                size,
+                size,
+                "文件已保存并校验完成（完成状态待同步）",
+            );
+        }
         Ok(())
+    }
+
+    fn notify_done_with_retry(&self, id: &str) -> bool {
+        for (attempt, delay_ms) in [0u64, 300, 700].into_iter().enumerate() {
+            if delay_ms > 0 {
+                sleep(Duration::from_millis(delay_ms));
+            }
+            match self.request(json!({"op":"done","id":id})) {
+                Ok(_) => return true,
+                Err(e) => {
+                    let msg = e.to_string();
+                    // 404 means the offer was already completed/expired on the relay; no need to retry.
+                    if msg.contains("HTTP 404") || msg.contains("HTTP 409") {
+                        return true;
+                    }
+                    if attempt == 2 {
+                        eprintln!("warn: failed to report transfer done for {id}: {msg}");
+                    }
+                }
+            }
+        }
+        false
     }
 }
 
@@ -1552,6 +1625,37 @@ mod tests {
         trigger.join().unwrap();
         server.join().unwrap();
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn finalize_part_no_overwrite_refuses_existing_dest() {
+        let dir = std::env::temp_dir().join(format!("cliprelay-no-overwrite-{}", random_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let part = dir.join("incoming.part");
+        let dest = dir.join("existing.txt");
+        std::fs::write(&part, b"new-content").unwrap();
+        std::fs::write(&dest, b"original-content").unwrap();
+
+        let err = finalize_part_no_overwrite(&part, &dest).unwrap_err();
+        assert!(err.to_string().contains("拒绝覆盖"));
+        assert_eq!(std::fs::read(&dest).unwrap(), b"original-content");
+        assert!(part.exists());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ack_wait_budget_scales_and_caps_for_slow_saves() {
+        assert_eq!(ack_wait_budget(0), Duration::from_secs(30));
+        assert_eq!(ack_wait_budget(100 * 1024 * 1024), Duration::from_secs(42));
+        assert_eq!(
+            ack_wait_budget(1024 * 1024 * 1024),
+            Duration::from_secs(158)
+        );
+        assert_eq!(
+            ack_wait_budget(10 * 1024 * 1024 * 1024),
+            Duration::from_secs(180)
+        );
     }
 }
 

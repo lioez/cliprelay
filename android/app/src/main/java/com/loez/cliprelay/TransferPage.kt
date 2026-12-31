@@ -170,12 +170,18 @@ internal fun TransferPage(shared: Uri?, back: () -> Unit) {
     var activeRouteHint by remember { mutableStateOf("") }
     var lastError by remember { mutableStateOf(false) }
     var lastRetry by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var lastSaveLocationError by remember { mutableStateOf<Triple<JSONObject, Boolean, String>?>(null) }
+    var pendingDoneList by remember { mutableStateOf(TransferFiles.loadPendingDone(prefs)) }
     var lastReceived by remember { mutableStateOf<TransferHistoryEntry?>(null) }
-    var history by remember { mutableStateOf(TransferFiles.loadHistory(prefs)) }
+    val resolver = context.contentResolver
+    var history by remember { mutableStateOf(TransferFiles.loadHistory(prefs, resolver = resolver, activeFolderUri = folder?.toString())) }
+    var relaunchCreate: ((Pair<String, String>) -> Unit)? = null
+    var uriStatusMap by remember { mutableStateOf<Map<String, TransferUriStatus>>(emptyMap()) }
     var historyEnabled by remember { mutableStateOf(TransferFiles.isHistoryEnabled(prefs)) }
     var historyRetentionDays by remember { mutableStateOf(TransferFiles.getRetentionDays(prefs)) }
     var historyMenuExpanded by remember { mutableStateOf(false) }
     var pendingExecutableOpen by remember { mutableStateOf<Pair<Uri, String>?>(null) }
+    var activeTaskUris by remember { mutableStateOf(emptySet<String>()) }
     var offline by remember { mutableStateOf(false) }
     var working by remember { mutableStateOf<Job?>(null) }
     var prompt by remember { mutableStateOf(false) }
@@ -183,7 +189,6 @@ internal fun TransferPage(shared: Uri?, back: () -> Unit) {
     var sheetOffer by remember { mutableStateOf<JSONObject?>(null) }
     var seenSheetIds by remember { mutableStateOf(emptySet<String>()) }
     val scope = rememberCoroutineScope()
-    val resolver = context.contentResolver
 
     fun task(
         title: String = "",
@@ -202,12 +207,18 @@ internal fun TransferPage(shared: Uri?, back: () -> Unit) {
         progressState = null
         lastError = false
         lastRetry = retry
+        lastSaveLocationError = null
         working = scope.launch {
             try {
                 message = withContext(Dispatchers.IO) { action() }
                 lastRetry = null
+                lastSaveLocationError = null
             } catch (_: CancellationException) {
                 message = "已取消，可重新发起或重试"
+                lastError = true
+            } catch (e: SaveLocationFailure) {
+                Trace.record("transfer_save_failed", 0)
+                message = e.reason
                 lastError = true
             } catch (e: TransferFailure) {
                 Trace.record("transfer_failed", 0)
@@ -229,12 +240,24 @@ internal fun TransferPage(shared: Uri?, back: () -> Unit) {
 
     val tree = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) runCatching {
+            val prevFolder = folder
             resolver.takePersistableUriPermission(
                 uri,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             )
             prefs.edit().putString("folder", uri.toString()).apply()
             folder = uri
+            if (prevFolder != null && prevFolder != uri) {
+                val stillReferenced = TransferFiles.folderIsStillReferenced(
+                    treeUri = prevFolder.toString(),
+                    keptEntries = history,
+                    activeFolderUri = uri.toString(),
+                    inFlightTreeUris = activeTaskUris,
+                )
+                if (!stillReferenced) {
+                    TransferFiles.releaseFolderPermission(resolver, prevFolder)
+                }
+            }
         }.onFailure {
             message = "未获得文件夹写入权限，请重新选择。"
             lastError = true
@@ -258,12 +281,18 @@ internal fun TransferPage(shared: Uri?, back: () -> Unit) {
         }
     }
 
-    fun save(v: JSONObject, lan: Boolean, destination: Uri?) {
+    fun save(v: JSONObject, lan: Boolean, destination: Uri?, persistedGrant: Boolean = false) {
         val treeUri = folder
         val isLan2 = lan && v.optInt("lan2", 0) == 1
         val isReport = v.optString("to").isEmpty()
         val safeName = v.safeName()
         val targetMime = TransferFiles.resolveMimeType(safeName)
+        val savedTreeUri = if (!isReport && destination == null && treeUri != null) treeUri.toString() else ""
+        if (destination != null) {
+            activeTaskUris = activeTaskUris + destination.toString()
+        } else if (savedTreeUri.isNotEmpty()) {
+            activeTaskUris = activeTaskUris + savedTreeUri
+        }
         task(
             title = safeName,
             peer = v.optString("device"),
@@ -271,20 +300,20 @@ internal fun TransferPage(shared: Uri?, back: () -> Unit) {
             routeHint = if (lan) (if (isLan2) "lan2" else "lan") else "relay",
             retry = {
                 // On retry, never reuse a previously created/deleted one-time destination URI.
-                if (folder != null) save(v, lan, null)
-                else {
-                    message = "请重新选择保存位置后再试"
-                    lastError = true
+                if (!isReport && folder != null) {
+                    save(v, lan, null, persistedGrant = false)
+                } else {
+                    saving = v to lan
+                    relaunchCreate?.invoke(safeName to targetMime)
                 }
             }
         ) {
             var createdByThisAttempt: Uri? = null
             var finalUri: Uri? = destination
             var deliveredToFile = false
-            val canDirect = (!isReport && (destination != null || treeUri != null))
-            val openDirect: (() -> java.io.OutputStream)? = if (canDirect) {
-                {
-                    val target = destination ?: checkNotNull(treeUri).let {
+            val persistCacheToTarget: (java.io.File) -> Unit = { cacheFile ->
+                val target = try {
+                    destination ?: checkNotNull(treeUri).let {
                         val parent = DocumentsContract.buildDocumentUriUsingTree(it, DocumentsContract.getTreeDocumentId(it))
                         checkNotNull(DocumentsContract.createDocument(resolver, parent, targetMime, safeName))
                             .also { made ->
@@ -292,56 +321,102 @@ internal fun TransferPage(shared: Uri?, back: () -> Unit) {
                                 finalUri = made
                             }
                     }
-                    checkNotNull(resolver.openOutputStream(target, "w"))
-                }
-            } else null
-            val cleanupDirect: (() -> Unit)? = if (canDirect) {
-                {
-                    val target = createdByThisAttempt
-                    if (target != null && !deliveredToFile) {
-                        runCatching { DocumentsContract.deleteDocument(resolver, target) }
+                } catch (e: Exception) {
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        lastSaveLocationError = Triple(v, lan, safeName)
                     }
-                }
-            } else null
-
-            val (cacheFile, wroteDirect) = exchange.receive(
-                v, lan,
-                openDirectOutput = openDirect,
-                cleanupDirectOutput = cleanupDirect,
-            ) { st ->
-                android.os.Handler(android.os.Looper.getMainLooper()).post {
-                    progressState = st
-                    message = st.detail
-                }
-            }
-
-            if (!wroteDirect && cacheFile != null) {
-                val target = destination ?: checkNotNull(treeUri).let {
-                    val parent = DocumentsContract.buildDocumentUriUsingTree(it, DocumentsContract.getTreeDocumentId(it))
-                    checkNotNull(DocumentsContract.createDocument(resolver, parent, targetMime, safeName))
-                        .also { made ->
-                            createdByThisAttempt = made
-                            finalUri = made
-                        }
+                    throw SaveLocationFailure("无法在当前保存目录创建文件（目录可能已失效或无权限），请选择「另存为」或「更换默认目录」")
                 }
                 try {
                     checkNotNull(resolver.openOutputStream(target, "w")).use { out ->
-                        cacheFile.inputStream().buffered(512 * 1024).use { it.copyTo(out, 512 * 1024) }
+                        cacheFile.inputStream().buffered(512 * 1024).use { input ->
+                            val copied = input.copyTo(out, 512 * 1024)
+                            out.flush()
+                            check(copied == cacheFile.length()) { "写入字节数不完整" }
+                        }
                     }
                 } catch (e: Exception) {
-                    if (createdByThisAttempt != null) {
-                        runCatching { DocumentsContract.deleteDocument(resolver, target) }
+                    val cleaned = if (createdByThisAttempt != null) {
+                        runCatching { DocumentsContract.deleteDocument(resolver, target) }.getOrDefault(false)
+                    } else {
+                        false
                     }
-                    throw e
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        lastSaveLocationError = Triple(v, lan, safeName)
+                    }
+                    val suffix = when {
+                        createdByThisAttempt == null -> "（已保留已校验缓存，可点「另存为」重试，未删除用户目标）"
+                        cleaned -> "（已清理未完成文件，已保留已校验缓存，可点「另存为」重试）"
+                        else -> "（未能自动清理残留文件，请检查保存位置；已保留已校验缓存，可点「另存为」重试）"
+                    }
+                    throw SaveLocationFailure("保存到目标位置失败$suffix：${e.message ?: "请检查空间或权限"}")
                 }
+                // Only delete verified cache file AFTER final target write + flush + close succeeded!
                 cacheFile.delete()
             }
+            val canDirect = (!isReport && (destination != null || treeUri != null))
+            val openDirect: (() -> java.io.OutputStream)? = if (canDirect) {
+                {
+                    try {
+                        val target = destination ?: checkNotNull(treeUri).let {
+                            val parent = DocumentsContract.buildDocumentUriUsingTree(it, DocumentsContract.getTreeDocumentId(it))
+                            checkNotNull(DocumentsContract.createDocument(resolver, parent, targetMime, safeName))
+                                .also { made ->
+                                    createdByThisAttempt = made
+                                    finalUri = made
+                                }
+                        }
+                        checkNotNull(resolver.openOutputStream(target, "w"))
+                    } catch (e: Exception) {
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            lastSaveLocationError = Triple(v, lan, safeName)
+                        }
+                        throw SaveLocationFailure("无法写入当前保存目录（可能已移除、失效或无权限），请点「另存为」或「更换默认目录」")
+                    }
+                }
+            } else null
+            val cleanupDirect: (() -> Boolean)? = if (canDirect) {
+                {
+                    val target = createdByThisAttempt
+                    if (target != null && !deliveredToFile) {
+                        runCatching { DocumentsContract.deleteDocument(resolver, target) }.getOrDefault(false)
+                    } else {
+                        false
+                    }
+                }
+            } else null
+
+            val result = try {
+                exchange.receive(
+                    v, lan,
+                    openDirectOutput = openDirect,
+                    cleanupDirectOutput = cleanupDirect,
+                    persistFromCache = if (!isReport) persistCacheToTarget else null,
+                ) { st ->
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        progressState = st
+                        message = st.detail
+                    }
+                }
+            } catch (e: Exception) {
+                if (persistedGrant && destination != null) {
+                    val stillReferenced = history.any { it.uri == destination.toString() } || folder?.toString() == destination.toString()
+                    if (!stillReferenced) {
+                        TransferFiles.releaseUnusedReadPermissions(resolver, setOf(destination.toString()))
+                    }
+                }
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    activeTaskUris = activeTaskUris - setOfNotNull(destination?.toString(), savedTreeUri.ifBlank { null })
+                }
+                throw e
+            }
+
+            if (!result.wroteDirect && result.cacheFile != null) {
+                persistCacheToTarget(result.cacheFile)
+            }
             deliveredToFile = true
-            val confirmWarning = runCatching { exchange.complete(v) }
-                .exceptionOrNull()
-                ?.let { "（文件已保存，但确认通知发送失败）" }
-                .orEmpty()
-            val confirmedRoute = progressState?.route.orEmpty()
+            val synced = exchange.complete(v)
+            val confirmedRoute = result.route
             val via = routeLabel(confirmedRoute).ifBlank { "未知路径" }
             val savedTarget = finalUri
             val (actualName, actualMime) = if (savedTarget != null) {
@@ -353,24 +428,41 @@ internal fun TransferPage(shared: Uri?, back: () -> Unit) {
                 TransferHistoryEntry(
                     id = v.optString("id").ifBlank { java.util.UUID.randomUUID().toString() },
                     name = actualName,
-                    size = progressState?.total?.takeIf { it > 0 } ?: v.optLong("size", 0L),
+                    size = result.bytes,
                     direction = "receive",
                     route = confirmedRoute,
                     peer = v.optString("device"),
                     uri = savedTarget?.toString().orEmpty(),
                     mime = actualMime,
                     timeMs = System.currentTimeMillis(),
+                    treeUri = savedTreeUri,
                 )
             } else null
             android.os.Handler(android.os.Looper.getMainLooper()).post {
+                activeTaskUris = activeTaskUris - setOfNotNull(destination?.toString(), savedTreeUri.ifBlank { null })
+                if (!synced && !isReport) {
+                    val updatedPending = TransferFiles.enqueuePendingDone(
+                        pendingDoneList,
+                        id = v.getString("id"),
+                        name = actualName,
+                    )
+                    pendingDoneList = updatedPending
+                    TransferFiles.savePendingDone(prefs, updatedPending)
+                }
                 if (savedEntry != null) {
                     lastReceived = savedEntry
-                    history = TransferFiles.appendHistory(prefs, savedEntry)
+                    history = TransferFiles.appendHistory(
+                        prefs, savedEntry,
+                        resolver = resolver,
+                        activeFolderUri = folder?.toString(),
+                        inFlightUris = activeTaskUris
+                    )
                 } else {
                     lastReceived = null
                 }
             }
-            "已保存 $actualName（$via）$confirmWarning"
+            if (synced) "已保存 $actualName（$via）"
+            else "已保存 $actualName（$via），完成状态待同步"
         }
     }
 
@@ -379,19 +471,22 @@ internal fun TransferPage(shared: Uri?, back: () -> Unit) {
         saving = null
         if (choice != null && res != null) {
             val (dest, flags) = res
-            if ((flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0) {
+            val isReport = choice.first.optString("to").isEmpty()
+            val shouldPersist = !isReport && historyEnabled && ((flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0)
+            if (shouldPersist) {
                 runCatching {
                     resolver.takePersistableUriPermission(dest, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
             }
-            save(choice.first, choice.second, dest)
+            save(choice.first, choice.second, dest, persistedGrant = shouldPersist)
         }
     }
+    relaunchCreate = { req -> create.launch(req) }
 
     fun receive(item: JSONObject, lan: Boolean) {
         if (sheetOffer?.optString("id") == item.optString("id")) sheetOffer = null
         val isReport = item.optString("to").isEmpty()
-        if (!isReport && folder != null) save(item, lan, null)
+        if (!isReport && folder != null) save(item, lan, null, persistedGrant = false)
         else {
             saving = item to lan
             val safeName = item.safeName()
@@ -411,18 +506,18 @@ internal fun TransferPage(shared: Uri?, back: () -> Unit) {
                 routeHint = "lan2",
                 retry = { launchSend() }
             ) {
-                exchange.send(uri, memberId) { st ->
+                val sendRes = exchange.send(uri, memberId) { st ->
                     android.os.Handler(android.os.Looper.getMainLooper()).post {
                         progressState = st
                         message = st.detail
                     }
                 }
-                val confirmedRoute = progressState?.route.orEmpty()
+                val confirmedRoute = sendRes.route
                 val via = routeLabel(confirmedRoute).ifBlank { "未知路径" }
                 val sendEntry = TransferHistoryEntry(
                     id = java.util.UUID.randomUUID().toString(),
                     name = fileName,
-                    size = progressState?.total ?: 0L,
+                    size = sendRes.bytes,
                     direction = "send",
                     route = confirmedRoute,
                     peer = memberName,
@@ -431,7 +526,12 @@ internal fun TransferPage(shared: Uri?, back: () -> Unit) {
                     timeMs = System.currentTimeMillis(),
                 )
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
-                    history = TransferFiles.appendHistory(prefs, sendEntry)
+                    history = TransferFiles.appendHistory(
+                        prefs, sendEntry,
+                        resolver = resolver,
+                        activeFolderUri = folder?.toString(),
+                        inFlightUris = activeTaskUris
+                    )
                     lastReceived = null
                 }
                 "对方已接收文件（$via）"
@@ -440,47 +540,91 @@ internal fun TransferPage(shared: Uri?, back: () -> Unit) {
         launchSend()
     }
 
+    // Check file readability off the UI thread whenever history changes.
+    LaunchedEffect(history) {
+        val snapshot = history.filter { it.direction == "receive" && it.uri.isNotBlank() }
+        if (snapshot.isEmpty()) {
+            uriStatusMap = emptyMap()
+            return@LaunchedEffect
+        }
+        val checked = withContext(Dispatchers.IO) {
+            snapshot.associate { entry ->
+                entry.id to TransferFiles.checkUriStatus(resolver, entry.uri)
+            }
+        }
+        uriStatusMap = checked
+    }
+
     LaunchedEffect(config) {
         if (config.managedRoomId == null) {
             message = "请先在剪贴桥首页加入房间"
             return@LaunchedEffect
         }
+        val refreshLock = kotlinx.coroutines.sync.Mutex()
+        var refreshDirty = false
         val refreshNow = suspend {
-            try {
-                val info = ManagedRooms.request(ManagedRooms.endpoint(config), "info", config.token)
-                val all = info.getJSONArray("members")
-                val list = (0 until all.length()).map { all.getJSONObject(it) }.filter { it.getString("id") != exchange.me }
-                members = list
-                if (selectedMemberId.isEmpty() || list.none { it.getString("id") == selectedMemberId }) {
-                    selectedMemberId = list.firstOrNull()?.getString("id").orEmpty()
+            if (!refreshLock.tryLock()) {
+                refreshDirty = true
+            } else {
+                try {
+                    do {
+                        refreshDirty = false
+                        // Refresh info and inbox independently so an info failure never blocks incoming offers.
+                        val infoOk = runCatching {
+                            val info = ManagedRooms.request(ManagedRooms.endpoint(config), "info", config.token)
+                            val all = info.getJSONArray("members")
+                            val list = (0 until all.length()).map { all.getJSONObject(it) }.filter { it.getString("id") != exchange.me }
+                            members = list
+                            if (selectedMemberId.isEmpty() || list.none { it.getString("id") == selectedMemberId }) {
+                                selectedMemberId = list.firstOrNull()?.getString("id").orEmpty()
+                            }
+                        }.isSuccess
+                        val inboxResult = runCatching { withContext(Dispatchers.IO) { exchange.inbox() } }
+                        if (inboxResult.isSuccess) {
+                            val fetched = inboxResult.getOrThrow()
+                            incoming = fetched
+                            val validIds = fetched.mapNotNull { it.optString("id").ifBlank { null } }.toSet()
+                            if (sheetOffer != null && sheetOffer?.optString("id") !in validIds) {
+                                sheetOffer = null
+                            }
+                            val newOffer = fetched.firstOrNull {
+                                it.getString("to").isNotEmpty() &&
+                                    it.getString("from") != exchange.me &&
+                                    it.getString("id") !in seenSheetIds
+                            }
+                            if (newOffer != null && working == null && sheetOffer == null) {
+                                seenSheetIds = seenSheetIds + newOffer.getString("id")
+                                sheetOffer = newOffer
+                            }
+                            offline = false
+                        } else if (!infoOk) {
+                            offline = true
+                        }
+                    } while (refreshDirty && isActive)
+                } finally {
+                    refreshLock.unlock()
                 }
-                val fetched = withContext(Dispatchers.IO) { exchange.inbox() }
-                incoming = fetched
-                val validIds = fetched.mapNotNull { it.optString("id").ifBlank { null } }.toSet()
-                if (sheetOffer != null && sheetOffer?.optString("id") !in validIds) {
-                    sheetOffer = null
-                }
-                val newOffer = fetched.firstOrNull {
-                    it.getString("to").isNotEmpty() &&
-                        it.getString("from") != exchange.me &&
-                        it.getString("id") !in seenSheetIds
-                }
-                if (newOffer != null && working == null && sheetOffer == null) {
-                    seenSheetIds = seenSheetIds + newOffer.getString("id")
-                    sheetOffer = newOffer
-                }
-                offline = false
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                offline = true
-                incoming = emptyList()
             }
         }
         launch {
             TransferEvents.flow.collect { ev ->
                 if (ev.event == "offer" || ev.event == "cancelled" || ev.event == "rejected" || ev.event == "done" || ev.event == "sync") {
                     refreshNow()
+                }
+                if (ev.event == "sync" && pendingDoneList.isNotEmpty()) {
+                    val now = System.currentTimeMillis()
+                    var nextList = pendingDoneList
+                    for (item in pendingDoneList) {
+                        if (now < item.nextRetryMs) continue
+                        val ok = withContext(Dispatchers.IO) { exchange.completeById(item.id) }
+                        nextList = if (ok) {
+                            nextList.filterNot { it.id == item.id }
+                        } else {
+                            TransferFiles.recordPendingDoneFailure(nextList, item.id, now)
+                        }
+                    }
+                    pendingDoneList = nextList
+                    TransferFiles.savePendingDone(prefs, nextList)
                 }
             }
         }
@@ -698,7 +842,27 @@ internal fun TransferPage(shared: Uri?, back: () -> Unit) {
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            if (lastError && lastRetry != null) {
+                            if (lastError && lastSaveLocationError != null) {
+                                val (saveOffer, saveLan, saveName) = checkNotNull(lastSaveLocationError)
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            saving = saveOffer to saveLan
+                                            relaunchCreate?.invoke(saveName to TransferFiles.resolveMimeType(saveName))
+                                        },
+                                        shape = RoundedCornerShape(999.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                    ) {
+                                        Text("另存为", maxLines = 1)
+                                    }
+                                    TextButton(
+                                        onClick = { tree.launch(null) },
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text("换目录", maxLines = 1)
+                                    }
+                                }
+                            } else if (lastError && lastRetry != null) {
                                 OutlinedButton(
                                     onClick = { lastRetry?.invoke() },
                                     shape = RoundedCornerShape(999.dp),
@@ -741,14 +905,39 @@ internal fun TransferPage(shared: Uri?, back: () -> Unit) {
                                                     text = { Text("以${cat.label}打开") },
                                                     onClick = {
                                                         moreOpen = false
-                                                        val err = TransferFiles.openWithChooser(context, doneUri, cat.mimeOverride ?: doneEntry.mime)
-                                                        if (err != null) {
-                                                            message = err
-                                                            lastError = true
-                                                        }
+                                                        requestOpenFile(doneUri, doneEntry.name, cat.mimeOverride ?: doneEntry.mime, chooser = true)
                                                     }
                                                 )
                                             }
+                                        }
+                                    }
+                                    if (pendingDoneList.isNotEmpty()) {
+                                        TextButton(
+                                            onClick = {
+                                                scope.launch {
+                                                    val now = System.currentTimeMillis()
+                                                    var nextList = pendingDoneList
+                                                    var okCount = 0
+                                                    for (item in pendingDoneList) {
+                                                        val ok = withContext(Dispatchers.IO) { exchange.completeById(item.id) }
+                                                        if (ok) {
+                                                            okCount++
+                                                            nextList = nextList.filterNot { it.id == item.id }
+                                                        } else {
+                                                            nextList = TransferFiles.recordPendingDoneFailure(nextList, item.id, now)
+                                                        }
+                                                    }
+                                                    pendingDoneList = nextList
+                                                    TransferFiles.savePendingDone(prefs, nextList)
+                                                    message = if (nextList.isEmpty()) {
+                                                        "已完成 $okCount 项状态补报"
+                                                    } else {
+                                                        "已补报 $okCount 项，仍有 ${nextList.size} 项待同步（文件已安全保留）"
+                                                    }
+                                                }
+                                            }
+                                        ) {
+                                            Text("补报(${pendingDoneList.size})", maxLines = 1)
                                         }
                                     }
                                 }
@@ -942,6 +1131,27 @@ internal fun TransferPage(shared: Uri?, back: () -> Unit) {
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
+                    if (folder != null) {
+                        TextButton(
+                            onClick = {
+                                val prevFolder = folder
+                                prefs.edit().remove("folder").apply()
+                                folder = null
+                                if (prevFolder != null && !TransferFiles.folderIsStillReferenced(
+                                        treeUri = prevFolder.toString(),
+                                        keptEntries = history,
+                                        activeFolderUri = null,
+                                        inFlightTreeUris = activeTaskUris,
+                                    )
+                                ) {
+                                    TransferFiles.releaseFolderPermission(resolver, prevFolder)
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
+                        ) {
+                            Text("每次询问", maxLines = 1)
+                        }
+                    }
                     TextButton(
                         onClick = { tree.launch(folder) },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
@@ -1108,7 +1318,7 @@ internal fun TransferPage(shared: Uri?, back: () -> Unit) {
                     Text("最近传输（仅本机）", style = MaterialTheme.typography.titleMedium)
                     Text(
                         if (historyEnabled) {
-                            "最多 20 条 · ${HistoryRetention.fromDays(historyRetentionDays).label} · 不上传服务器"
+                            "最多 20 条 · ${HistoryRetention.fromDays(historyRetentionDays).label} · 仍受条数上限 · 不上传"
                         } else {
                             "已关闭保存记录"
                         },
@@ -1138,7 +1348,12 @@ internal fun TransferPage(shared: Uri?, back: () -> Unit) {
                                 onClick = {
                                     historyMenuExpanded = false
                                     historyRetentionDays = opt.days
-                                    history = TransferFiles.setRetentionDays(prefs, opt.days)
+                                    history = TransferFiles.setRetentionDays(
+                                        prefs, opt.days,
+                                        resolver = resolver,
+                                        activeFolderUri = folder?.toString(),
+                                        inFlightUris = activeTaskUris
+                                    )
                                 }
                             )
                         }
@@ -1148,7 +1363,12 @@ internal fun TransferPage(shared: Uri?, back: () -> Unit) {
                                 text = { Text("清空记录（不删除原文件）", color = MaterialTheme.colorScheme.error) },
                                 onClick = {
                                     historyMenuExpanded = false
-                                    TransferFiles.clearHistory(prefs)
+                                    TransferFiles.clearHistory(
+                                        prefs,
+                                        resolver = resolver,
+                                        activeFolderUri = folder?.toString(),
+                                        inFlightUris = activeTaskUris
+                                    )
                                     history = emptyList()
                                     lastReceived = null
                                 }
@@ -1172,89 +1392,93 @@ internal fun TransferPage(shared: Uri?, back: () -> Unit) {
                     }
                 }
             } else {
-                history.forEach { entry ->
-                    val isReceive = entry.direction == "receive"
-                    val uriStatus = remember(entry.id, entry.uri) {
-                        if (isReceive) TransferFiles.checkUriStatus(resolver, entry.uri) else TransferUriStatus.OK
-                    }
-                    var rowMenuOpen by remember(entry.id) { mutableStateOf(false) }
-                    TransferCard(containerColor = MaterialTheme.colorScheme.surface) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    history.forEach { entry ->
+                        val isReceive = entry.direction == "receive"
+                        val uriStatus = if (isReceive) (uriStatusMap[entry.id] ?: TransferUriStatus.OK) else TransferUriStatus.OK
+                        val canOpen = isReceive && uriStatus == TransferUriStatus.OK && entry.uri.isNotBlank()
+                        var rowMenuOpen by remember(entry.id) { mutableStateOf(false) }
+                        val shortRoute = when (entry.route) {
+                            "lan2" -> "局域网"
+                            "lan" -> "兼容直连"
+                            "relay" -> "中转"
+                            else -> "未知"
+                        }
+                        val statusTag = when (uriStatus) {
+                            TransferUriStatus.MISSING -> " · 已删除"
+                            TransferUriStatus.PERMISSION_LOST -> " · 无权限"
+                            TransferUriStatus.OK -> ""
+                        }
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                        ) {
                             Row(
-                                Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(
                                     painter = painterResource(fileIconRes(entry.name)),
                                     contentDescription = null,
                                     tint = if (isReceive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                     Text(
                                         entry.name,
-                                        style = MaterialTheme.typography.titleSmall,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    val statusSuffix = when (uriStatus) {
-                                        TransferUriStatus.MISSING -> " · 文件已移动或删除"
-                                        TransferUriStatus.PERMISSION_LOST -> " · 读取权限已失效"
-                                        TransferUriStatus.OK -> ""
-                                    }
                                     Text(
-                                        "${if (isReceive) "接收" else "发送"} · ${Formatter.formatFileSize(context, entry.size)} · " +
-                                            "${TransferFiles.routeDisplayLabel(entry.route)} · ${TransferFiles.formatClock(entry.timeMs)}$statusSuffix",
-                                        style = MaterialTheme.typography.labelSmall,
+                                        "${if (isReceive) "收" else "发"} · ${Formatter.formatFileSize(context, entry.size)} · $shortRoute · ${TransferFiles.formatClock(entry.timeMs)}$statusTag",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                                         color = if (uriStatus != TransferUriStatus.OK) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
+                                        maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                            }
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (isReceive && uriStatus == TransferUriStatus.OK && entry.uri.isNotBlank()) {
+                                if (canOpen) {
                                     val targetUri = Uri.parse(entry.uri)
                                     OutlinedButton(
                                         onClick = { requestOpenFile(targetUri, entry.name, entry.mime, chooser = false) },
                                         shape = RoundedCornerShape(999.dp),
-                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                                        modifier = Modifier.height(30.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
                                     ) {
-                                        Text("打开", maxLines = 1)
-                                    }
-                                    TextButton(
-                                        onClick = { requestOpenFile(targetUri, entry.name, entry.mime, chooser = true) },
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                                    ) {
-                                        Text("打开方式", maxLines = 1)
+                                        Text("打开", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                                     }
                                 }
-                                Spacer(Modifier.weight(1f))
                                 Box {
                                     TextButton(
                                         onClick = { rowMenuOpen = true },
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                                        modifier = Modifier.height(30.dp),
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
                                     ) {
-                                        Text("更多", maxLines = 1)
+                                        Text("更多", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                                     }
                                     DropdownMenu(expanded = rowMenuOpen, onDismissRequest = { rowMenuOpen = false }) {
-                                        if (isReceive && uriStatus == TransferUriStatus.OK && entry.uri.isNotBlank()) {
+                                        if (canOpen) {
                                             val targetUri = Uri.parse(entry.uri)
+                                            DropdownMenuItem(
+                                                text = { Text("打开方式…") },
+                                                onClick = {
+                                                    rowMenuOpen = false
+                                                    requestOpenFile(targetUri, entry.name, entry.mime, chooser = true)
+                                                }
+                                            )
+                                            HorizontalDivider()
                                             OpenAsCategory.entries.forEach { cat ->
                                                 DropdownMenuItem(
                                                     text = { Text("以${cat.label}打开") },
                                                     onClick = {
                                                         rowMenuOpen = false
-                                                        val err = TransferFiles.openWithChooser(context, targetUri, cat.mimeOverride ?: entry.mime)
-                                                        if (err != null) {
-                                                            message = err
-                                                            lastError = true
-                                                        }
+                                                        requestOpenFile(targetUri, entry.name, cat.mimeOverride ?: entry.mime, chooser = true)
                                                     }
                                                 )
                                             }
@@ -1264,7 +1488,12 @@ internal fun TransferPage(shared: Uri?, back: () -> Unit) {
                                             text = { Text("移除记录", color = MaterialTheme.colorScheme.error) },
                                             onClick = {
                                                 rowMenuOpen = false
-                                                history = TransferFiles.removeHistoryEntry(prefs, entry.id)
+                                                history = TransferFiles.removeHistoryEntry(
+                                                    prefs, entry.id,
+                                                    resolver = resolver,
+                                                    activeFolderUri = folder?.toString(),
+                                                    inFlightUris = activeTaskUris
+                                                )
                                             }
                                         )
                                     }
