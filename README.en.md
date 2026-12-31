@@ -62,7 +62,7 @@ Paste this prompt into **Codex / Claude Code / Antigravity / Cursor**:
 
 > Read `https://raw.githubusercontent.com/lioez/cliprelay/main/docs/AI_DEPLOY.md` and help me download and deploy ClipRelay. Ask me first whether I have a VPS, a domestic server without direct GitHub access, or no server/domain, plus which devices I want to install on. Follow all security rules in the doc (never print or commit secrets), verify `/healthz`, and guide me through pairing.
 
-## Downloads (v0.3.1)
+## Downloads (v0.4.0)
 
 Get prebuilt artifacts from [GitHub Releases](https://github.com/lioez/cliprelay/releases) or [apps.lioez.top](https://apps.lioez.top/?app=cliprelay):
 

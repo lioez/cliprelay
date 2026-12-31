@@ -57,7 +57,7 @@ Android 与 macOS 之间同步文字和图片，免 Root，不用换输入法。
 
 ---
 
-## 下载与安装（当前 v0.3.1）
+## 下载与安装（当前 v0.4.0）
 
 前往 [软件下载站](https://apps.lioez.top/?app=cliprelay) 或 [GitHub Releases](https://github.com/lioez/cliprelay/releases) 下载（Android 和 macOS 均支持软件内检查更新）。
 

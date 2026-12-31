@@ -1,11 +1,11 @@
 # 项目协作交接文档
-最后更新：2026-12-31 23:08 Asia/Shanghai｜Antigravity｜main｜4d6f1ea
+最后更新 2027-01-01 00:36 Asia/Shanghai｜Codex｜main｜30867d1
 ## 1. 快速接手
-**当前**：已完成第一阶段（[打开方式、保存位置与本机记录](planning/file-opening.md)）双端代码、`finalize_part_no_overwrite` 与全端门禁，Mac 已更新至 `/Applications/剪贴桥.app`（PID `58780`），Android `0.4.0-beta.4 (36)` 已打包待手机授权安装（vivo 超级守护超时中止）。已核查两处等待轮询与 LocalSend 最新正式版 `v1.19.1`。第二阶段真机双向测速与多端事件通知协议改动待安装完成后推进/评审。
-**`v0.3.1 (32)` 已正式双渠道发布并回读校验通过**（GitHub Release `v0.3.1` + `https://apps.lioez.top/?app=cliprelay`；Android APK `95b6943d...1af0` 11,667,470 B / macOS Zip `fc364c73...9437` 4,798,050 B 与 `SHA256SUMS.txt` 字节级一致，`main` 最新 `4ce2447`）。图片剪贴板同步 Bug（含 macOS PixPin 截图复制漏同步及 Android/macOS 8 项根因）已修复并闭环。下一步按[测速方案](planning/lan-transfer.md)实测原版与最新稳定 LocalSend，再优化文件传输。[临时同步](temporary-room.md)后置；[Wiki 草稿](wiki/FAQ.md)未发布；`software-hub` 本地发布提交待按需推送。
+**当前** 双端文件打开、最近记录、FinderSync 与定向事件已实现。当前 beta.7（39），T1–T6 已有实现和部分真机回归，详见 S-20270101-0008。
+**`v0.3.1 (32)` 已正式双渠道发布并回读校验通过**（GitHub Release `v0.3.1` + `https://apps.lioez.top/?app=cliprelay`；Android APK `95b6943d...1af0` 11,667,470 B / macOS Zip `fc364c73...9437` 4,798,050 B 与 `SHA256SUMS.txt` 字节级一致，`main` 最新 `4ce2447`）。图片剪贴板同步 Bug（含 macOS PixPin 截图复制漏同步及 Android/macOS 8 项根因）已修复并闭环。[临时同步](temporary-room.md)后置；[Wiki 草稿](wiki/FAQ.md)未发布；`software-hub` 本地发布提交待按需推送。
 **`v0.3.0 (30)` 已正式双渠道发布并校验通过**（GitHub Release `v0.3.0` 与下载站 `https://apps.lioez.top/?app=cliprelay` 字节级一致，见 `e338209`）。已完成中英分离文档（默认中文 `README.md` + 英文 `README.en.md`）、AI Agent 专用部署指南 `docs/AI_DEPLOY.md`（含 VPS Docker、国内服务器本机下载 + `scp`、无域名/无服务器局域网 `ws://` 与免费隧道/容器方案）及 GitHub 仓库说明/Homepage/Topics 更新。
 
-**接下来优先做**：① 用户继续优化项目（如挑选 README 展示图/GIF、按需测试 `android:priority` 对 `PROCESS_TEXT` 第三方项排序、控制中心磁贴卡片与 `Shizuku-Next` 可信 Wi-Fi 开机自启）；② 按需推送 `software-hub` 仓库本地 4 个提交（`f04da09` / `0e28e17` / `b16da34` / `af17d8a`）；③ 准备就绪后再发社交平台（V2EX / 酷安 / 阮一峰周刊 / Reddit）。先看 AGENTS.md、HANDOFF.md、docs/decisions.md §24 及第 4–8 节。
+**接下来优先做** [发布前 R1–R5](planning/lan-transfer.md)，完成后按[路线图](planning/roadmap.md)评估发布。
 
 背景调研与隔离证据见 [调研记录](android-clipboard-research.md)。优先保留现有输入法，不引入闭源 `SecurityPasteView.aar`。
 ## 2. 项目概况
@@ -34,6 +34,8 @@ T-004 ✅已完成并验证 阶段调研与记录。已复核 AOSP、vivo 文档
 T-005 ✅已完成并验证 统一敏感内容过滤开关、更新自恢复、`ACTION_PROCESS_TEXT`、可见磁贴发送卡片、Shizuku `UserService`（含 >256 KiB 管道流）与解耦 `ClipRelayUsb` 守护实现；65/65 单测、R8 Release、`ClipRelayUsb.dex` 编译、`wuma_api36` 模拟器回归及 **V2505A（OriginOS 7 / Android 17）全线真机验收**均已通过（`0.3.0-beta.6 (29)` + `Shizuku-Next v14.0.47-next`：`UserService` 绑定、普通 3/3、敏感 0/1、400 KB 大文本 1/1、同签更新零弹窗自动重绑；`ClipRelayUsb` 同签更新同 PID 重连、实时关开关 2/2、关闭零僵尸、`PROCESS_TEXT` 1/1）。未测项：真实控制中心磁贴卡片（未改用户 `sysui_qs_tiles`）与可信 Wi-Fi 开机自启。
 T-006 🟡已实现未验证 macOS 客户端 V2 UI 重构与窗口/菜单栏修复（Stitch `3325009482158163125`，方案 B 极简分组菜单 + 暖纸/暗苔 `RelayTheme` + 主窗口 5 页卡片化与搜索筛选复制）：41+5 单测全过（收尾复跑通过）、`AppDelegate` 补齐 `installMainMenu()` 并显式设置 `isVisible = true` 与 `autosaveName = "ClipRelayStatusItem"`，恢复标准原生标题栏与固定宽 `HStack` 侧栏，`TransfersTab` 补充 `Picker` 回退 `Binding`，本机 `autoLightweightMinutes` 设为 `0` 保持菜单栏常驻；已替换 `/Applications/剪贴桥.app`（内嵌新版 `ClipRelayUsb.dex`，`codesign --verify` 通过）并连接现有 Rust 内核。待用户目视确认窗口拖动/顶栏菜单/图标常驻及按需开启「登录时自动启动」。
 T-007 ✅已完成并验证 图片剪贴板同步 Bug 修复（macOS `crates/cli` + Android `ClipboardIO`/`ClipboardWatcher`/`OverlayReader`/`RelayService`/`RelayA11yService`/`ShizukuClipService`/`ShizukuSync`/`ClipRelayUsb`）：完成 PixPin/Finder/Safari/浏览器/Excel 类型矩阵与 `changeCount` settle、Android 非 `image/*` 本地 URI 兜底与自身 URI 源头拦截、去 3 秒盲丢图、远端写入同步更新 `lastSeenHash`、唯一文件名原子落盘与 WebP→PNG 本地兼容转换、无障碍容器点击识别与 Shizuku 绑定超时重试；经冷启动独立复核修正 10 项边界隐患。`make verify` 全端通过；已按用户授权更新 Mac `~/.local/bin/cliprelay` + `/Applications/剪贴桥.app` 并经 `android/install-beta.py` 签名安装 `0.3.1-beta.1 (31)` 至 V2505A，完成双向真实粘贴验收（Android Chrome 与 macOS `NSTextView`），未提交、未发布。
+T-008 🟡已实现未验证 T1–T6 已部分回归，完整异常矩阵未验收。
+T-009 ⬜待办 [发布前 R1–R5 与双向回归](planning/lan-transfer.md)。
 ## 8. 会话记录
 ### S-20261219-0209｜插件框架和网络诊断
 2026-12-19 02:09 Asia/Shanghai Codex GPT-6 main 382853c 完成。接手工作区干净。旧采集已停。Android 新增 Plugins、PluginPage、NetworkSession、NetworkProbe、NetSample、签名目录、测试和脚本，修改高级设置、服务与清单。make verify-android 与 assembleRelease 成功。覆盖安装后已验证安装、停止、重激活、数据增长、USB 文字增强 READY。未测本地文件选择器、真实 CSV 导出、物理拔线和长待机。下一步收集反馈。D-001 P-001。
@@ -71,7 +73,22 @@ T-004、T-005。保留现用输入法优先。Shizuku 停在实验客户端授�
 - 静态核查两处等待：① 接收端邀请发现（Mac `AppStore.swift` 4 s、Android `TransferPage.kt` 4 s、`RelayService.kt` 亮屏 30 s + `ACTION_SCREEN_ON`）；② 发送端接受确认（`FileExchange.kt:260` 与 `transfer.rs:590` 各 650 ms）。
 - 23:24–23:27 追加验收（解锁后）：① `python3 android/install-beta.py --built` 成功安装 **`0.4.0-beta.4 (36)`** 至 `100u`（`RelayA11yService` 保持绑定）；② 截屏验收新版 `TransferPage`（3 台设备房间）、`ModalBottomSheet`、完成卡与记录行（`打开`/`打开方式`/`更多`）、6 类格式菜单及系统 `选择打开方式` 面板均正常；③ 补测 `100 MiB` Mac→`100u`（`lan2` 加密，1+3 轮 4/4 SHA-256 OK，已写入 `docs/planning/transfer-benchmark.md`）：`prep` **`0.424 s`**、`offer→sheet` **`2.032 s`**（warmup `5.075 s`）、`tap→first_byte` **`0.698 s`**（`0.196–0.731 s`）、纯数据 **`3.121 s`（`32.038 MiB/s`）**、`verify` `0.018 s`、接受至完成 **`27.196 MiB/s`**。实证两段轮询等待已接近传输整份 100 MiB 文件本身耗时。④ 已清理合成测试文件（保留用户个人文件不动）。
 - 23:35–23:38 定向文件事件通知 `transfer_event` 落地：① 先更新 `docs/protocol.md` 与 `docs/decisions.md §26`；② 修改 `crates/protocol/src/lib.rs`、`crates/server/src/{main,transfers}.rs`（独立有界 `mpsc` 队列 + `notify_transfer_members` + 多端隔离单测）、`crates/cli/src/{control,main,managed/transfer}.rs`（`GET /transfers/events` 长轮询 + 发送 CLI 唤醒）、`apps/macos/Sources/{ClipRelayCore/AgentControlClient.swift,ClipRelayMenuBar/AppStore.swift}`（菜单栏长轮询 + 自动回退）、`android/app/src/main/java/com/loez/cliprelay/{TransferEvents,Wire,RelayClient,RelayService,FileExchange,TransferPage}.kt`；③ 全端门禁通过：`make verify-rust`（38+1+6+2，1 ignored）、`make verify-macos`（41/41）、`make verify-android`（4 s 全绿）。
-- 下一步：等待用户确认是否部署新版 `cliprelay-server` 并打包复测端到端唤醒延迟、做检查点提交或发布 `v0.4.0`。未擅自部署生产服务器、修改正式版本号或推送 GitHub。
+- 23:40–23:43 检查点提交与部署上线：① 本地提交 **`30867d1`**（40 文件，保留全部未跟踪文档目录）；② `cargo zigbuild` 交叉编译并部署 **`cliprelay-server 0.3.1`** 至 `43.136.135.32`（备份 `/usr/local/bin/cliprelay-server.bak-0.2.13`，`https://clip.loez.store/status` 确认 `online_devices: 3`）；③ 重编 release `cliprelay-cli` 更新 `~/.local/bin/cliprelay` 与 `/Applications/剪贴桥.app`，实测 `GET /transfers/events?timeout_ms=0` 返回 `{"events":[],"seq":0}`；④ Android `0.4.0-beta.5 (37)` 已构建成功（38 s），vivo 超级守护安装授权超时中止（`INSTALL_FAILED_ABORTED`）。
+- 23:43–23:45 真机安装与 `transfer_event` 复测完成：`python3 android/install-beta.py --built` 安装 **`0.4.0-beta.5 (37)`** 至 `100u`（`RelayA11yService` 保持绑定）。实测 `100 MiB` Mac→`100u`（4/4 SHA-256 OK，已写入 `docs/planning/transfer-benchmark.md`）：`tap→first_byte` 中位数从 `0.698 s` 降至 **`0.218 s`（`-68.8%`、`3.2×` 更快）**，端到端 `100 MiB` 从 `27.196` 升至 **`29.942 MiB/s`**（r3 `30.418 MiB/s`），`offer→sheet` 稳定在 `1.828–2.007 s`（含 `adb screencap` 单帧 `0.907 s` 开销，消除原 `5.075 s` 尖峰）。
+
+### S-20270101-0008｜T1–T6 文件传输可靠性修复与验收
+2027-01-01 00:22 Asia/Shanghai Antigravity main 30867d1 完成（待用户最终体验并决定是否提交/发布 `v0.4.0`）。
+- 6 项审查全部独立核实为真实问题：① T1（`FileExchange.kt` 续传路径吞 `flush/sync` 且在 SAF 复制前发 `ACK_OK`）；② T2（`FileExchange.complete()` 吞异常、`transfer.rs` 缺 `done` 重试）；③ T3（`TransferFiles.kt` 缺未引用 URI 持久授权释放）；④ T4（Mac `AppStore.swift` 提前 `seen` + 传输忙完未补查；Android `TransferPage.kt` 缺互斥单飞且 `info` 阻塞 `inbox`）；⑤ T5（Android `更多` 与 Mac `打开方式` 推荐/自选应用绕过风险确认）；⑥ T6（Android 缺「每次询问」恢复与重试自动重选）。
+- 实际改动：`android/app/src/main/java/com/loez/cliprelay/{FileExchange,TransferFiles,TransferPage}.kt`、`android/app/src/test/java/com/loez/cliprelay/TransferFilesTest.kt`、`apps/macos/Sources/ClipRelayMenuBar/{AppStore,TransfersTab}.swift`、`crates/cli/src/managed/transfer.rs`、`docs/planning/{lan-transfer,roadmap}.md`、`HANDOFF.md`。
+- 验证：`make verify` 全绿（Rust 39+1+6+2 / 1 ignored；macOS 41/41；Android 3 s）；Mac `/Applications/剪贴桥.app`（PID `73040`）与 `~/.local/bin/cliprelay`（PID `73033`）已更新，`ClipRelayFinderSync.appex` 启用（`+`）。
+- 00:27 追加体验优化：`TransferPage.kt` 将「最近传输（仅本机）」压为紧凑单行卡片（一屏可见 13 条，`打开` + `更多` 内含 `打开方式…` 与 6 类格式，无冗余第二行），已签名安装 **`0.4.0-beta.7 (39)`** 至 `100u` 并截屏验收通过（`RelayA11yService` 保持绑定）。
+
+### S-20270101-0039｜发布前最后一轮 R1–R5 边界修复与综合验收
+2027-01-01 00:44 Asia/Shanghai Antigravity main 30867d1 完成（未提交、未发布，待用户确认正式发布 `v0.4.0`）。
+- R1–R5 全部核实为真实边界问题并修复：R1（动态 `ackWaitBudget` `30–180 s` + 超时后查权威 `status["done"]`）；R2（`SaveLocationFailure` + 「另存为 / 换目录」）；R3（`treeUri` + `DocumentsContract.getTreeDocumentId` 依赖检查）；R4（持久化多任务 `pending_done` 队列）；R5（`cleanupDirectOutput -> Boolean` 真实清理提示）。
+- 验证：`make verify` + `git diff --check` 全绿（**169 通过 / 1 忽略**：Rust 49、macOS 41、Android 79，含新增 R1/R3/R4 回归单测）。Mac `/Applications/剪贴桥.app`（`78986`）与 `~/.local/bin/cliprelay`（`78977`）已更新；Android **`0.4.0-beta.8 (40)`** 已安装，`RelayA11yService` 保持绑定。
+- 第四轮 `100 MiB` Mac→`100u` `lan2` 3 轮回归：纯数据中位数 **`34.321 MiB/s`**（最高 `35.533`）、端到端 **`31.803 MiB/s`**、`tap→first_byte` **`0.210 s`**、`offer→sheet` `1.792 s`（含 `0.907 s` `adb screencap`），3/3 `SHA-256 OK`。
+- 下一步：结论为 **B（基本具备发布条件）**，待用户确认后提交并发布 **`v0.4.0 (41)`**，随后进入 **`v0.5.0`** 临时房间开发。
 
 ### S-20261231-0416｜同步演示与 README
 完成本地预览。API 36 只读模拟器，非 root shell，重新构建 debug，启用无障碍、日志、悬浮窗、通知、电池白名单及 USB 增强，关闭后台轮询。Mac 使用独立 CLI 与回环中转。最终版为 Mac 原生连续录屏（33 秒 MP4、22 秒 GIF，从启动器点击剪贴桥，保留光标和触点，结尾核对双方记录，遮挡本地中转地址），已安装的 ~/.local/bin/cliprelay 0.2.15 隔离实例，scrcpy 只读禁剪贴板，两端 Chrome 网页双向复制查找通过，已恢复个人代理，开机计数 1→2 后未打开应用，RelayService 和无障碍已启动，恢复 adb reverse 后 TCP 已连接，USB 进程未恢复。未测重启后双向复制或真机。README 中英文（普通模式支持后台同步，USB 直接监听剪贴板变化，减少静默复制漏同步）、docs/images/sync.gif、deploy.md 与 AI_DEPLOY.md 已调整，make clippy 通过。已推送 main ed61a20，GitHub API 核对 5 个文件哈希一致。未发布新版本。
@@ -93,3 +110,7 @@ T-004、T-005。保留现用输入法优先。Shizuku 停在实验客户端授�
 - 18:19–18:26 追加验收（解锁后）：① 打包独立 Mac `apps/macos/build/剪贴桥.app`（ad-hoc 签名通过，未覆盖 `/Applications/剪贴桥.app`）并通过 `android/install-beta.py` 正式签名安装加固版 **`0.4.0-beta.2 (34)`**（APK 仍为 `11,667,482 B`，仅 `+12 B`，`RelayA11yService` 持续绑定）；② 完成 **`1 GiB` Mac → X100U（`lan2`）** `1+3` 轮压测全部 SHA-256 一致：`30.111` (warmup) / **`32.615 / 31.582 / 33.440 MiB/s`**（中位数 **`32.615 MiB/s`**，`31.397 s` 传完 `1 GiB`，纯无线 `CLIPRELAY_PROGRESS` `33.72 MiB/s`，达无加密 HTTP LocalSend `100 MiB` 的 **`85.4%–87.6%`**），无线 RX `1.113 GB`（`1.036×`），手机 PSS `88.5–92.7 MB`、Mac RSS `73.2–77.3 MB` 证实内存严格有界，实拍传输中确定进度条/速度/ETA UI；③ 真机通过 **拒收**（`exit=1` 零落盘）、**中途取消**（SAF 文档已清理 `total 0`）、**Mac CLI `SIGTERM` 优雅取消**（`已取消发送`）及 **伪造 `CRL2` 抗 DoS**（发送端存活并完成接收）；④ 清理手机测试文件 `/sdcard/Download/cliprelay-bench/` 与 `/sdcard/cliprelay_bench_rx/`。
 - 未验证与风险：`1 GiB` Android → Mac 方向、LocalSend Mac → Android 与 HTTPS 开启对照、E 组中转复测（未改服务端）、断网切网/磁盘满/文件名冲突/并发复制图片、旧端 `v0.3.1` 混用实测及替换 `/Applications/剪贴桥.app` 后目视确认 Mac 进度 UI。
 - 下一步：等待用户亲自体验并决定是否替换 Mac 应用、做 git commit 检查点及正式发布 `v0.4.0`（暂不进入临时房间开发）。
+
+### S-20270101-0002｜文件传输审查与规划
+Codex · main 30867d1 · 已整理文件传输、打开方式、路线图及交接。仅文档，未改代码或重测。T1–T6 为静态审查待验证项。
+- 00:36 复核 beta.7 工作区。make verify 通过，Rust 48 通过 1 忽略、Mac 41 通过、Android 单独强制重跑 76 通过。仅更新文档，未重新真机测试。下一步核实 R1–R5，暂未发布。
