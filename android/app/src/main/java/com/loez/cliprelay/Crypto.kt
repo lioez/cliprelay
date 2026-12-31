@@ -6,10 +6,14 @@ import org.bouncycastle.crypto.params.AEADParameters
 import org.bouncycastle.crypto.params.Argon2Parameters
 import org.bouncycastle.crypto.params.KeyParameter
 import org.json.JSONObject
+import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
+import javax.crypto.Cipher
+import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.SecretKeySpec
 
 /** base64(nonce) + base64(ciphertext||tag), exactly as the relay ships it. */
 data class Blob(val n: String, val c: String)
@@ -30,6 +34,27 @@ object ClipCrypto {
     private val b64Encoder: Base64.Encoder = Base64.getEncoder()
     private val b64Decoder: Base64.Decoder = Base64.getDecoder()
     private val rng = SecureRandom()
+
+    // Android API 28+ ships BoringSSL/Conscrypt ChaCha20-Poly1305 with ARM64 NEON
+    // assembly (~10-30x faster than pure-Java BouncyCastle). Probe with a real
+    // AAD + empty-payload roundtrip and fall back seamlessly to BouncyCastle.
+    private val nativeChaChaAvailable: Boolean by lazy {
+        runCatching {
+            val k = SecretKeySpec(ByteArray(32) { 1 }, "ChaCha20")
+            val iv = IvParameterSpec(ByteArray(12) { 2 })
+            val aad = byteArrayOf(3, 4, 5)
+            val enc = Cipher.getInstance("ChaCha20-Poly1305")
+            enc.init(Cipher.ENCRYPT_MODE, k, iv)
+            enc.updateAAD(aad)
+            val ct = enc.doFinal(ByteArray(0))
+            val dec = Cipher.getInstance("ChaCha20-Poly1305")
+            dec.init(Cipher.DECRYPT_MODE, k, iv)
+            dec.updateAAD(aad)
+            dec.doFinal(ct).isEmpty()
+        }.getOrDefault(false)
+    }
+
+    private fun newCipher(): Cipher = Cipher.getInstance("ChaCha20-Poly1305")
 
     private val sigma = intArrayOf(0x61707865, 0x3320646e, 0x79622d32, 0x6b206574)
 
@@ -96,26 +121,50 @@ object ClipCrypto {
         return openRaw(key, nonce, ciphertext)
     }
 
-    fun sealRaw(key: ByteArray, nonce: ByteArray, plaintext: ByteArray): ByteArray {
+    fun sealAead12(key32: ByteArray, nonce12: ByteArray, aad: ByteArray?, plaintext: ByteArray, offset: Int = 0, len: Int = plaintext.size): ByteArray {
+        require(key32.size == KEY_BYTES) { "key must be 32 bytes" }
+        require(nonce12.size == 12) { "nonce must be 12 bytes" }
+        if (nativeChaChaAvailable) {
+            val c = newCipher()
+            c.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key32, "ChaCha20"), IvParameterSpec(nonce12))
+            if (aad != null && aad.isNotEmpty()) c.updateAAD(aad)
+            return c.doFinal(plaintext, offset, len)
+        }
         val cipher = ChaCha20Poly1305()
-        cipher.init(true, AEADParameters(KeyParameter(subkey(key, nonce)), 128, ietfNonce(nonce)))
-        val out = ByteArray(cipher.getOutputSize(plaintext.size))
-        var written = cipher.processBytes(plaintext, 0, plaintext.size, out, 0)
+        cipher.init(true, AEADParameters(KeyParameter(key32), 128, nonce12, aad))
+        val out = ByteArray(cipher.getOutputSize(len))
+        var written = cipher.processBytes(plaintext, offset, len, out, 0)
         written += cipher.doFinal(out, written)
-        return out.copyOf(written)
+        return if (written == out.size) out else out.copyOf(written)
+    }
+
+    fun openAead12(key32: ByteArray, nonce12: ByteArray, aad: ByteArray?, ciphertext: ByteArray, offset: Int = 0, len: Int = ciphertext.size): ByteArray? {
+        if (key32.size != KEY_BYTES || nonce12.size != 12 || len < 16) return null
+        return try {
+            if (nativeChaChaAvailable) {
+                val c = newCipher()
+                c.init(Cipher.DECRYPT_MODE, SecretKeySpec(key32, "ChaCha20"), IvParameterSpec(nonce12))
+                if (aad != null && aad.isNotEmpty()) c.updateAAD(aad)
+                c.doFinal(ciphertext, offset, len)
+            } else {
+                val cipher = ChaCha20Poly1305()
+                cipher.init(false, AEADParameters(KeyParameter(key32), 128, nonce12, aad))
+                val out = ByteArray(cipher.getOutputSize(len))
+                var written = cipher.processBytes(ciphertext, offset, len, out, 0)
+                written += cipher.doFinal(out, written)
+                if (written == out.size) out else out.copyOf(written)
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    fun sealRaw(key: ByteArray, nonce: ByteArray, plaintext: ByteArray): ByteArray {
+        return sealAead12(subkey(key, nonce), ietfNonce(nonce), null, plaintext)
     }
 
     fun openRaw(key: ByteArray, nonce: ByteArray, ciphertext: ByteArray): ByteArray? {
-        return try {
-            val cipher = ChaCha20Poly1305()
-            cipher.init(false, AEADParameters(KeyParameter(subkey(key, nonce)), 128, ietfNonce(nonce)))
-            val out = ByteArray(cipher.getOutputSize(ciphertext.size))
-            var written = cipher.processBytes(ciphertext, 0, ciphertext.size, out, 0)
-            written += cipher.doFinal(out, written)
-            out.copyOf(written)
-        } catch (t: Throwable) {
-            null
-        }
+        return openAead12(subkey(key, nonce), ietfNonce(nonce), null, ciphertext)
     }
 
     private fun subkey(key: ByteArray, nonce: ByteArray): ByteArray {
@@ -181,6 +230,95 @@ object ClipCrypto {
         b64Decoder.decode(text)
     } catch (t: Throwable) {
         null
+    }
+}
+
+/**
+ * Direct LAN persistent encrypted binary stream (`lan2`), byte-for-byte
+ * compatible with `crates/protocol/src/lan2.rs`.
+ */
+object Lan2 {
+    val MAGIC = byteArrayOf('C'.code.toByte(), 'R'.code.toByte(), 'L'.code.toByte(), '2'.code.toByte())
+    const val HANDSHAKE_LEN = 44
+    const val HEADER_LEN = 13
+    const val TAG_LEN = 16
+    const val DEFAULT_BLOCK_SIZE = 512 * 1024
+    const val MIN_BLOCK_SIZE = 64 * 1024
+    const val MAX_BLOCK_SIZE = 2 * 1024 * 1024
+
+    const val FRAME_DATA: Byte = 0x01
+    const val FRAME_EOF: Byte = 0x02
+    const val FRAME_ERR: Byte = 0x03
+    const val ACK_OK: Int = 0xAC
+    const val MAX_ERR_PAYLOAD = 1024
+
+    fun deriveSessionKey(
+        transferKey: ByteArray,
+        id: ByteArray,
+        from: ByteArray,
+        to: ByteArray,
+        cap: ByteArray,
+        clientNonce: ByteArray
+    ): ByteArray {
+        val md = MessageDigest.getInstance("SHA-256")
+        md.update("cliprelay-lan2-v1".toByteArray(StandardCharsets.US_ASCII))
+        md.update(transferKey)
+        md.update(id)
+        md.update(from)
+        md.update(to)
+        md.update(cap)
+        md.update(clientNonce)
+        return md.digest()
+    }
+
+    fun frameNonce(seq: Long): ByteArray {
+        val out = ByteArray(12)
+        ByteBuffer.wrap(out).putLong(4, seq)
+        return out
+    }
+
+    fun frameAad(
+        id: ByteArray,
+        from: ByteArray,
+        to: ByteArray,
+        blockIndex: Long,
+        tag: Byte,
+        seq: Long
+    ): ByteArray {
+        val buf = ByteBuffer.allocate(65)
+        buf.put(id)
+        buf.put(from)
+        buf.put(to)
+        buf.putLong(blockIndex)
+        buf.put(tag)
+        buf.putLong(seq)
+        return buf.array()
+    }
+
+    fun encodeHandshake(cap: ByteArray, startBlock: Long, blockSize: Int, clientNonce: ByteArray): ByteArray {
+        require(cap.size == 16 && clientNonce.size == 12)
+        val buf = ByteBuffer.allocate(HANDSHAKE_LEN)
+        buf.put(MAGIC)
+        buf.put(cap)
+        buf.putLong(startBlock)
+        buf.putInt(blockSize)
+        buf.put(clientNonce)
+        return buf.array()
+    }
+
+    fun encodeHeader(tag: Byte, seq: Long, ctLen: Int): ByteArray {
+        val buf = ByteBuffer.allocate(HEADER_LEN)
+        buf.put(tag)
+        buf.putLong(seq)
+        buf.putInt(ctLen)
+        return buf.array()
+    }
+
+    fun constantTimeEquals(a: ByteArray, b: ByteArray): Boolean {
+        if (a.size != b.size) return false
+        var diff = 0
+        for (i in a.indices) diff = diff or (a[i].toInt() xor b[i].toInt())
+        return diff == 0
     }
 }
 

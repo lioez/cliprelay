@@ -67,6 +67,12 @@ public enum CLIOutcome: Sendable {
     }
 }
 
+public struct CLIProgressHandle: @unchecked Sendable {
+    private let cancelAction: () -> Void
+    fileprivate init(_ cancelAction: @escaping () -> Void) { self.cancelAction = cancelAction }
+    public func cancel() { cancelAction() }
+}
+
 /// 只用 Process 调 CLI，不连服务器、不读密钥文件。
 public final class CLIClient: @unchecked Sendable {
     public let executablePath: String?
@@ -145,6 +151,120 @@ public final class CLIClient: @unchecked Sendable {
                 continuation.resume(returning: .failure(.timeout))
             }
         }
+    }
+
+    /// Runs a CLI command while streaming `CLIPRELAY_PROGRESS:` lines from stderr.
+    public func runStreaming(
+        _ arguments: [String],
+        onLine: @escaping @Sendable (String) -> Void,
+        onHandle: (@Sendable (CLIProgressHandle) -> Void)? = nil
+    ) async -> CLIOutcome {
+        guard let path = executablePath else {
+            return .failure(.notInstalled)
+        }
+
+        return await withCheckedContinuation { (continuation: CheckedContinuation<CLIOutcome, Never>) in
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: path)
+            process.arguments = arguments
+            process.environment = ProcessInfo.processInfo.environment
+
+            let stdoutPipe = Pipe()
+            let stderrPipe = Pipe()
+            process.standardOutput = stdoutPipe
+            process.standardError = stderrPipe
+            process.standardInput = FileHandle.nullDevice
+
+            let gate = CompletionGate()
+            let timeout = self.timeout
+            let stdout = PipeCapture(stdoutPipe)
+            let stderr = LineStreamingCapture(stderrPipe, onLine: onLine)
+
+            process.terminationHandler = { finished in
+                let stdoutData = stdout.result()
+                let stderrData = stderr.result()
+                guard gate.claim() else { return }
+                if finished.terminationStatus == 0 {
+                    continuation.resume(returning: .success(stdoutData))
+                } else {
+                    let message = String(decoding: stderrData, as: UTF8.self)
+                    continuation.resume(returning: .failure(.nonZero(code: finished.terminationStatus, stderr: message)))
+                }
+            }
+
+            do {
+                try process.run()
+            } catch {
+                guard gate.claim() else { return }
+                try? stdoutPipe.fileHandleForWriting.close()
+                try? stderrPipe.fileHandleForWriting.close()
+                continuation.resume(returning: .failure(.launchFailed(String(describing: error))))
+                return
+            }
+
+            try? stdoutPipe.fileHandleForWriting.close()
+            try? stderrPipe.fileHandleForWriting.close()
+
+            onHandle?(CLIProgressHandle {
+                if process.isRunning {
+                    process.terminate()
+                }
+            })
+
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout) {
+                guard process.isRunning else { return }
+                guard gate.claim() else { return }
+                process.terminate()
+                continuation.resume(returning: .failure(.timeout))
+            }
+        }
+    }
+}
+
+private final class LineStreamingCapture: @unchecked Sendable {
+    private let group = DispatchGroup()
+    private var tail = Data()
+
+    init(_ pipe: Pipe, onLine: @escaping @Sendable (String) -> Void) {
+        group.enter()
+        DispatchQueue.global(qos: .utility).async {
+            defer { self.group.leave() }
+            var pending = Data()
+            let maxLineBytes = 65536
+            while let chunk = try? pipe.fileHandleForReading.read(upToCount: 4096), !chunk.isEmpty {
+                pending.append(chunk)
+                while let nl = pending.firstIndex(of: 0x0A) {
+                    let lineData = pending.prefix(upTo: nl)
+                    pending.removeSubrange(pending.startIndex...nl)
+                    let line = String(decoding: lineData, as: UTF8.self)
+                    if line.hasPrefix("CLIPRELAY_PROGRESS:") {
+                        onLine(String(line.dropFirst("CLIPRELAY_PROGRESS:".count)))
+                    } else {
+                        self.tail.append(lineData)
+                        self.tail.append(0x0A)
+                        if self.tail.count > maxLineBytes {
+                            self.tail.removeFirst(self.tail.count - maxLineBytes)
+                        }
+                    }
+                }
+                if pending.count > maxLineBytes {
+                    pending.removeFirst(pending.count - maxLineBytes)
+                }
+            }
+            if !pending.isEmpty {
+                let line = String(decoding: pending, as: UTF8.self)
+                if line.hasPrefix("CLIPRELAY_PROGRESS:") {
+                    onLine(String(line.dropFirst("CLIPRELAY_PROGRESS:".count)))
+                } else {
+                    self.tail.append(pending)
+                }
+            }
+        }
+    }
+
+    func result() -> Data {
+        group.wait()
+        return tail
     }
 }
 

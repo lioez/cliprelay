@@ -309,3 +309,56 @@ registering a listener. Big-endian int 0x43524231 starts the session, app byte
 1 authorizes it. For each change the helper sends int 0 and waits for the
 app's byte (1 read, 0 skip). Helper int -2 confirms registration. Positive lengths carry UTF-8 text up to 2 MiB,
 -1 requests ordinary image handling. EOF ends the session. No startup replay.
+
+## Direct LAN binary stream (`lan2`, 2026-12-31)
+
+Backwards-compatible upgrade to the explicit-transfer LAN socket (no relay
+schema changes required). The encrypted offer metadata object adds optional
+`"lan2": 1`. Old receivers ignore it and continue using the v1 ASCII line
+protocol. New receivers connect to the same `host:port` listener and demux by
+the first 4 bytes:
+
+- If the first 4 bytes are `CRL2` (`0x43 0x52 0x4C 0x32`), the socket runs the
+  persistent `lan2` binary encrypted stream.
+- Otherwise, the sender handles the legacy v1 `<cap> <index>\n` single-block
+  request.
+
+Client -> sender handshake (44 bytes, `TCP_NODELAY` enabled):
+
+```
+magic (4B) = "CRL2"
+cap (16B raw, hex-decoded meta.cap)
+start_block (u64 BE)
+block_size (u32 BE; default 524288, sender accepts 65536..=2097152)
+client_nonce (12B random)
+```
+
+Per-connection session key (32 bytes, derived from the existing
+`transfer-v1/<room>` Argon2id key):
+
+```
+session_key = SHA-256(
+    "cliprelay-lan2-v1" || transfer_key_32 || id_16 || from_16 || to_16 ||
+    cap_16 || client_nonce_12
+)
+```
+
+Sender -> client frames (sequential from `start_block` to EOF):
+
+```
+tag (1B): 0x01 = DATA, 0x02 = EOF, 0x03 = ERR
+seq (u64 BE, starts at 0 and increments by 1 per frame)
+ct_len (u32 BE, plaintext length + 16-byte tag)
+ciphertext || tag (ct_len bytes)
+```
+
+Each frame is encrypted with RFC 8439 `ChaCha20-Poly1305`:
+- 12-byte nonce: `[0, 0, 0, 0] || seq_u64_be`.
+- 65-byte AAD: `id_16 || from_16 || to_16 || block_index_u64_be || tag || seq_u64_be`
+  (where `block_index = start_block + seq` for DATA, or `total_blocks` for EOF/ERR).
+
+Once the receiver verifies `EOF`, total byte count and SHA-256, it writes a
+1-byte ACK (`0xAC`) so the sender can exit immediately without waiting for a
+relay poll. While a `lan` transfer is active, the sender replaces per-block
+`status` requests with a low-frequency background lease heartbeat (30 s). Direct
+failure must never fall back silently to public relay.

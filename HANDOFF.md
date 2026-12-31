@@ -1,8 +1,11 @@
 # HANDOFF — 剪贴桥
 
-- **2026-12-31 `v0.3.1 (32)` 双渠道正式发布并回读校验通过**（GitHub Release `v0.3.1` + `https://apps.lioez.top/?app=cliprelay`；Android APK `95b6943d...1af0` 11,667,470 B / macOS Zip `fc364c73...9437` 4,798,050 B 与 `SHA256SUMS.txt` 字节级一致，`main` 基于 `0d2bbe4`）。本机 Mac 已更新并重启至 `v0.3.1 (32)`；V2505A 手机可经应用内「更新公告」直接升级到 `v0.3.1 (32)`。
-- **本次 `v0.3.1` 修复摘要（详见 `docs/COLLAB.md` `S-20261231-1503` / `P-008` / `T-007`）**：
-  1. macOS `crates/cli/src/main.rs`：修复 PixPin/微信/QQ/Safari/浏览器复制图片因 `public.file-url`、`com.apple.flat-rtfd` 或附带文本导致漏同步或误发文字；拦截 Finder `com.apple.icns + public.tiff` 图标与纯文件引用（严守 §18）；保护 Excel/RTF 表格走文字；新增 `changeCount` + 5 轮 settle 防 `clearContents()` 空窗丢复制与闲置重复解码，优先直读 `public.png` 并补 JPEG/WebP 兜底。
-  2. Android：恢复 `ShizukuClipService`/`ClipRelayUsb` 非 `image/*` 本地 URI 兜底并源头过滤自身 `cliprelay-incoming*` 与 `http(s)://`/非图片显式 MIME；移除 `enhancedImage` 3 秒盲丢图；远端写入同步更新 `ClipChangeFilter.lastSeenHash` 修复「图 A→图 B→再图 A」被吞；`writeImage` 改唯一文件名原子落盘（保留 5 份清理）并本地将 `image/webp` 转 PNG；修复无障碍容器点击识别与慢写盘重试、`OverlayReader` 排队与早退清理、`ShizukuSync.tryBind` 10s 超时 `bindGen` 防竞态重试，以及磁贴 `AlreadySynced` 提示。
-- **工作区现状（严禁重置/清理）**：保留未跟踪规划与资源 `docs/temporary-room.md`、`docs/planning/`、`docs/wiki/`、`docs/ui-gallery/`。`software-hub` 本地发布提交（含 `592616d`）待按需推送。
-- **下一步**：按 `docs/planning/roadmap.md` 评估局域网文件提速或 `v0.4.0` 临时房间 + 浏览器互传；未验证边界（Android ↔ Android、真机 PIN 锁屏解锁、USB 增强实机传图、Mac 真 WebP 线上触发）可按需补测。
+- **2026-12-31 `lan2` 文件传输优化已完成 `1/10/100 MiB` + `1 GiB` 真机复测、冷启动加固与异常回归（未提交、未发布、未部署生产中转）**：
+  - 正式发布基线仍为 `v0.3.1 (32)`（`0d2bbe4`），生产中转 `clip.loez.store` 为 `v0.2.13`；X100 Ultra (`V2366HA`) 已装加固预览版 **`0.4.0-beta.2 (34)`**（签名 `c3d2115f`，APK `11,667,482 B` 仅 `+12 B`）；Mac 独立包已编出 `apps/macos/build/剪贴桥.app`（未覆盖 `/Applications/剪贴桥.app`）。
+  - 同 AP Wi-Fi 6 实测中位数（全部 SHA-256 一致，详表见 `docs/planning/transfer-benchmark.md`）：
+    - `100 MiB` Mac → Android：`2.990 → 26.251 MiB/s`（**`8.78×`**，RX `193.52 → 108.68 MB`，CPU `27.65 → 1.83 s`）。
+    - **`1 GiB` Mac → Android**：**`32.615 MiB/s`**（`31.582–33.440`，`31.4 s` 完成，纯数据段 `33.72 MiB/s`，达 LocalSend HTTP `100 MiB` 的 **`85.4%–87.6%`**；手机 PSS `88.5–92.7 MB`、Mac RSS `73.2–77.3 MB` 有界）。
+    - `100 MiB` Android → Mac：`2.783 → 27.735 MiB/s`（**`9.97×`**，warmup `31.023` = LocalSend HTTP 的 `81.3%`，TX `1.002×`，建连 `200 → 1`，CPU `23.20 → 1.84 s`）。
+  - 已通过冷启动复核（0 P0 / 5 P1 修复）、全端门禁 `make verify`（Rust 44 / macOS 41 / Android 70）及真机拒收/中途取消清理/`SIGTERM` 取消/伪造 `CRL2` 抗 DoS；手机测试临时文件已清理。
+- **工作区现状（严禁重置/清理）**：保留未跟踪 `docs/planning/`、`docs/temporary-room.md`、`docs/wiki/`、`docs/ui-gallery/` 及本次 `lan2` 改动。`android/version.properties` 为 `base=0.4.0 / beta=2 / code=34`。
+- **下一步**：待用户决定是否替换 `/Applications/剪贴桥.app` 亲自体验、做 git commit 检查点及正式发布 `v0.4.0`（暂不进入临时房间开发）。

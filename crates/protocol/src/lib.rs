@@ -15,6 +15,8 @@ use chacha20poly1305::{
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+pub mod lan2;
+
 pub const PROTOCOL_VERSION: u8 = 1;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -164,17 +166,14 @@ pub struct Crypto {
 
 impl Crypto {
     pub fn derive(passphrase: &str, room_token: &str) -> Result<Self, CryptoError> {
-        let salt = token_salt(room_token);
-        let mut key = [0u8; 32];
-        // Argon2id, 64 MiB / 3 passes / 1 lane: ~100 ms on a laptop, painful
-        // to brute force offline, paid once per connection.
-        let params =
-            argon2::Params::new(64 * 1024, 3, 1, Some(32)).map_err(|_| CryptoError::Kdf)?;
-        argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params)
-            .hash_password_into(passphrase.as_bytes(), salt.as_bytes(), &mut key)
-            .map_err(|_| CryptoError::Kdf)?;
-        let cipher = XChaCha20Poly1305::new(Key::from_slice(&key));
-        Ok(Self { cipher })
+        let key = derive_key_bytes(passphrase, room_token)?;
+        Ok(Self::from_key_bytes(key))
+    }
+
+    pub fn from_key_bytes(key: [u8; 32]) -> Self {
+        Self {
+            cipher: XChaCha20Poly1305::new(Key::from_slice(&key)),
+        }
     }
 
     pub fn seal(&self, payload: &ClipPayload) -> Result<Blob, CryptoError> {
@@ -206,6 +205,18 @@ impl Crypto {
             .map_err(|_| CryptoError::Open)?;
         serde_json::from_slice(&plain).map_err(|e| CryptoError::Payload(e.to_string()))
     }
+}
+
+pub fn derive_key_bytes(passphrase: &str, room_token: &str) -> Result<[u8; 32], CryptoError> {
+    let salt = token_salt(room_token);
+    let mut key = [0u8; 32];
+    // Argon2id, 64 MiB / 3 passes / 1 lane: ~100 ms on a laptop, painful
+    // to brute force offline, paid once per connection.
+    let params = argon2::Params::new(64 * 1024, 3, 1, Some(32)).map_err(|_| CryptoError::Kdf)?;
+    argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params)
+        .hash_password_into(passphrase.as_bytes(), salt.as_bytes(), &mut key)
+        .map_err(|_| CryptoError::Kdf)?;
+    Ok(key)
 }
 
 pub fn token_salt(token: &str) -> String {

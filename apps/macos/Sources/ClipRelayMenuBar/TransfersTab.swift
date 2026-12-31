@@ -6,8 +6,47 @@ private struct Delivery: Decodable, Identifiable {
     let id, name, device, to: String
     let size: Int64
     let host: String?
+    let lan2: Int?
     let mine: Bool
     var report: Bool { to.isEmpty }
+    var supportsLan2: Bool { lan2 == 1 }
+}
+
+private struct TransferProgressEvent: Decodable {
+    let phase: String
+    let route: String
+    let bytes: Int64
+    let total: Int64
+    let bps: Int64
+    let eta_s: Int64
+    let detail: String
+
+    var routeBadge: String {
+        switch route {
+        case "lan2": return "局域网加密直连"
+        case "lan": return "局域网兼容模式"
+        case "relay": return "公网中转"
+        default: return ""
+        }
+    }
+
+    var speedLabel: String {
+        if bps <= 0 { return "—" }
+        let mib = Double(bps) / (1024.0 * 1024.0)
+        if mib >= 1.0 { return String(format: "%.2f MiB/s", mib) }
+        return String(format: "%.0f KiB/s", Double(bps) / 1024.0)
+    }
+
+    var etaLabel: String {
+        if eta_s <= 0 { return "—" }
+        if eta_s < 60 { return "\(eta_s)秒" }
+        return "\(eta_s / 60)分\(eta_s % 60)秒"
+    }
+
+    var fraction: Double {
+        guard total > 0 else { return 0 }
+        return min(1.0, max(0.0, Double(bytes) / Double(total)))
+    }
 }
 
 struct TransfersTab: View {
@@ -16,6 +55,12 @@ struct TransfersTab: View {
     @State private var selectedMemberId = ""
     @State private var busy = false
     @State private var note = ""
+    @State private var isError = false
+    @State private var progress: TransferProgressEvent?
+    @State private var activeHandle: CLIProgressHandle?
+    @State private var activeRunId: UUID?
+    @State private var cancelledByUser = false
+    @State private var retryAction: (() -> Void)?
     @State private var shareReport = false
     @State private var received: URL?
     @State private var offline = false
@@ -32,23 +77,73 @@ struct TransfersTab: View {
         }
     }
 
-    private func perform(_ args: [String], _ progress: String, destination: URL? = nil) {
+    private func perform(
+        _ args: [String],
+        _ initialNote: String,
+        streamProgress: Bool = false,
+        destination: URL? = nil,
+        allowRetry: Bool = false
+    ) {
         received = nil
+        let runId = UUID()
+        activeRunId = runId
+        cancelledByUser = false
         busy = true
-        note = progress
+        isError = false
+        progress = nil
+        note = initialNote
+        let retryClosure: (() -> Void)? = allowRetry ? {
+            perform(args, initialNote, streamProgress: streamProgress, destination: destination, allowRetry: true)
+        } : nil
+        retryAction = retryClosure
+
         Task {
-            let result = await store.makeCLI(timeout: 7200).run(["room", "transfer"] + args)
+            let cli = store.makeCLI(timeout: 7200)
+            let result: CLIOutcome
+            if streamProgress {
+                result = await cli.runStreaming(["room", "transfer"] + args + ["--progress"], onLine: { jsonLine in
+                    guard let data = jsonLine.data(using: .utf8),
+                          let evt = try? JSONDecoder().decode(TransferProgressEvent.self, from: data) else { return }
+                    Task { @MainActor in
+                        guard activeRunId == runId, busy else { return }
+                        progress = evt
+                        if !evt.detail.isEmpty { note = evt.detail }
+                    }
+                }, onHandle: { handle in
+                    Task { @MainActor in
+                        guard activeRunId == runId, busy else { return }
+                        activeHandle = handle
+                    }
+                })
+            } else {
+                result = await cli.run(["room", "transfer"] + args)
+            }
+            activeRunId = nil
+            activeHandle = nil
             busy = false
             switch result {
             case .success:
-                note = "已完成"
+                retryAction = nil
+                isError = false
+                let via = progress?.routeBadge ?? ""
+                let suffix = via.isEmpty ? "" : "（\(via)）"
+                note = "已完成" + suffix
                 if let destination {
                     received = destination
                     NSWorkspace.shared.activateFileViewerSelecting([destination])
-                    note = "已保存到 " + destination.lastPathComponent
+                    note = "已保存到 \(destination.lastPathComponent)\(suffix)"
                 }
-            case .failure:
-                note = "操作未完成。请检查中转版本、设备连接、保存位置或请求是否过期。直连失败可手动选择中转。"
+            case .failure(let err):
+                isError = true
+                if cancelledByUser {
+                    note = "已取消，可重新发起或重试"
+                } else if case .nonZero(_, let stderr) = err {
+                    let clean = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let lastLine = clean.split(separator: "\n").last.map(String.init) ?? ""
+                    note = lastLine.isEmpty ? "操作未完成。直连失败不会自动切换公网中转。" : lastLine
+                } else {
+                    note = "操作未完成。请检查设备连接、保存位置或请求是否过期。"
+                }
             }
             await refresh()
         }
@@ -59,7 +154,13 @@ struct TransfersTab: View {
         dialog.nameFieldStringValue = (item.name as NSString).lastPathComponent
         dialog.message = "请选择新的文件名，已有文件不会被覆盖。"
         guard dialog.runModal() == .OK, let url = dialog.url else { return }
-        perform(["receive", item.id, route, url.path], "正在接收并校验文件…", destination: url)
+        perform(
+            ["receive", item.id, route, url.path],
+            "正在连接并接收校验…",
+            streamProgress: !item.report,
+            destination: url,
+            allowRetry: !item.report
+        )
     }
 
     private var otherMembers: [RoomMember] {
@@ -76,6 +177,7 @@ struct TransfersTab: View {
                         Label("刷新", systemImage: "arrow.clockwise")
                     }
                     .buttonStyle(RelaySecondaryButtonStyle())
+                    .disabled(busy)
                 }
 
                 RelayCard {
@@ -84,7 +186,7 @@ struct TransfersTab: View {
                             Text("发送原文件")
                                 .font(.headline)
                                 .foregroundStyle(RelayPalette.ink)
-                            Text("选择设备和文件。对方确认后开始传输，请保持此页面打开。")
+                            Text("选择设备和文件。对方确认后开始传输，同网优先加密直连，失败不会自动切换公网中转。")
                                 .font(.callout)
                                 .foregroundStyle(RelayPalette.inkSecondary)
                         }
@@ -120,13 +222,77 @@ struct TransfersTab: View {
                                     guard !targetId.isEmpty else { return }
                                     let dialog = NSOpenPanel()
                                     guard dialog.runModal() == .OK, let url = dialog.url else { return }
-                                    perform(["send", targetId, url.path], "正在校验文件、等待接收或传输…")
+                                    perform(
+                                        ["send", targetId, url.path],
+                                        "正在校验原文件…",
+                                        streamProgress: true,
+                                        allowRetry: true
+                                    )
                                 } label: {
                                     Label("选择文件…", systemImage: "plus.circle")
                                 }
                                 .buttonStyle(RelayPrimaryButtonStyle())
 
                                 Spacer()
+                            }
+                        }
+                    }
+                    .disabled(busy)
+                }
+
+                if busy || !note.isEmpty || received != nil {
+                    RelayCard(padding: 14) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 8) {
+                                if let badge = progress?.routeBadge, !badge.isEmpty {
+                                    let isLan = progress?.route.hasPrefix("lan") == true
+                                    RelayPill(
+                                        text: badge,
+                                        foreground: isLan ? RelayPalette.teal : RelayPalette.amber,
+                                        background: isLan ? RelayPalette.tealSoft : RelayPalette.amberSoft
+                                    )
+                                }
+                                if !note.isEmpty {
+                                    Text(note)
+                                        .font(.callout)
+                                        .foregroundStyle(isError ? RelayPalette.amber : RelayPalette.ink)
+                                        .textSelection(.enabled)
+                                }
+                                Spacer()
+                                if busy, let activeHandle {
+                                    Button("取消") {
+                                        cancelledByUser = true
+                                        activeHandle.cancel()
+                                    }
+                                    .buttonStyle(RelayDestructiveButtonStyle())
+                                } else if isError, let retryAction {
+                                    Button("重试") { retryAction() }
+                                        .buttonStyle(RelaySecondaryButtonStyle())
+                                } else if let received {
+                                    Button {
+                                        let board = NSPasteboard.general
+                                        board.clearContents()
+                                        note = board.writeObjects([received as NSURL]) ? "可在访达中粘贴文件" : "复制失败"
+                                    } label: {
+                                        Label("复制文件", systemImage: "doc.on.doc")
+                                    }
+                                    .buttonStyle(RelaySecondaryButtonStyle())
+                                }
+                            }
+
+                            if busy {
+                                if let progress, progress.total > 0 && progress.phase == "transfer" {
+                                    ProgressView(value: progress.fraction)
+                                    Text(
+                                        "\(ByteCountFormatter.string(fromByteCount: progress.bytes, countStyle: .binary)) / " +
+                                        "\(ByteCountFormatter.string(fromByteCount: progress.total, countStyle: .binary)) · " +
+                                        "\(progress.speedLabel) · 剩余 \(progress.etaLabel)"
+                                    )
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(RelayPalette.inkSecondary)
+                                } else {
+                                    ProgressView().controlSize(.small)
+                                }
                             }
                         }
                     }
@@ -143,6 +309,7 @@ struct TransfersTab: View {
                         Label("共享诊断报告", systemImage: "doc.text")
                     }
                     .buttonStyle(RelaySecondaryButtonStyle())
+                    .disabled(busy)
                 }
                 .padding(.top, 2)
 
@@ -184,16 +351,16 @@ struct TransfersTab: View {
                                             .foregroundStyle(RelayPalette.ink)
                                             .lineLimit(1)
                                         HStack(spacing: 6) {
-                                            Text(ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file))
+                                            Text(ByteCountFormatter.string(fromByteCount: item.size, countStyle: .binary))
                                                 .font(.caption.monospacedDigit())
                                             Text("·")
                                             Text(item.report ? "共享诊断报告 · 来自 \(item.device)" : "来自 \(item.device)")
                                                 .font(.caption)
-                                            if !item.report {
+                                            if !item.report && item.host != nil {
                                                 RelayPill(
-                                                    text: "待接收",
-                                                    foreground: RelayPalette.amber,
-                                                    background: RelayPalette.amberSoft
+                                                    text: item.supportsLan2 ? "加密直连" : "兼容直连",
+                                                    foreground: RelayPalette.teal,
+                                                    background: RelayPalette.tealSoft
                                                 )
                                             }
                                         }
@@ -216,37 +383,14 @@ struct TransfersTab: View {
                                             .buttonStyle(RelayDestructiveButtonStyle())
                                         }
                                     }
+                                    .disabled(busy)
                                 }
                             }
                         }
                     }
                 }
-
-                if busy || !note.isEmpty || received != nil {
-                    HStack(spacing: 10) {
-                        if busy { ProgressView().controlSize(.small) }
-                        if !note.isEmpty {
-                            Text(note)
-                                .font(.callout)
-                                .foregroundStyle(RelayPalette.inkSecondary)
-                        }
-                        Spacer()
-                        if let received {
-                            Button {
-                                let board = NSPasteboard.general
-                                board.clearContents()
-                                note = board.writeObjects([received as NSURL]) ? "可在访达中粘贴文件" : "复制失败"
-                            } label: {
-                                Label("复制文件", systemImage: "doc.on.doc")
-                            }
-                            .buttonStyle(RelaySecondaryButtonStyle())
-                        }
-                    }
-                    .padding(.top, 4)
-                }
             }
             .padding(24)
-            .disabled(busy)
         }
         .alert("向房间成员共享诊断报告？", isPresented: $shareReport) {
             Button("取消", role: .cancel) {}
@@ -263,7 +407,9 @@ struct TransfersTab: View {
             await store.refreshRoomInfo()
             selectedMemberId = otherMembers.first?.id ?? ""
             while !Task.isCancelled {
-                await refresh()
+                if !busy {
+                    await refresh()
+                }
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
             }
         }
