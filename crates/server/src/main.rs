@@ -10,6 +10,7 @@
 
 mod diagnostics;
 mod managed;
+mod temp;
 mod transfers;
 
 use std::{collections::HashMap, net::SocketAddr, sync::Arc, time::Duration};
@@ -59,12 +60,14 @@ impl Room {
 /// Cold rooms (no peers) keep their last value for this long, then are dropped.
 const ROOM_TTL_MS: i64 = 24 * 60 * 60 * 1000;
 const PRUNE_INTERVAL: Duration = Duration::from_secs(10 * 60);
+const TEMP_PRUNE_INTERVAL: Duration = Duration::from_secs(30);
 
 struct App {
     transfers: transfers::Transfers,
     rooms: Mutex<HashMap<String, Room>>,
     managed: managed::Managed,
     diagnostics: diagnostics::Reports,
+    temp: Arc<temp::TempState>,
     max_blob_bytes: usize,
     /// Process start, for the read-only /status card.
     started: std::time::Instant,
@@ -124,6 +127,7 @@ async fn main() {
         diagnostics: diagnostics::Reports::new(journal),
         managed: managed::Managed::load(std::env::var_os("CLIPRELAY_ROOM_STATE").map(Into::into))
             .expect("cannot load room management state"),
+        temp: Arc::new(temp::TempState::from_env(max_blob_bytes)),
         max_blob_bytes,
         started: std::time::Instant::now(),
         last_fanout_ms: std::sync::atomic::AtomicI64::new(0),
@@ -152,6 +156,7 @@ async fn main() {
         .route("/healthz", get(|| async { "ok" }))
         .route("/status", get(status))
         .route("/", get(root))
+        .merge(temp::router())
         .merge(ws_routes)
         .with_state(Arc::clone(&app));
 
@@ -161,11 +166,13 @@ async fn main() {
     tracing::info!(
         %addr,
         max_blob_bytes,
+        temp_mode = app.temp.config.mode.as_str(),
         protocol = PROTOCOL_VERSION,
         "cliprelay server listening"
     );
 
     tokio::spawn(prune_rooms(Arc::clone(&app)));
+    tokio::spawn(prune_temp(Arc::clone(&app)));
     let diagnostics_port = std::env::var("CLIPRELAY_DIAGNOSTICS_PORT")
         .ok()
         .and_then(|value| value.parse::<u16>().ok())
@@ -566,6 +573,18 @@ async fn prune_rooms(app: Arc<App>) {
     }
 }
 
+/// Independent lightweight sweep for volatile v3 temp sessions so expired
+/// unconfirmed slots and handoffs are reclaimed promptly without speeding up
+/// persistent room pruning.
+async fn prune_temp(app: Arc<App>) {
+    let mut ticker = tokio::time::interval(TEMP_PRUNE_INTERVAL);
+    ticker.tick().await;
+    loop {
+        ticker.tick().await;
+        app.temp.prune().await;
+    }
+}
+
 async fn unregister(app: &Arc<App>, room: &str, peer_id: &str) {
     let mut rooms = app.rooms.lock().await;
     if let Some(entry) = rooms.get_mut(room) {
@@ -617,6 +636,10 @@ mod transfer_event_tests {
             rooms: Mutex::new(HashMap::new()),
             managed: managed::Managed::load(None).expect("load managed"),
             diagnostics: diagnostics::Reports::new(None),
+            temp: Arc::new(temp::TempState::new(
+                temp::TempConfig::default(),
+                Arc::new(temp::SystemClock),
+            )),
             max_blob_bytes: DEFAULT_MAX_BLOB_BYTES,
             started: std::time::Instant::now(),
             last_fanout_ms: std::sync::atomic::AtomicI64::new(0),

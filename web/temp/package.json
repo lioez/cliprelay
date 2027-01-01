@@ -1,0 +1,26 @@
+{
+  "name": "cliprelay-temp-web",
+  "private": true,
+  "version": "0.5.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.tests.json",
+    "test:v3": "node --experimental-strip-types tests/v3-validation.test.ts",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "interop": "node --experimental-strip-types tests/interop.ts"
+  },
+  "dependencies": {
+    "@noble/ciphers": "^1.2.1",
+    "@noble/curves": "^1.8.1",
+    "@noble/hashes": "^1.7.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0",
+    "ws": "^8.18.0",
+    "@types/ws": "^8.5.14"
+  }
+}

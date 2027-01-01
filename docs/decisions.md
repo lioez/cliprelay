@@ -171,3 +171,15 @@ Android 无障碍点击分别检查文本和内容描述，去除首尾空白后
 ## 26. 托管房间定向文件事件通知 `transfer_event`（2026-12-31）
 
 第二轮 `100 MiB` Mac → Android 真机分段实测（`0.4.0-beta.4 (36)`，4/4 SHA-256 一致）表明：`offer → 手机弹窗可见` 中位数 `2.032 s`（预热 `5.075 s`）、`点击接受 → 首字节` 中位数 `0.698 s`（`0.196–0.731 s`），两段轮询等待合计已接近传输整份 `100 MiB` 文件本身（`3.121 s`）。因此决定在既有已认证 `/v2/ws` 上新增轻量、定向、无正文的 `transfer_event` 通知帧：① 独立有界 `mpsc` 队列，绝不覆写 `room.latest` 或递增 `room.seq`；② `offer` 仅投递给目标成员 `e.to`，`accepted`/`done` 仅投递给 `e.from`，`rejected`/`cancelled` 投递给双方；③ Mac 常驻 agent 暴露本机控制面 `GET /v1/transfers/events` 长轮询，彻底打通「WS → 菜单栏 & 独立发送 CLI」；④ Android 由 `RelayService` 经 `TransferEvents` 内存流同时唤醒后台通知、`TransferPage` 与 `FileExchange.send()`；⑤ 旧端/旧服务端平滑回退原有轮询，绝不强依赖新服务端。本轮仅完成代码与本机回环隔离验证，不擅自部署生产中转服务端。
+
+## 27. v0.5.0 临时房间与浏览器免安装同步架构（2027-01-01，M1 实施）
+
+为支持学校机房、网吧等公共电脑免安装临时互传，同时不削弱常驻房间安全边界，确定以下架构决策：
+
+1. **完全隔离的独立模块与命名空间**：新增 `crates/server/src/temp.rs` 与 `/v3/temp/*`（HTTP 状态变更仅限 `POST`，独立 WebSocket `GET /v3/temp/ws`）。临时索引、配对申请、会话、连接与队列仅驻留内存，绝不写入 `rooms.json`，绝不触碰 `app.rooms`、`room.seq`、`room.latest`、`app.transfers` 或 `transfer_event`。服务端重启即销毁全部临时会话。
+2. **默认关闭、fail-closed 的建房策略**：`CLIPRELAY_TEMP_MODE` 默认 `off`，非法值回落 `off`。严格区分「匿名等待扫码（`POST /v3/temp/pair`，mode != `off`）」与「建房/批准（`POST /v3/temp/approve` 或 `host_code`）」。`managed_only` 要求有效 v2 成员；`allowlist` 进一步要求命中 `CLIPRELAY_TEMP_ALLOWLIST`（空名单拒绝）；`open` 允许匿名建房但仍强制执行配对确认、双端 `key_confirm` 和限流。v1-only 服务不满足 `managed_only`/`allowlist` 时默认拒绝。
+3. **首帧鉴权与三态分离**：浏览器 WebSocket `/v3/temp/ws` 采用 5 秒首帧鉴权并校验 `Origin`，禁止任何凭据进入 URL 查询参数或日志。严格区分「遮挡（本地 UI）」「锁定（服务端拒绝正文、仅房主可解锁）」「销毁（终态不可逆、清除凭据与队列）」。心跳与状态查询不刷新 `last_activity_at`；断线冻结最长 30 秒且不跨越绝对截止时间、不缓存离线消息、不补发。
+4. **可控时钟与共享出口友好限流**：通过注入 `Clock` trait 支持确定性单元测试覆盖 `quick`/`class`/`custom` 三种预设、锁定、冻结与并发终态竞争。限流按 `pair_id`/`short_code` 失败计数与 IP 滑动窗口分层，避免校园网/网吧共享 NAT 出口因单人输错短码连坐他人。
+5. **跨端密码学方案**：临时会话采用 X25519 临时密钥协商 + HKDF-SHA256 方向隔离密钥与 4 位 SAS 核对码 + XChaCha20-Poly1305 正文加密；服务端不持有私钥与内容密钥，不接触明文。M1 交付纯协议辅助与服务端实现，M2 内嵌 `/t` 前端与 M3 Android 入口待本阶段验收后再启动。
+6. **M1.1 可靠性与边界加固（2027-01-01）**：① 分离只读 `GET/POST /v3/temp/status` 与显式领取 `POST /v3/temp/claim`（`ApprovedHandoff` 仅在内存短时留存 60 秒，访客完成 WS 首帧鉴权或会话终结时立即清除，文档如实披露）；② `key_confirm` 公开 HMAC 标签在 `pending_confirm` 阶段短期缓存并在对端鉴权后补发，防止先连一端确认丢失；③ `pending_confirm` 增加独立 60 秒确认超时（受会话绝对截止约束）；④ `frozen` 须**双端同时重新在线**才恢复原状态，单端反复重连不刷新 `frozen_until`；⑤ 正文与回执帧在出队实际写入 socket 前二次核对会话状态、绝对截止时间与当前 `conn_id`，丢弃失效排队消息且解锁不补发。
+7. **M1.1 最终对齐（2027-01-01，P1–P4 + F/I）**：① 严格固定 `guest_pk`/`host_pk`/`key_confirm` 为无填充 Base64URL（解码精确 32 字节 = 43 字符），`msg` 正文采用独立 `Crypto::seal_with_aad` / `open_with_aad`（AAD = `session_id:role:msg_id`，`msg_id` 在加密前生成），不改动 v1/v2 通用 `Crypto::seal`/`open`；② `TempSession` 增加 `auth_epoch: u64` 授权代次，在锁定、解锁、冻结、恢复、终态时递增，出队时通过共用生产函数 `is_content_delivery_allowed` 阻断「锁前/冻结前入队但解锁/恢复后才出队」的旧正文；③ `key_confirm` 改为双端均确认投递成功（`host_confirm_delivered && guest_confirm_delivered`）才转 `Connected` 并清缓存，入队失败不静默放行；④ `approve_handler`/`pair_handler` 容量检查前主动回收过期对象，并在 `main.rs` 独立每 30 秒执行 `app.temp.prune()`（不影响常驻房间 10 分钟清理周期）。

@@ -1,11 +1,11 @@
 # 项目协作交接文档
-最后更新 2027-01-01 00:36 Asia/Shanghai｜Codex｜main｜30867d1
+最后更新 2027-01-01 18:46 Asia/Shanghai｜Codex｜main
 ## 1. 快速接手
-**当前** 双端文件打开、最近记录、FinderSync 与定向事件已实现。当前 beta.7（39），T1–T6 已有实现和部分真机回归，详见 S-20270101-0008。
-**`v0.3.1 (32)` 已正式双渠道发布并回读校验通过**（GitHub Release `v0.3.1` + `https://apps.lioez.top/?app=cliprelay`；Android APK `95b6943d...1af0` 11,667,470 B / macOS Zip `fc364c73...9437` 4,798,050 B 与 `SHA256SUMS.txt` 字节级一致，`main` 最新 `4ce2447`）。图片剪贴板同步 Bug（含 macOS PixPin 截图复制漏同步及 Android/macOS 8 项根因）已修复并闭环。[临时同步](temporary-room.md)后置；[Wiki 草稿](wiki/FAQ.md)未发布；`software-hub` 本地发布提交待按需推送。
+**当前** v0.4.0（41）已发布。[临时同步](temporary-room.md) M2-A.1 主体已复核，下一步 M2-B。
+**`v0.3.1 (32)` 已正式双渠道发布并回读校验通过**（GitHub Release `v0.3.1` + `https://apps.lioez.top/?app=cliprelay`；Android APK `95b6943d...1af0` 11,667,470 B / macOS Zip `fc364c73...9437` 4,798,050 B 与 `SHA256SUMS.txt` 字节级一致，`main` 当时为 `4ce2447`）。图片剪贴板同步 Bug（含 macOS PixPin 截图复制漏同步及 Android/macOS 8 项根因）已修复并闭环。[Wiki 草稿](wiki/FAQ.md)未发布；`software-hub` 本地发布提交待按需推送。
 **`v0.3.0 (30)` 已正式双渠道发布并校验通过**（GitHub Release `v0.3.0` 与下载站 `https://apps.lioez.top/?app=cliprelay` 字节级一致，见 `e338209`）。已完成中英分离文档（默认中文 `README.md` + 英文 `README.en.md`）、AI Agent 专用部署指南 `docs/AI_DEPLOY.md`（含 VPS Docker、国内服务器本机下载 + `scp`、无域名/无服务器局域网 `ws://` 与免费隧道/容器方案）及 GitHub 仓库说明/Homepage/Topics 更新。
 
-**接下来优先做** [发布前 R1–R5](planning/lan-transfer.md)，完成后按[路线图](planning/roadmap.md)评估发布。
+**接下来优先做** [B0-1 至 B0-8](planning/engineering.md)。确认截止、图片实际校验先通过，再接正式网页。
 
 背景调研与隔离证据见 [调研记录](android-clipboard-research.md)。优先保留现有输入法，不引入闭源 `SecurityPasteView.aar`。
 ## 2. 项目概况
@@ -35,8 +35,23 @@ T-005 ✅已完成并验证 统一敏感内容过滤开关、更新自恢复、`
 T-006 🟡已实现未验证 macOS 客户端 V2 UI 重构与窗口/菜单栏修复（Stitch `3325009482158163125`，方案 B 极简分组菜单 + 暖纸/暗苔 `RelayTheme` + 主窗口 5 页卡片化与搜索筛选复制）：41+5 单测全过（收尾复跑通过）、`AppDelegate` 补齐 `installMainMenu()` 并显式设置 `isVisible = true` 与 `autosaveName = "ClipRelayStatusItem"`，恢复标准原生标题栏与固定宽 `HStack` 侧栏，`TransfersTab` 补充 `Picker` 回退 `Binding`，本机 `autoLightweightMinutes` 设为 `0` 保持菜单栏常驻；已替换 `/Applications/剪贴桥.app`（内嵌新版 `ClipRelayUsb.dex`，`codesign --verify` 通过）并连接现有 Rust 内核。待用户目视确认窗口拖动/顶栏菜单/图标常驻及按需开启「登录时自动启动」。
 T-007 ✅已完成并验证 图片剪贴板同步 Bug 修复（macOS `crates/cli` + Android `ClipboardIO`/`ClipboardWatcher`/`OverlayReader`/`RelayService`/`RelayA11yService`/`ShizukuClipService`/`ShizukuSync`/`ClipRelayUsb`）：完成 PixPin/Finder/Safari/浏览器/Excel 类型矩阵与 `changeCount` settle、Android 非 `image/*` 本地 URI 兜底与自身 URI 源头拦截、去 3 秒盲丢图、远端写入同步更新 `lastSeenHash`、唯一文件名原子落盘与 WebP→PNG 本地兼容转换、无障碍容器点击识别与 Shizuku 绑定超时重试；经冷启动独立复核修正 10 项边界隐患。`make verify` 全端通过；已按用户授权更新 Mac `~/.local/bin/cliprelay` + `/Applications/剪贴桥.app` 并经 `android/install-beta.py` 签名安装 `0.3.1-beta.1 (31)` 至 V2505A，完成双向真实粘贴验收（Android Chrome 与 macOS `NSTextView`），未提交、未发布。
 T-008 🟡已实现未验证 T1–T6 已部分回归，完整异常矩阵未验收。
-T-009 ⬜待办 [发布前 R1–R5 与双向回归](planning/lan-transfer.md)。
+T-009 v0.4.0 已发布，R1–R5 修复已合入，历史未测范围见验收记录。
+T-010 ✅已完成并验证（待阶段验收） [v0.5.0 M1](planning/engineering.md)：v3 协议、决策 §27、`crates/server/src/temp.rs`、9 项集成测试与独立二进制隔离验证通过。未进入 M2，未提交、未部署生产。
+T-011 ✅ 已验证 M1-C/E/G/H 原问题。
+T-012 M1.1 最终复核通过 P4、F 和 I 队列限额。P1–P3 已有实现，待独立端验收。
+T-013 ✅已完成并验证（待阶段验收） v0.5.0 M2-A + M2-A.1（A1–A9）：`make verify-rust` 71 通过 / 1 忽略、`typecheck`（含 `tests`）/`test:v3`/`build` 通过、`interop` 2×8=16/16 全过、浏览器实测 A2/A3/A6/A7 通过。停在 M2-A.1，未进入 M2-B。
 ## 8. 会话记录
+### S-20270101-0120｜v0.5.0 M1 临时会话协议与服务端实现
+2027-01-01 01:28 Asia/Shanghai Antigravity（Gemini Helium） main 1128d12 完成（待用户验收 M1；未提交、未推送、未部署生产，未进入 M2）。
+- 实际改动：`docs/protocol.md`（§11–§17 v3 临时会话协议）、`docs/decisions.md`（§27）、`crates/server/src/temp.rs`、`crates/server/src/temp_tests.rs`、`crates/server/src/main.rs`、`crates/server/Cargo.toml`（仅 dev-dependency `tokio-tungstenite = "0.24"`），以及 `HANDOFF.md`、`docs/temporary-room.md`、`docs/planning/{engineering,roadmap}.md`。
+- 关键实现：`CLIPRELAY_TEMP_MODE` 四模式（默认 `off`、非法值 fail-closed）、匿名等待与建房分离、一次性 `ApprovedHandoff` 防重放、`tp./th./tg.` 作用域隔离、`POST` 状态变更 + `GET /v3/temp/ws`（5 s 首帧鉴权 + `Origin` 同源校验 + 有界队列与慢消费断开）、`Clock` 可控时钟支持 `quick`/`class`/`custom` 三预设与 30 s 冻结保锁、校园网 NAT 友好分层限流。
+- 验证修复：单测捕获 `quick` 预设在 3 min 自动锁定后 5 min `idle_end_ms` 未覆盖 `Locked` 状态的问题，已修为 `Connected | Locked` 均检查 `idle_end_ms`。`cargo fmt --all --check`、`make verify-rust`（Clippy `-D warnings` 零警告，40+1+6+11 = 58 通过 / 1 忽略）、`git diff --check` 全绿；独立本机 `cliprelay-server`（`127.0.0.1:18199`）实测默认 `off`→`503`、`open` 流程零 `rooms.json`、重启销毁（`404`）、日志零凭据泄露。
+- 未验证/待办：真实 X25519/HKDF-SHA256 跨端测试向量、5 s 首帧超时/慢消费者压测/并发审批竞态压测、浏览器与 Android 端到端实测（属 M2–M4）。
+- 下一步：等待用户验收 M1 后再开始 M2（`web/temp/` 内嵌 `/t` 页面）。
+- 01:40 M1.1 追补（同会话更新）：完成 M1-A 至 M1-I 独立核查与修复，新增 `POST /v3/temp/claim` 分离只读 `GET /v3/temp/status`、`ApprovedHandoff` 始终短时留存（60 s，WS 鉴权/终态即擦除并在协议 §12 如实披露）、`key_confirm` 标签缓存补发、`PendingConfirm` 60 s 独立超时、`Frozen` 双端就绪才恢复且不重置 `frozen_until`、出队前二次校验丢弃过期/锁定正文。新增 `ring`（仅 dev-dep）真实 X25519+HKDF-SHA256+HMAC-SHA256+XChaCha20-Poly1305 双端互操作、5 s 首帧超时与慢消费隔离测试。`make verify-rust`（**63 通过 / 1 忽略**）、`m1e`/`m1c` 5× 竞态复跑、`git diff --check` 与独立二进制（`127.0.0.1:18201`）全绿。未进入 M2，未提交、未部署生产。
+- 01:52 M1.1 最终收尾（同会话更新）：完成 P1–P4 与 M1-F/I：① `join_handler` 返回 `pair_expires_at`/`preset`/`duration_ms`/`requested_expires_at`，2×3 共 6 组二维码/短码真实互操作全过；② 严格统一无填充 Base64URL（43 字符）并在 `crates/protocol` 增量添加 `seal_with_aad`/`open_with_aad`/`temp_v3_aad`（不改原 v1/v2 `seal`/`open`）；③ `key_confirm` 增加 `host_tag_delivered`/`guest_tag_delivered` 追踪，队列拒收返 `confirm_delivery_failed`；④ 增加 `auth_epoch` 授权代次与生产共用 `is_content_delivery_allowed`，阻断锁→解锁与冻结→恢复前的旧排队正文；⑤ `approve_handler` 前置 `reclaim_expired_locked` 并独立每 30 s `prune_temp`；⑥ 真实 16 帧队列与字节预算饱和验证通过。`make verify-rust`（**69 通过 / 1 忽略**）、`git diff --check`、5× 复跑（15/15）全绿。停在 M1.1，未进入 M2。
+- 02:07 M2-A 完成（同会话更新）：① 协议 P1–P3 收尾（`docs/protocol.md` §13.3、`valid_b64url_32` 严格规范校验 `pk`/`confirm`/`tag`、`msg.id` 缺失/非法直接返 `bad_id`）；② 新建 `web/temp/` 原生 TS + Vite 工程（`@noble/*`，产物 gzip `11.31 kB`，11 个演示状态、亮/暗/跟随系统、真实本地复制/选中/拖放图片/IME 防误发/切标签遮挡），浏览器实测（1366×768 亮/暗、390×844 窄屏、零外部请求）并修复 6 位码倒计时失焦与窄屏标签竖排折行；③ 独立 Node.js TS（`web/temp/tests/interop.ts`）↔ 隔离 `cliprelay-server` ↔ 独立 Rust 进程（`crates/server/examples/temp_interop_host.rs`）完成 2×3 六组配对及双向文字/PNG 图片/AAD 负例互操作（6/6 全过，零 `rooms.json`）。`make verify-rust && git diff --check` **70 通过 / 1 忽略**。停在 M2-A，未进入 M2-B。
+- 18:40 M2-A.1（A1–A9）完成（同会话更新）：① A1 确认投递绑定精确接收 `conn_id`（`host_tag_delivered_to`/`guest_tag_delivered_to`），`send_text` 成功后才记投递，旧连接迟到写入不推进新连接，`a1_confirm_delivery` 5× 复跑全过；② A2/A6 将 Toast 移至 `#app` 外独立节点，消除整页重绘抹除选区与焦点；③ A3 统一 `resetSessionState()` 清除草稿/短码/选区/灯箱/`objectURL`；④ A4 `shouldShieldView()` 覆盖全敏感状态并置 `<main inert aria-hidden="true">`；⑤ A5 `v3.ts` 补齐 8 MiB/2 MiB 限制、规范编码与运行时 `validateClipPayload` + `v3-validation.test.ts`；⑥ A7 20 条/16 MiB 淘汰 + `清空记录`；⑦ A8 新增 `tsconfig.tests.json` 纳入 `npm run typecheck` 并扩展 `interop.ts` 为 8 组（新增 `30m->90m`、`quick->class`），2 轮共 **16/16 全过**；⑧ `make verify-rust && git diff --check` **71 通过 / 1 忽略**，浏览器实测 A2/A3/A6/A7 全过（`pageshow { persisted: true }` 派发与系统粘贴受沙箱限制留待 M2-B 复核）。停在 M2-A.1，未进入 M2-B。
 ### S-20261219-0209｜插件框架和网络诊断
 2026-12-19 02:09 Asia/Shanghai Codex GPT-6 main 382853c 完成。接手工作区干净。旧采集已停。Android 新增 Plugins、PluginPage、NetworkSession、NetworkProbe、NetSample、签名目录、测试和脚本，修改高级设置、服务与清单。make verify-android 与 assembleRelease 成功。覆盖安装后已验证安装、停止、重激活、数据增长、USB 文字增强 READY。未测本地文件选择器、真实 CSV 导出、物理拔线和长待机。下一步收集反馈。D-001 P-001。
 同会话追加进展 02:22：版本、通知与日志需求。新增 android/version.properties、install-beta.py、PluginLog.kt 和测试，更新 AppUpdates、插件 UI、AGENTS.md 与决策 §23。55 项通过；正式签名 beta.1（24）实机安装成功，--plan 为 beta.2（25）。实测通知栏隐藏后仍采样、日志界面可见记录、USB 增强恢复 READY。日志导出和长期续航未实测。下次安装遵守 §23。
@@ -88,7 +103,8 @@ T-004、T-005。保留现用输入法优先。Shizuku 停在实验客户端授�
 - R1–R5 全部核实为真实边界问题并修复：R1（动态 `ackWaitBudget` `30–180 s` + 超时后查权威 `status["done"]`）；R2（`SaveLocationFailure` + 「另存为 / 换目录」）；R3（`treeUri` + `DocumentsContract.getTreeDocumentId` 依赖检查）；R4（持久化多任务 `pending_done` 队列）；R5（`cleanupDirectOutput -> Boolean` 真实清理提示）。
 - 验证：`make verify` + `git diff --check` 全绿（**169 通过 / 1 忽略**：Rust 49、macOS 41、Android 79，含新增 R1/R3/R4 回归单测）。Mac `/Applications/剪贴桥.app`（`78986`）与 `~/.local/bin/cliprelay`（`78977`）已更新；Android **`0.4.0-beta.8 (40)`** 已安装，`RelayA11yService` 保持绑定。
 - 第四轮 `100 MiB` Mac→`100u` `lan2` 3 轮回归：纯数据中位数 **`34.321 MiB/s`**（最高 `35.533`）、端到端 **`31.803 MiB/s`**、`tap→first_byte` **`0.210 s`**、`offer→sheet` `1.792 s`（含 `0.907 s` `adb screencap`），3/3 `SHA-256 OK`。
-- 下一步：结论为 **B（基本具备发布条件）**，待用户确认后提交并发布 **`v0.4.0 (41)`**，随后进入 **`v0.5.0`** 临时房间开发。
+- 00:54–01:00 **`v0.4.0 (41)` 正式双渠道发布完成**：对齐 `Cargo.toml` / `Cargo.lock` / `android/version.properties` / `build-app.sh` / 中英文 `README` 为 `0.4.0 (41)`，`make verify` + `git diff --check` 全绿；提交 `5eb7345`、`1128d12` 并推送 `main` 与标签 `v0.4.0`；经 `software-hub`（`af37b9c`）发布下载站 `https://apps.lioez.top/?app=cliprelay` 并复用完全同一份 APK（`11,764,907 B`，`7bd167e8...d9e4`）与 Zip（`5,174,185 B`，`7976bca3...d2c`）发布 GitHub Release `https://github.com/lioez/cliprelay/releases/tag/v0.4.0`（共 5 份资产 + 双渠道一致 4 条中文公告）；本机 Mac `/Applications/剪贴桥.app` 与 `~/.local/bin/cliprelay` 已更新至 `0.4.0 (41)`。
+- 下一步：手机端可通过应用内更新公告升级至 `v0.4.0 (41)`；随后可开启 **`v0.5.0`** 临时房间与浏览器免安装同步。
 
 ### S-20261231-0416｜同步演示与 README
 完成本地预览。API 36 只读模拟器，非 root shell，重新构建 debug，启用无障碍、日志、悬浮窗、通知、电池白名单及 USB 增强，关闭后台轮询。Mac 使用独立 CLI 与回环中转。最终版为 Mac 原生连续录屏（33 秒 MP4、22 秒 GIF，从启动器点击剪贴桥，保留光标和触点，结尾核对双方记录，遮挡本地中转地址），已安装的 ~/.local/bin/cliprelay 0.2.15 隔离实例，scrcpy 只读禁剪贴板，两端 Chrome 网页双向复制查找通过，已恢复个人代理，开机计数 1→2 后未打开应用，RelayService 和无障碍已启动，恢复 adb reverse 后 TCP 已连接，USB 进程未恢复。未测重启后双向复制或真机。README 中英文（普通模式支持后台同步，USB 直接监听剪贴板变化，减少静默复制漏同步）、docs/images/sync.gif、deploy.md 与 AI_DEPLOY.md 已调整，make clippy 通过。已推送 main ed61a20，GitHub API 核对 5 个文件哈希一致。未发布新版本。
@@ -114,3 +130,9 @@ T-004、T-005。保留现用输入法优先。Shizuku 停在实验客户端授�
 ### S-20270101-0002｜文件传输审查与规划
 Codex · main 30867d1 · 已整理文件传输、打开方式、路线图及交接。仅文档，未改代码或重测。T1–T6 为静态审查待验证项。
 - 00:36 复核 beta.7 工作区。make verify 通过，Rust 48 通过 1 忽略、Mac 41 通过、Android 单独强制重跑 76 通过。仅更新文档，未重新真机测试。下一步核实 R1–R5，暂未发布。
+- 01:13 同会话转入 v0.5.0 规划。核对 1128d12 与交接，整理临时同步、路线图、Wiki 及 M1 验收。仅文档，未改协议、业务代码或生产环境。
+- 01:29 同会话复查 M1，前次 make verify-rust 58 通过、1 忽略。更新 M1.1 规划与交接，本次仅文档。A–I 尚待逐项复现与验收，暂停 M2。
+- 01:44 复核 M1.1，前次 Rust 门禁 63 通过、1 忽略，m1c 与 m1e 各复跑 5 次通过。仅修订规划与交接，未修改代码或协议。短码、v3 消息格式、确认丢失、锁定后旧队列仍需核实。
+- 01:56 同会话整理 M2-A 交接。上次 make verify 通过，Rust 69 通过 1 忽略，macOS 41 通过，Android 使用缓存，7 个专项用例各复跑 5 轮通过。本次仅更新文档，未实现 M2-A，M2-B 暂停。
+- M2-A 独立复核（Codex，1128d12 工作区）。make verify-rust 70 通过、1 忽略，npm run build 通过，npm run interop 共 6 轮各 6 组通过。P1 正常时序和 P2 服务端已验证，P3 缺入队后断线及替换连接验证。Chromium 复现选中全文失效、已结束后草稿残留、空会话发首条后模拟 pageshow 恢复未遮挡。建议修复复测后再接 M2-B。仅更新本条记录，未改代码。 同会话已将结果写入总览、规划与交接，未变更代码。
+- 同会话复核 M2-A.1。Rust 71 通过 1 忽略，typecheck、test:v3、build、interop 3×8 通过。Chromium 选区与 ⌘C/⌘V、草稿清空、模拟 pageshow 遮挡通过。20 条及 16 MiB 淘汰生效但提示被覆盖，快捷发送后失焦。大文本连续压测未完成。确认写回前缺截止复核，图片仅验声明字段，改批时间断言和文档状态待补。建议先关闭确认超时与图片校验缺口再接真实链路。未改代码。 同会话按用户确认更新 B0 规划并建立本地检查点，保留已有代码原样。

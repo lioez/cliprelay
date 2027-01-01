@@ -19,3 +19,7 @@ serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+
+[dev-dependencies]
+tokio-tungstenite = { version = "0.24", features = ["connect"] }
+ring = "0.17"

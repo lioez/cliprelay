@@ -9,7 +9,7 @@
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use chacha20poly1305::{
-    aead::{Aead, AeadCore, KeyInit, OsRng},
+    aead::{Aead, AeadCore, KeyInit, OsRng, Payload},
     Key, XChaCha20Poly1305, XNonce,
 };
 use serde::{Deserialize, Serialize};
@@ -228,6 +228,57 @@ impl Crypto {
             .map_err(|_| CryptoError::Open)?;
         serde_json::from_slice(&plain).map_err(|e| CryptoError::Payload(e.to_string()))
     }
+
+    /// Formal v3 temporary-session AEAD sealing with explicit AAD binding
+    /// (`session_id:role:msg_id`). Does not alter v1/v2 `seal`.
+    pub fn seal_with_aad(&self, payload: &ClipPayload, aad: &[u8]) -> Result<Blob, CryptoError> {
+        let plain = serde_json::to_vec(payload).map_err(|e| CryptoError::Payload(e.to_string()))?;
+        let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+        let ct = self
+            .cipher
+            .encrypt(
+                &nonce,
+                Payload {
+                    msg: plain.as_ref(),
+                    aad,
+                },
+            )
+            .map_err(|_| CryptoError::Seal)?;
+        Ok(Blob {
+            n: B64.encode(nonce),
+            c: B64.encode(ct),
+        })
+    }
+
+    /// Formal v3 temporary-session AEAD opening with explicit AAD verification.
+    /// Does not alter v1/v2 `open`.
+    pub fn open_with_aad(&self, blob: &Blob, aad: &[u8]) -> Result<ClipPayload, CryptoError> {
+        let nonce = B64
+            .decode(&blob.n)
+            .map_err(|e| CryptoError::Base64(e.to_string()))?;
+        let ct = B64
+            .decode(&blob.c)
+            .map_err(|e| CryptoError::Base64(e.to_string()))?;
+        if nonce.len() != 24 {
+            return Err(CryptoError::Open);
+        }
+        let plain = self
+            .cipher
+            .decrypt(
+                XNonce::from_slice(&nonce),
+                Payload {
+                    msg: ct.as_ref(),
+                    aad,
+                },
+            )
+            .map_err(|_| CryptoError::Open)?;
+        serde_json::from_slice(&plain).map_err(|e| CryptoError::Payload(e.to_string()))
+    }
+}
+
+/// Canonical AAD bytes for v3 temporary-session messages: `session_id:role:msg_id`.
+pub fn temp_v3_aad(session_id: &str, role: &str, msg_id: &str) -> String {
+    format!("{session_id}:{role}:{msg_id}")
 }
 
 pub fn derive_key_bytes(passphrase: &str, room_token: &str) -> Result<[u8; 32], CryptoError> {
@@ -303,5 +354,61 @@ mod tests {
         assert_eq!(a.len(), 24);
         assert_eq!(a, room_id("same-token"));
         assert_ne!(a, room_id("other-token"));
+    }
+
+    #[test]
+    fn v3_aad_binds_session_role_and_msg_id() {
+        let c = Crypto::from_key_bytes([7u8; 32]);
+        let aad = temp_v3_aad(
+            "0123456789abcdef0123456789abcdef",
+            "host",
+            "fedcba9876543210fedcba9876543210",
+        );
+        let blob = c
+            .seal_with_aad(
+                &ClipPayload::Text {
+                    t: "0042 你好\n  🚀".into(),
+                },
+                aad.as_bytes(),
+            )
+            .unwrap();
+        match c.open_with_aad(&blob, aad.as_bytes()).unwrap() {
+            ClipPayload::Text { t } => assert_eq!(t, "0042 你好\n  🚀"),
+            _ => panic!("wrong variant"),
+        }
+        // Any mismatch in session_id, role, or msg_id must fail AEAD open.
+        assert!(c
+            .open_with_aad(
+                &blob,
+                temp_v3_aad(
+                    "0123456789abcdef0123456789abcdef",
+                    "guest",
+                    "fedcba9876543210fedcba9876543210",
+                )
+                .as_bytes()
+            )
+            .is_err());
+        assert!(c
+            .open_with_aad(
+                &blob,
+                temp_v3_aad(
+                    "00000000000000000000000000000000",
+                    "host",
+                    "fedcba9876543210fedcba9876543210",
+                )
+                .as_bytes()
+            )
+            .is_err());
+        assert!(c
+            .open_with_aad(
+                &blob,
+                temp_v3_aad(
+                    "0123456789abcdef0123456789abcdef",
+                    "host",
+                    "11111111111111111111111111111111",
+                )
+                .as_bytes()
+            )
+            .is_err());
     }
 }

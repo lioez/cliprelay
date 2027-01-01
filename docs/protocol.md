@@ -400,3 +400,280 @@ Design constraints:
   types and continue polling. Newer clients still run low-frequency catch-up
   checks on reconnect, screen wake, and slow timers. Disabling file transfer on
   a client stops processing these hints.
+
+---
+
+# ClipRelay temporary session protocol v3 (M1, 2027-01-01)
+
+Status: **M1 implemented (server + protocol helpers + local isolation tests)**.
+Browser UI (`/t`, M2) and Android UI (M3) are not yet implemented.
+
+The v3 temporary session protocol is completely isolated from v1 (`/ws`),
+v2 (`/v2/ws`, `/v2/rooms`), file transfers (`/v2/transfers`), and diagnostics
+(`/v2/diagnostics`). Temporary state lives strictly in server memory: it is
+never persisted to `rooms.json`, never touches `room.latest` or `room.seq`,
+never emits `transfer_event`, and never survives a server restart.
+
+## 11. Server configuration (`CLIPRELAY_TEMP_MODE`)
+
+| Value | Behavior |
+| --- | --- |
+| `off` (default / invalid) | All `/v3/temp/*` endpoints return `503 Service Unavailable`. Invalid values fail closed to `off`. |
+| `managed_only` | Anonymous browsers may register a wait-for-scan pairing request (`POST /v3/temp/pair`). Creating a host short-code slot or approving a pairing requires a valid v2 member credential (`Authorization: Bearer m2.*`). v1-only servers reject approval/creation. |
+| `allowlist` | Same as `managed_only`, plus the v2 room ID, member ID, or `room:member` must appear in `CLIPRELAY_TEMP_ALLOWLIST` (comma-separated). An empty allowlist rejects all approvals/creations. |
+| `open` | Allows anonymous session creation/approval, subject to strict rate limits and resource caps. Even in `open` mode, explicit pairing confirmation and both-end `key_confirm` frames are mandatory before any content frame is relayed. |
+
+Optional resource limits (hard-clamped, memory-only):
+- `CLIPRELAY_TEMP_MAX_SESSIONS` (default `16`)
+- `CLIPRELAY_TEMP_MAX_CONNS` (default `32`)
+- `CLIPRELAY_TEMP_MAX_PENDING_PAIRS` (default `64`)
+- `CLIPRELAY_TEMP_MAX_BUFFER_BYTES` (default `16777216`, 16 MiB global queued frame budget)
+- `CLIPRELAY_TEMP_MAX_DURATION_MS` (default `7200000`, 2 hours; clamped to 8 hours max)
+- `CLIPRELAY_TEMP_ALLOWED_ORIGINS` (optional comma-separated origins; when unset, browser WebSocket upgrades carrying an `Origin` header must match the request `Host`).
+
+## 12. Roles, credentials, and scope
+
+| Role | Token prefix | Scope |
+| --- | --- | --- |
+| Waiting guest | `tp.` (64-hex random) | Only its own `pair_id`: read own pair status, cancel own pair, attach waiting WS. Cannot read other pairs or any session content. |
+| Pending host (short-code slot) | `tp.` (64-hex random) | Only its own `pair_id`: read own slot/pending joins, approve a specific `join_id`, cancel slot. |
+| Session host | `th.` (64-hex random) | Bound to one `session_id`: `status`, `lock`, `unlock`, `extend`, `end`, send/recv over `/v3/temp/ws`. |
+| Session guest | `tg.` (64-hex random) | Bound to one `session_id`: `status`, `lock` (self-lock allowed), `end`, send/recv over `/v3/temp/ws`. **Cannot** call `unlock` or `extend`. |
+
+Credentials MUST be sent in `Authorization: Bearer <token>` (HTTP) or the first
+JSON frame (WebSocket). Credentials in URL query parameters are rejected (`401`).
+The server stores only SHA-256 digests of active `pair_token`, `host_token`,
+and `guest_token` credentials. **Exception (M1-H, bounded in-memory handoff):**
+between `POST /v3/temp/approve` and the guest's first authenticated `/v3/temp/ws`
+connection, the server holds a short-lived `ApprovedHandoff` in memory containing
+the issued `guest_token` (max 60 s, never persisted to disk, never logged). It
+is erased immediately upon guest WS auth, session termination (`ended` /
+`expired` / `confirm_timeout`), handoff expiry, or server restart. The server
+never receives or holds client-side X25519 private keys, HKDF-derived content
+keys, or plaintext.
+
+## 13. Pairing & E2E key confirmation
+
+### 13.1 Cryptography & encoding contract (client-side only)
+
+The relay never receives private keys, shared secrets, content keys, or
+plaintext.
+
+**Canonical field encodings (strict):**
+
+| Field | Format | Length / rule |
+| --- | --- | --- |
+| `pair_id`, `join_id`, `session_id`, `msg.id` | Lowercase hex | Exactly 32 chars (16 random bytes) |
+| `guest_pk`, `host_pk` | **Unpadded Base64URL** (RFC 4648 §5) | Exactly 43 chars (decodes to 32 bytes) |
+| `host_confirm`, `guest_confirm`, `key_confirm.tag` | **Unpadded Base64URL** (RFC 4648 §5) | Exactly 43 chars (decodes to 32 bytes) |
+| `blob.n` | Standard padded Base64 | 32 chars (decodes to 24-byte XChaCha20 nonce) |
+| `blob.c` | Standard padded Base64 | Ciphertext + 16-byte Poly1305 tag |
+| `expires_at`, `confirm_deadline`, `ts` | Unix epoch milliseconds | Integer `i64` (UTC) |
+| `server_origin` | Normalized origin | Scheme lowercase (`https://`), host lowercase, no trailing slash, no path/query |
+| Text payload | UTF-8 JSON inside `blob` | `{"k":"text","t":"..."}` (preserves leading zeros, spaces, tabs, newlines, emoji) |
+| Image payload | UTF-8 JSON inside `blob` | `{"k":"image","mime":"image/png"\|"image/webp"\|"image/jpeg","w":u32,"h":u32,"b64":"<std base64>"}` |
+
+- Ephemeral key exchange: **X25519** (`guest_pk` / `host_pk`, 32 bytes unpadded base64url).
+- Transcript hash:
+  `th = SHA-256("cliprelay-temp-v3-transcript" || lp(server_origin) || lp(pair_id) || lp(host_pk_raw_32) || lp(guest_pk_raw_32) || lp(preset) || expires_at_u64_be)`
+  where `lp(s) = u32_be(len(s)) || s`.
+- Key schedule (HKDF-SHA256 with `ikm = X25519(sk, pk)`, `salt = th`):
+  - `k_h2g = HKDF-Expand(prk, "cliprelay-temp-v3-h2g", 32)` (host -> guest content key)
+  - `k_g2h = HKDF-Expand(prk, "cliprelay-temp-v3-g2h", 32)` (guest -> host content key)
+  - `k_confirm = HKDF-Expand(prk, "cliprelay-temp-v3-confirm", 32)` (key confirmation key)
+  - `sas = u32_be(HKDF-Expand(prk, "cliprelay-temp-v3-sas", 4)) % 10000` (4-digit verification code displayed on both ends)
+- Confirmation tags (unpadded base64url, 43 chars):
+  - `host_confirm = HMAC-SHA256(k_confirm, "host" || th)`
+  - `guest_confirm = HMAC-SHA256(k_confirm, "guest" || th)`
+- Content encryption (**v3 formal message format**, distinct from v1/v2 `Crypto::seal`):
+  - Cipher: **XChaCha20-Poly1305** with directional key (`k_h2g` for host → guest, `k_g2h` for guest → host) and random 24-byte nonce per message.
+  - Message ID: 32-char lowercase hex generated **before** encryption and placed in `msg.id`.
+  - AAD (UTF-8 bytes): `session_id || ":" || role || ":" || msg_id`
+    (e.g. `0123...abcd:host:89ab...ef01`). Any mismatch in `session_id`, sender
+    `role`, or `msg_id` MUST fail AEAD decryption.
+  - Wire frame: `{"v":3,"type":"msg","id":"<msg_id>","blob":{"n":"<std b64 24B>","c":"<std b64 ct+tag>"}}`.
+- **No content before confirmation**: until both peers send `key_confirm`,
+  receive & verify the peer's HMAC tag, AND see `state: "connected"`, clients
+  MUST NOT send or display content frames. Server also rejects `msg` frames
+  before both confirmation tags are delivered.
+
+### 13.2 QR wait-for-scan flow (preferred) & timing table
+
+| Stage | Known by Guest (browser `/t`) | Known by Host (Android / authorized client) | Active deadline |
+| --- | --- | --- | --- |
+| 1. `POST /v3/temp/pair` (`mode: "wait"`) | `server_origin`, `pair_id`, `pair_token`, `guest_pk`, `preset`, `pair_expires_at` | — | `pair_expires_at` (2 min) |
+| 2. Scan QR (public fields only) | Same as above | `server_origin`, `pair_id`, `guest_pk` | `pair_expires_at` (2 min) |
+| 3. `POST /v3/temp/approve` | Waiting on WS or polling `GET /v3/temp/status` | Generates `host_pk`, selects final `preset` + `session_expires_at`, computes `th`, `SAS`, `host_confirm`, receives `session_id` + `host_token` | `confirm_deadline` (60 s, ≤ `session_expires_at`) |
+| 4. `POST /v3/temp/claim` (or WS hint + claim) | Receives `session_id`, `guest_token`, `host_pk`, `host_confirm`, final `preset`, `session_expires_at`; verifies `host_confirm` locally | Same as step 3 | `confirm_deadline` (60 s, ≤ `session_expires_at`) |
+| 5. WS auth + `key_confirm` | Sends `guest_confirm`; waits for `host_confirm` frame + `state: "connected"` | Sends `host_confirm`; waits for `guest_confirm` frame + `state: "connected"` | `session_expires_at` (hard deadline) |
+
+Three deadlines are strictly separated:
+1. **Pair request TTL (`pair_expires_at`)**: 2 min (`wait`) / 5 min (`host_code`).
+2. **Confirmation window (`confirm_deadline`)**: 60 s from approval, capped at `session_expires_at`. Heartbeats and reconnects do NOT extend it.
+3. **Session hard deadline (`session_expires_at`)**: chosen by host at approval (within server max), never extended by heartbeats or guest requests.
+
+1. Guest calls `POST /v3/temp/pair` `{ "mode": "wait", "guest_pk": "...", "device_hint": "...", "preset": "custom" }`.
+   Server returns `{ "pair_id", "pair_token", "expires_at", "ttl_ms": 120000 }`.
+2. Guest renders QR containing ONLY public fields:
+   `{ "v": 3, "server": "<https origin>", "pair_id": "...", "guest_pk": "..." }`.
+   Never includes `pair_token` or any persistent room credential.
+3. Host scans QR, shows server origin, device hint, preset, expiration, and
+   SAS. Host calls `POST /v3/temp/approve` (with v2 bearer when required by
+   `CLIPRELAY_TEMP_MODE`) `{ "pair_id", "host_pk", "host_confirm", "preset", "duration_ms"?, "expires_at"?, "device_hint"? }`.
+4. Server atomically consumes the `pair_id` (preventing duplicate/concurrent
+   approvals and replay), creates the session in `pending_confirm`, stores a
+   short-lived `ApprovedHandoff` (60 s TTL, tied to `pair_token_digest` and
+   `session_id`), optionally pushes a best-effort `pair_approved` hint on the
+   waiting WS, and returns `{ "session_id", "host_token", "state": "pending_confirm", "preset", "expires_at", "confirm_deadline", "idle_shield_ms", "idle_lock_ms", "idle_end_ms" }`.
+5. Guest polls read-only `GET/POST /v3/temp/status` (sees `"state": "approved"`,
+   `"claim_available": true`) and claims the handoff via **`POST /v3/temp/claim`**
+   with `Authorization: Bearer <pair_token>`. `POST /v3/temp/claim` is
+   idempotent for the original `pair_token` holder until the guest authenticates
+   on `/v3/temp/ws` (which immediately erases the handoff), the session ends,
+   or the 60 s claim window expires.
+6. Both connect to `GET /v3/temp/ws`, authenticate with their first frame, and
+   exchange `key_confirm` (server caches the public confirmation tag until
+   `connected` so either side connecting first reliably receives the peer's
+   tag). Once both confirm, state becomes `connected`. Clients MUST verify the
+   peer's HMAC tag before accepting or sending content.
+
+### 13.3 Six-digit short-code flow (backup)
+
+1. Authorized host calls `POST /v3/temp/pair` `{ "mode": "host_code", "host_pk": "...", "device_hint": "...", "preset": "class", "duration_ms"?, "expires_at"? }`.
+   Server returns `{ "pair_id", "pair_token", "short_code": "123456", "expires_at" (pair_expires_at), "pair_expires_at", "ttl_ms": 300000 }`.
+2. Guest enters the 6-digit code and calls `POST /v3/temp/join` `{ "short_code": "123456", "guest_pk": "...", "device_hint": "..." }`.
+   The short code ONLY locates the pending slot (max 3 pending joins per slot).
+   Server returns `{ "pair_id", "join_id", "pair_token", "host_pk", "preset", "duration_ms", "requested_expires_at", "expires_at" (pair_expires_at), "pair_expires_at" }`.
+   Note: `pair_expires_at` is the **pairing slot deadline** (5 min); the final
+   **session deadline** (`session_expires_at`) is returned by `approve` / `claim`.
+3. Host reviews pending joins via `GET/POST /v3/temp/status` (sees `join_id`,
+   `guest_pk`, `device_hint`), selects the final `preset` and `expires_at`
+   (`session_expires_at`), computes `th`, `SAS`, and `host_confirm`, and calls
+   `POST /v3/temp/approve` with `{ "pair_id", "join_id", "pair_token", "host_pk", "host_confirm", "preset", "expires_at" }`.
+4. Guest claims `POST /v3/temp/claim` (same as QR flow), computes `th` and `SAS`
+   from the **exact** final `preset` and `expires_at` returned by `claim`,
+   verifies `host_confirm` in constant time, and displays the SAS **only after
+   all final parameters are received** — before connecting `/v3/temp/ws` and
+   sending `guest_confirm`. If the host changed `preset` or duration before
+   approving, any earlier preview is discarded and recomputed against the final
+   values.
+5. Refreshing a code cancels the old `pair_id` (`replace_pair_id` optional in
+   `POST /v3/temp/pair`), immediately invalidating the old QR and short code.
+
+### 13.4 Error codes & M2 client actions
+
+| Code | HTTP / WS | Retryable? | Recommended client UX |
+| --- | --- | --- | --- |
+| `temp_disabled` | 503 | No | 当前中转未开启临时服务 |
+| `v2_required` / `allowlist_empty` / `not_allowlisted` | 403 | No | 当前账号或房间无临时建房权限 |
+| `pair_expired` | 410 | No (new pair) | 二维码或连接码已过期，请刷新重扫 |
+| `code_not_found` / `invalid_short_code` | 404 / 400 | Yes (check input) | 六位连接码错误或已失效 |
+| `pair_cancelled` | WS / 409 | No (new pair) | 房主拒绝或取消了连接 |
+| `join_limit_reached` | 409 | Later | 该连接码待确认人数已满 |
+| `session_capacity_reached` / `pair_capacity_reached` / `conn_limit_reached` | 503 | Yes (backoff) | 当前服务器容量已满，请稍后再试 |
+| `confirm_timeout` | WS / 410 | No (new pair) | 配对确认已超时，请重新配对 |
+| `confirm_delivery_failed` | WS | Yes (retry before 60 s timeout) | 对端确认队列拥塞，请稍候重试或重新配对 |
+| `frozen` | WS | Auto-reconnect (≤30 s) | 正在等待网络恢复（暂不补发） |
+| `locked` | WS | Wait for host unlock | 当前会话已锁定 |
+| `ended` / `deadline` / `idle_end` | WS / 410 | No (new pair) | 当前会话已结束并清空 |
+| `origin_rejected` | 403 | No | 来源地址不匹配，请从本服务器 `/t` 打开 |
+
+## 14. HTTP endpoints (all state changes are POST-only)
+
+| Method & path | Auth | Purpose |
+| --- | --- | --- |
+| `POST /v3/temp/pair` | none (`wait`) or mode policy (`host_code`) | Create one-time QR pair or host short-code slot |
+| `POST /v3/temp/join` | none (rate-limited) | Attach a guest join request to a short-code slot |
+| `POST /v3/temp/approve` | mode policy (+ `pair_token` for `host_code`) | Atomically approve pair/join, create session in `pending_confirm` + short-lived handoff |
+| `POST /v3/temp/claim` | `pair_token` | Idempotently retrieve `pair_approved` handoff (erased on guest WS auth / session end / 60 s TTL) |
+| `POST /v3/temp/cancel` | `pair_token` | Cancel pending pair/join (idempotent) |
+| `POST /v3/temp/lock` | `host_token` or `guest_token` | Lock active session; blocks content frames |
+| `POST /v3/temp/unlock` | `host_token` only | Unlock locked session |
+| `POST /v3/temp/extend` | `host_token` only | Extend `expires_at` before expiry (clamped to server max) |
+| `POST /v3/temp/end` | `host_token` or `guest_token` | Destroy session and revoke all tokens (idempotent) |
+| `POST /v3/temp/status` / `GET /v3/temp/status` | `Authorization: Bearer <tp.\|th.\|tg.>` | **Strictly read-only** status (never returns `guest_token`, never consumes handoff) |
+| `GET /v3/temp/ws` | First JSON frame (`5 s` timeout) | Dedicated WebSocket for temp pairing and E2E content |
+
+`GET` on any state-mutating route returns `405 Method Not Allowed`.
+
+## 15. Session lifecycle, presets, and state machine
+
+States:
+`waiting` → `pending_confirm` → `connected` ↔ `locked` / `frozen` → `ended` | `expired`.
+
+| Preset | Default duration | `idle_shield_ms` | `idle_lock_ms` | `idle_end_ms` |
+| --- | --- | --- | --- | --- |
+| `quick` | 10 min (`600_000`) | 1 min (`60_000`) | 3 min (`180_000`) | 5 min (`300_000`) |
+| `class` | 90 min (`5_400_000`) | 3 min (`180_000`) | 10 min (`600_000`) | `null` (locks only; hard-ends at `expires_at`) |
+| `custom` (default) | 30 min (`1_800_000`) | 3 min (`180_000`) | `null` (manual only) | 10 min (`600_000`) |
+
+Lifecycle invariants:
+- **Absolute deadline**: `expires_at` is checked on every HTTP call, WS frame,
+  and delivery — never only by a background timer.
+- **Heartbeat ≠ activity**: WS `ping`/`pong` and `status` calls never refresh
+  `last_activity_at`. Only explicit `msg` or `activity` frames from a
+  `connected` peer do.
+- **Locking vs shielding vs destroying**:
+  - Shielding is local-only UI privacy (M2 browser tab blur / idle).
+  - Locking is server-enforced: `msg` frames are rejected; only host `unlock`,
+    host `extend`, `end`, `status`, and keepalive are allowed. Reconnect does
+    not unlock.
+  - Ending/expiring is terminal and irreversible: all tokens and queues are
+    cleared, best-effort `ended`/`expired` is emitted, and sockets are closed.
+- **Short disconnect freeze (both peers required to resume)**: when either peer
+  disconnects from `connected` or `locked`, the session enters `frozen` for at
+  most `30_000 ms` (never past `expires_at`). Content delivery pauses; no
+  offline buffering or replay. **Both** original peers must be connected with
+  their valid tokens to resume the previous state (a single peer reconnecting
+  repeatedly neither resumes the session nor resets `frozen_until`). Exceeding
+  the grace destroys the session.
+- **Pending confirmation timeout**: `pending_confirm` expires independently
+  after `60_000 ms` (capped at `session.expires_at`), clearing any unclaimed
+  handoff, revoking tokens, and freeing the session slot. Heartbeats do not
+  extend it.
+- **Delivery-time re-check**: before writing any queued content frame (`msg` or
+  `ack`) from a peer's outbound channel to the socket, the server re-verifies
+  that the session is `connected`, not expired, and that the socket's `conn_id`
+  is still current. Stale frames are discarded silently (never replayed after
+  unlock). Already-transmitted bytes cannot be recalled by the server, so M2
+  clients must still apply local tab-blur shielding and deadline screen-wipe.
+- **Terminal dominance**: concurrent `approve`, `extend`, `unlock`, `msg`, or
+  reconnect operations cannot transition out of `ended` or `expired`.
+
+## 16. WebSocket frames (`/v3/temp/ws`)
+
+All frames are UTF-8 JSON with `"v": 3` (max wire frame size matches
+`max_blob_bytes + 64 KiB`, default `8 MiB + 64 KiB`).
+
+Client -> Server:
+- `{"v":3,"type":"auth","role":"host"|"guest","session_id":"...","token":"th....|tg...."}` (must arrive within 5 s)
+- `{"v":3,"type":"auth","role":"pair","pair_id":"...","token":"tp...."}` (waiting socket for `pair_approved` / `pair_expired` / `pair_cancelled`)
+- `{"v":3,"type":"key_confirm","tag":"<base64url hmac>"}`
+- `{"v":3,"type":"msg","id":"<32-hex>","blob":{"n":"...","c":"..."}}` (online-only relay, max `8 MiB` sealed blob)
+- `{"v":3,"type":"ack","id":"<32-hex>"}` (delivery receipt forwarded to sender)
+- `{"v":3,"type":"activity"}` (explicit user interaction hint; ignored when locked/frozen)
+- `{"v":3,"type":"ping"}` (does NOT refresh `last_activity_at`)
+
+Server -> Client:
+- `{"v":3,"type":"authed","state":"...","session_id":"...","expires_at":...,"preset":"...","idle_shield_ms":...,"idle_lock_ms":...,"idle_end_ms":...,"remaining_ms":...}`
+- `{"v":3,"type":"pair_approved","pair_id":"...","session_id":"...","guest_token":"...","host_pk":"...","host_confirm":"...","expires_at":...,"preset":"..."}`
+- `{"v":3,"type":"key_confirm","from":"host"|"guest","tag":"..."}`
+- `{"v":3,"type":"msg","id":"...","from":"host"|"guest","ts":...,"blob":{"n":"...","c":"..."}}`
+- `{"v":3,"type":"ack","id":"...","from":"host"|"guest"}`
+- `{"v":3,"type":"state","state":"connected"|"locked"|"frozen"|"ended"|"expired","reason":"...","expires_at":...,"remaining_ms":...}`
+- `{"v":3,"type":"pong"}`
+- `{"v":3,"type":"error","code":"...","error":"..."}`
+
+## 17. Rate limiting & backpressure
+
+- Per-`pair_id` / `short_code`: 5 failed join lookups invalidate the short code
+  without penalizing other users behind the same school/lab NAT IP.
+- Per-IP: sliding 60 s window with generous request budget (120 req/min general,
+  15 failed short-code lookups/min before a brief 30 s cooldown).
+- Global limits: `max_sessions`, `max_conns`, `max_pending_pairs`, and
+  `max_buffer_bytes` (tracked atomically across queued outbound frames).
+- Slow consumers: each WS peer uses a bounded `mpsc` queue (16 frames). If a
+  peer falls behind and the queue overflows, the slow peer is dropped cleanly
+  without stalling other sessions or persistent `/ws` / `/v2/ws` rooms.
+- Logging: tokens, `pair_token`, `host_token`, `guest_token`, `short_code`,
+  `host_confirm`, `tag`, and ciphertext `blob` payloads MUST NEVER be logged.
