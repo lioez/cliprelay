@@ -426,6 +426,21 @@ private fun ClipRelayRoot(openFiles: Boolean) {
                     page = "home"
                 })
             "files" -> if (files) TransferPage(null) { page = "home" } else LaunchedEffect(Unit) { page = "home" }
+            "temp" -> {
+                val cfgOrigin = currentConfig.server
+                    .replaceFirst("wss://", "https://")
+                    .replaceFirst("ws://", "http://")
+                    .let { runCatching { TempProtocol.normalizeOrigin(it) }.getOrNull() }
+                val cfgBearer = if (currentConfig.managedRoomId != null && currentConfig.token.startsWith("m2.")) {
+                    currentConfig.token
+                } else null
+                TempSyncDialogContent(
+                    configuredServer = cfgOrigin,
+                    configuredV2Bearer = cfgBearer,
+                    deviceName = currentConfig.device.ifBlank { Build.MODEL },
+                    onDismiss = { page = "home" },
+                )
+            }
             "plugins" -> PluginPage(back = { page = "home" })
             "plugin_detail" -> PluginPage(
                 back = {
@@ -598,7 +613,6 @@ private fun HomePage(
                         } else {
                             StatusCard(state, running, config, onSync, onStart)
                             QuickActionGrid(config, state.status, files, healthReport, hint, onNavigate)
-                            FirstSyncGuide()
                         }
                     }
                     "记录" -> RecentSyncCard(state.recent)
@@ -696,6 +710,14 @@ private fun QuickActionGrid(
                 modifier = Modifier.weight(1f)
             )
         }
+        Spacer(Modifier.height(10.dp))
+        QuickActionTile(
+            title = "临时互传",
+            status = "扫码 / 短码连接浏览器（隔离）",
+            icon = { tint -> LinearQrIcon(tint) },
+            onClick = { onNavigate("temp") },
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 
@@ -728,43 +750,6 @@ private fun RoomShortcuts(config: AppConfig, status: ConnStatus, navigate: (Stri
     if (admin == true) {
         SettingsDivider()
         NavRow("邀请设备", "生成一次性二维码") { navigate("invite") }
-    }
-}
-
-@Composable
-private fun FirstSyncGuide() {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    TonalSection {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { expanded = !expanded }
-                .heightIn(min = 52.dp)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                "连接后试一试",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f)
-            )
-            Text(
-                if (expanded) "收起" else "展开",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
-        }
-        AnimatedVisibility(expanded) {
-            Column(
-                Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                HairlineDivider(0.dp)
-                Text("1. 电脑复制一句话，在手机便签长按粘贴。", style = MaterialTheme.typography.bodyMedium)
-                Text("2. 手机复制另一句话，点「立即同步」，再到电脑粘贴。", style = MaterialTheme.typography.bodyMedium)
-            }
-        }
     }
 }
 

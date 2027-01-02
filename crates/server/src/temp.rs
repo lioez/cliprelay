@@ -724,6 +724,9 @@ fn mark_confirm_delivered(
     now: i64,
     buffer_bytes: &AtomicUsize,
 ) -> bool {
+    // B0-1: Always re-evaluate absolute deadline, 60 s confirm window, and
+    // terminal states under lock using the latest timestamp before advancing.
+    session.evaluate_clock(now, buffer_bytes);
     if session.state != SessionState::PendingConfirm {
         return false;
     }
@@ -2708,21 +2711,47 @@ async fn handle_temp_socket(socket: WebSocket, app: Arc<App>) {
         return;
     }
     if let Some(tag_msg) = pending_peer_confirm {
-        if send_text(&mut sink, &tag_msg).await.is_err() {
-            on_session_disconnect(&app, &session_id, expected_role, &conn_id).await;
-            return;
-        }
-        // A1: Record delivery ONLY if this exact conn_id is still active.
-        let now = app.temp.clock.now_ms();
-        let mut inner = app.temp.inner.lock().await;
-        if let Some(session) = inner.sessions.get_mut(&session_id) {
-            mark_confirm_delivered(
-                session,
-                expected_role.peer(),
-                &conn_id,
-                now,
-                &app.temp.buffer_bytes,
-            );
+        // B0-1: Re-check deadline and socket ownership right before writing the
+        // cached peer confirmation tag (authed_msg send may have blocked).
+        let still_pending = {
+            let now = app.temp.clock.now_ms();
+            let mut inner = app.temp.inner.lock().await;
+            if let Some(session) = inner.sessions.get_mut(&session_id) {
+                session.evaluate_clock(now, &app.temp.buffer_bytes);
+                if session.state.is_terminal() {
+                    inner.handoffs.retain(|_, h| h.session_id != session_id);
+                    false
+                } else {
+                    session.state == SessionState::PendingConfirm
+                        && session
+                            .peer_handle(expected_role)
+                            .is_some_and(|h| h.conn_id == conn_id)
+                }
+            } else {
+                false
+            }
+        };
+        if still_pending {
+            if send_text(&mut sink, &tag_msg).await.is_err() {
+                on_session_disconnect(&app, &session_id, expected_role, &conn_id).await;
+                return;
+            }
+            // A1 + B0-1: Re-acquire latest clock and confirm ownership/deadlines
+            // under lock before marking delivered.
+            let now = app.temp.clock.now_ms();
+            let mut inner = app.temp.inner.lock().await;
+            if let Some(session) = inner.sessions.get_mut(&session_id) {
+                mark_confirm_delivered(
+                    session,
+                    expected_role.peer(),
+                    &conn_id,
+                    now,
+                    &app.temp.buffer_bytes,
+                );
+                if session.state.is_terminal() {
+                    inner.handoffs.retain(|_, h| h.session_id != session_id);
+                }
+            }
         }
     }
 
@@ -2763,6 +2792,31 @@ async fn handle_temp_socket(socket: WebSocket, app: Arc<App>) {
                         continue;
                     }
                 }
+                // B0-1: Re-verify deadline, PendingConfirm state, and socket ownership
+                // before writing a queued key_confirm frame.
+                if frame.confirm_from.is_some() {
+                    let allowed = {
+                        let now = app.temp.clock.now_ms();
+                        let mut inner = app.temp.inner.lock().await;
+                        if let Some(session) = inner.sessions.get_mut(&session_id) {
+                            session.evaluate_clock(now, &app.temp.buffer_bytes);
+                            if session.state.is_terminal() {
+                                inner.handoffs.retain(|_, h| h.session_id != session_id);
+                                false
+                            } else {
+                                session.state == SessionState::PendingConfirm
+                                    && session
+                                        .peer_handle(expected_role)
+                                        .is_some_and(|h| h.conn_id == conn_id)
+                            }
+                        } else {
+                            false
+                        }
+                    };
+                    if !allowed {
+                        continue;
+                    }
+                }
                 if send_text(&mut sink, &frame.text).await.is_err() {
                     break;
                 }
@@ -2777,6 +2831,9 @@ async fn handle_temp_socket(socket: WebSocket, app: Arc<App>) {
                             now,
                             &app.temp.buffer_bytes,
                         );
+                        if session.state.is_terminal() {
+                            inner.handoffs.retain(|_, h| h.session_id != session_id);
+                        }
                     }
                 }
                 if frame.close_after {

@@ -253,6 +253,10 @@ class ClipboardWatcher(
             if (isOwn) LogBus.log("忽略自己写入的回声（" + source + "）")
             return
         }
+        if (TempClipGuard.isSuppressed(snapshot.hash)) {
+            LogBus.log("已隔离临时房间复制内容，不转发至常驻房间（来源=" + source + "）")
+            return
+        }
         LogBus.log("检测到新内容（来源=" + source + "）：" + describe(snapshot))
         onLocalChange(snapshot, source)
     }

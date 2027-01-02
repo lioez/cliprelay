@@ -1,12 +1,25 @@
 # HANDOFF — 剪贴桥
 
-- **v0.5.0 M2-A.1 主体完成，下一步 M2-B 前置，正式网页尚未联网。**
-  - **正式发布基线**：`v0.4.0 (41)`（`main` → `1128d12`，tag `v0.4.0` 已推送）。
-  - **检查点范围**
-    - 协议与服务端：`docs/protocol.md`（明确 `confirm_delivery_failed` 重试语义）、`crates/server/src/temp.rs`（A1：确认投递绑定精确接收 `conn_id`，`send_text` 成功后才标记，替换连接即清除旧回执）、`crates/server/src/temp_tests.rs`（新增 `a1_confirm_delivery_bound_to_conn_id_and_ignores_stale_write`）。
-    - 前端与协议校验：`web/temp/src/protocol/v3.ts`（A5：密文 8 MiB / 明文 2 MiB / 规范编码 / 运行时 `validateClipPayload` / 图片尺寸像素预算）、`web/temp/src/main.ts`（A2/A6 独立 Toast 节点不重建 `#app`、A3 `resetSessionState()`、A4 `shouldShieldView()` + `inert`、A7 20 条 / 16 MiB 上限淘汰与 `清空记录`）。
-    - 跨语言测试：`web/temp/tsconfig.tests.json`、`web/temp/tests/v3-validation.test.ts`、`web/temp/tests/interop.ts` + `crates/server/examples/temp_interop_host.rs`（A8 新增 `30m -> 90m` 与 `quick -> class` 房主改批覆盖，共 8 组）。
-  - **已验证**：`make verify-rust && git diff --check`（**71 通过 / 0 失败 / 1 忽略**，`server` 23 项含 21 项 temp 测试）、`a1_confirm_delivery` **5× 复跑全过**、`npm run typecheck`（含 `src` + `tests`）、`npm run test:v3`、`npm run build`（`73 ms`）、`npm run interop` **2 轮共 16/16 全过**；浏览器实测 A2（选区保持）、A3（草稿清零）、A6（Toast 不失焦）、A7（20/20 淘汰 `msg-1`）、零控制台错误与零外部请求。
-  - **范围**　仅本地检查点，不含 UI 图集和独立文件传输草稿。不改版本号、签名、生产中转或远端。
-  - **独立复核**　Rust 71 通过 1 忽略，互操作 3×8 通过。Chromium 选区和 ⌘C/⌘V、草稿清理与模拟 pageshow 遮挡通过，真实缓存恢复未测。
-  - **下一步**　执行 [B0-1 至 B0-8](docs/planning/engineering.md)。确认截止与图片实际校验通过后接入 /t，双浏览器隔离联调后停止。不部署、不发布。
+- **v0.5.0 (58) 正式发布收口（M1–M3 临时房间与浏览器免安装同步 + 双端极简 UI）。**
+  - **正式发布基线**：`v0.5.0 (58)`（本提交打标 `v0.5.0` 并推送 `origin/main`；服务端已升级至 `0.5.0`）。
+  - **本轮最终验证（全绿）**
+    - `make verify`：Rust **72 通过 / 1 忽略**（fmt + clippy `-D warnings` + test）、macOS **41/41**、Android `testDebugUnitTest` 通过。
+    - `cd web/temp && npm run interop`：**10/10**（`ALL_10_INDEPENDENT_TS_RUST_INTEROP_CASES_PASSED`）。
+    - `cd web/temp && npm run test:browser`：**ALL_M2C_DUAL_BROWSER_TESTS_PASSED**（重启失活 `1.86 s`、零外链、零控制台错误）。
+    - `git diff --check` 无空白异常；已停止本地 `18250` 预览进程，已清理 `/tmp/cliprelay-live-qa` 与 `adb reverse tcp:18250`。
+  - **真机安装**：已签名安装 **`0.5.0-beta.16 (57)`** 至 **`V2366HA`（Android 17）**，`RelayA11yService` 已确认保持开启（安装脚本提示更新后按需恢复 USB 增强与网络诊断）。
+  - **本轮 UI 与体验改动（均已实机截图确认）**
+    - **Web `/t`**（`web/temp/src/{main.ts,session.ts,style.css}`）：
+      - 顶栏统一为官方 `#036A71` 图标 + **「剪贴桥 · 临时互传」**。
+      - 未连接页极简重设计：左侧二维码卡片加 **「手机扫一扫」**（修复窄屏复用 `.brand-sub` 被隐藏，改独立 `.qr-hint`）；右侧 **「输入连接码」** 加 **「不便扫码的设备，可输入六位码」** 与柔和占位符 **`例如 004291`**；中间加响应式 **「或者」** 分隔线（桌面竖线 / 窄屏横线）。
+      - `发起选项` 移除 `会话预设` 与原生黑框 `<select>`，保留胶囊式 `有效时长`（`10–120 分钟`）与圆角 `指定截止时间`。
+      - 修复 `waiting_qr` 与 `host_code_waiting` 轮询整页重绘闪烁，以及共享 `setInterval` 丢掉 **`有效期 `** 前缀导致「有效期有时无」问题（实测 3 秒 7/7 采样稳定）。
+    - **Android**（`TempSyncPage.kt`、`QrScannerActivity.kt`、`MainActivity.kt`）：
+      - `TempSyncPage.kt` 跟随软件 **「外观与主题」** `MaterialTheme.colorScheme` 与自定义字体；左上角 `relay_mark` 设 `tint = Color.Unspecified` 保留官方深青 `#036A71` 原色。
+      - 去掉右上角「关闭」，接入 `BackHandler` 走系统返回键退出并清理会话；放大 **「扫一扫连接电脑」** 按钮（`66dp` / `17sp`）；连接方式间均加 **`──── 或者 ────`**；占位符改为淡灰 **`例如 004291`**。
+      - 时长选择改为苹果闹钟式双列循环滚轮（`0–12` 小时、`00–59` 分钟均首尾循环，3 行紧凑 `96dp` 高，带 `CLOCK_TICK` 震动与吸附）。
+      - **注**：服务端 `crates/server/src/temp.rs` 当前仍维持默认 `2h` / 硬上限 `8h`；正式服 `https://clip.loez.store/v3/temp/status` 返回 `404`（未部署 v0.5.0）。
+      - `QrScannerActivity.kt` 极简重做：仅保留「返回 / 扫一扫 / 相册」、扫描框、点按对焦与单次识别震动，移除手电筒、缩放按钮、双指/双击缩放与自动放大。
+      - `MainActivity.kt` 移除首页底部的 **`FirstSyncGuide`（「连接后试一试」）**。
+  - **未验证（待 M4 / 部署前）**：真实 Safari / Firefox / HTTPS-WSS / 反代与 bfcache、真机 USB/Shizuku 增强下临时复制隔离复测、服务端是否放开 12h 上限。
+  - **下一步**：建议先做一次 `git commit` 检查点；等待独立复核 M3 后决定是否部署中转并进入 M4 发布准备。

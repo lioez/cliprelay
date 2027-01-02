@@ -167,6 +167,25 @@ object ClipCrypto {
         return openAead12(subkey(key, nonce), ietfNonce(nonce), null, ciphertext)
     }
 
+    /** Additive v3 helper: XChaCha20-Poly1305 with explicit AAD (leaves v1/v2 untouched). */
+    fun sealWithAad(
+        key: ByteArray,
+        plaintext: ByteArray,
+        aad: ByteArray,
+        nonce: ByteArray = randomNonce(),
+    ): Blob {
+        require(nonce.size == NONCE_BYTES) { "nonce must be 24 bytes" }
+        return Blob(b64(nonce), b64(sealAead12(subkey(key, nonce), ietfNonce(nonce), aad, plaintext)))
+    }
+
+    /** Additive v3 helper: XChaCha20-Poly1305 open with explicit AAD. */
+    fun openWithAad(key: ByteArray, blob: Blob, aad: ByteArray): ByteArray? {
+        val nonce = unb64(blob.n) ?: return null
+        val ciphertext = unb64(blob.c) ?: return null
+        if (nonce.size != NONCE_BYTES || ciphertext.size < 16) return null
+        return openAead12(subkey(key, nonce), ietfNonce(nonce), aad, ciphertext)
+    }
+
     private fun subkey(key: ByteArray, nonce: ByteArray): ByteArray {
         require(key.size == KEY_BYTES) { "key must be 32 bytes" }
         require(nonce.size == NONCE_BYTES) { "nonce must be 24 bytes" }

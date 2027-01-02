@@ -1,8 +1,16 @@
 # syntax=docker/dockerfile:1.7
+FROM node:22-alpine AS web
+WORKDIR /src/web/temp
+COPY web/temp/package.json web/temp/package-lock.json ./
+RUN npm ci
+COPY web/temp ./
+RUN npm run build
+
 FROM rust:1-slim AS build
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
+COPY --from=web /src/web/temp/dist ./web/temp/dist
 RUN cargo build --locked --release -p cliprelay-server
 
 FROM debian:bookworm-slim

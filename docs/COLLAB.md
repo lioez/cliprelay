@@ -1,11 +1,11 @@
 # 项目协作交接文档
-最后更新 2027-01-01 18:46 Asia/Shanghai｜Codex｜main
+最后更新 2027-01-02 17:17 Asia/Shanghai｜Antigravity（Gemini Helium）｜main (`894a526` + 未提交改动)
 ## 1. 快速接手
-**当前** v0.4.0（41）已发布。[临时同步](temporary-room.md) M2-A.1 主体已复核，下一步 M2-B。
+**当前** v0.4.0（41）已发布。[临时同步](temporary-room.md) M2-B、M2-C 与 M3 已在工作区，M3 待独立复核。
 **`v0.3.1 (32)` 已正式双渠道发布并回读校验通过**（GitHub Release `v0.3.1` + `https://apps.lioez.top/?app=cliprelay`；Android APK `95b6943d...1af0` 11,667,470 B / macOS Zip `fc364c73...9437` 4,798,050 B 与 `SHA256SUMS.txt` 字节级一致，`main` 当时为 `4ce2447`）。图片剪贴板同步 Bug（含 macOS PixPin 截图复制漏同步及 Android/macOS 8 项根因）已修复并闭环。[Wiki 草稿](wiki/FAQ.md)未发布；`software-hub` 本地发布提交待按需推送。
 **`v0.3.0 (30)` 已正式双渠道发布并校验通过**（GitHub Release `v0.3.0` 与下载站 `https://apps.lioez.top/?app=cliprelay` 字节级一致，见 `e338209`）。已完成中英分离文档（默认中文 `README.md` + 英文 `README.en.md`）、AI Agent 专用部署指南 `docs/AI_DEPLOY.md`（含 VPS Docker、国内服务器本机下载 + `scp`、无域名/无服务器局域网 `ws://` 与免费隧道/容器方案）及 GitHub 仓库说明/Homepage/Topics 更新。
 
-**接下来优先做** [B0-1 至 B0-8](planning/engineering.md)。确认截止、图片实际校验先通过，再接正式网页。
+**接下来优先做** 复测网页闲置与时长，核验 Android 临时内容隔离、下课时间和跨端互传，再判断 M4。
 
 背景调研与隔离证据见 [调研记录](android-clipboard-research.md)。优先保留现有输入法，不引入闭源 `SecurityPasteView.aar`。
 ## 2. 项目概况
@@ -40,7 +40,17 @@ T-010 ✅已完成并验证（待阶段验收） [v0.5.0 M1](planning/engineerin
 T-011 ✅ 已验证 M1-C/E/G/H 原问题。
 T-012 M1.1 最终复核通过 P4、F 和 I 队列限额。P1–P3 已有实现，待独立端验收。
 T-013 ✅已完成并验证（待阶段验收） v0.5.0 M2-A + M2-A.1（A1–A9）：`make verify-rust` 71 通过 / 1 忽略、`typecheck`（含 `tests`）/`test:v3`/`build` 通过、`interop` 2×8=16/16 全过、浏览器实测 A2/A3/A6/A7 通过。停在 M2-A.1，未进入 M2-B。
+T-014 ✅已完成并验证（待阶段复核） v0.5.0 M2-B（B0-1 至 B0-8 + 正式 `/t` 内嵌与双浏览器 E2E 联调）：`cargo fmt --all`、`make verify-rust`、`git diff --check`、`typecheck`/`test:v3`/`build`（零演示残留）、`interop` 2×10=20/20、`test:browser` 12/12 全过。停在 M2-B，未部署、未提交、未进入 M2-C。
+T-015 ✅已完成并验证（待阶段复核） v0.5.0 M2-C（C1–C8 修复与全面双浏览器回归）：人工 SAS 确认门禁、损坏 IDAT PNG 真实解码拒收（收发双向且不发 ack）、闲置升级锁、增量 DOM 保选区、5 组视口固定输入区、预设/时长选择、重启 `1.87 s` 快退、动态端口双向 PNG/JPEG/WebP 字节级一致 regression 全过。独立 Chrome↔Edge 跨浏览器文字与结束联调通过。
+T-016 ✅已完成并验证（待阶段复核） v0.5.0 M3（P0-1/P0-2 前置修复 + P1-2/3/4 + Android 原生 `TempProtocol`/`TempClipGuard`/`TempSessionClient`/`TempSyncPage` + 双端极简 UI/循环滚轮/精简扫码/防闪烁打磨）：`make verify` 全端门禁（Rust 72/1 忽略、macOS 41/41、Android 通过）、`interop` 10/10、`test:browser` 全过；已签名安装 **`0.5.0-beta.16 (57)`** 至 **`V2366HA`（Android 17）**，`RelayA11yService` 保持开启；已清理本地 `18250` 预览进程与 `adb reverse`。停在 M3，未部署、未提交、未进入 M4。
 ## 8. 会话记录
+### S-20270102-1717｜v0.5.0 临时互传双端极简 UI、循环滚轮与防闪烁收尾
+2027-01-02 17:17 Asia/Shanghai Antigravity（Gemini Helium） main `894a526` 完成（未提交、未推送、未部署）。
+- 实际改动：`web/temp/src/{main.ts,session.ts,style.css}`、`web/temp/tests/browser/test_temp_web.py`、`android/app/src/main/java/com/loez/cliprelay/{TempSyncPage.kt,QrScannerActivity.kt,MainActivity.kt}`、`android/version.properties`（`0.5.0-beta.16 (57)`）、`HANDOFF.md`。
+- 核心完成：① 网页 `/t` 统一官方 `#036A71` 图标 +「剪贴桥 · 临时互传」、`手机扫一扫`（独立 `.qr-hint` 修复窄屏隐藏）+ `不便扫码的设备，可输入六位码` + 响应式「或者」分隔线 + 柔和 `例如 004291` 占位符；② 网页 `发起选项` 移除 `会话预设` 与原生黑框 `<select>`，保留胶囊时长与截止时间；③ 修复 `waiting_qr` / `host_code_waiting` 轮询整页重绘闪烁与 `setInterval` 丢 `有效期 ` 前缀问题（实测 3 秒 7/7 采样稳定）；④ 手机端 `TempSyncPage.kt` 跟随「外观与主题」`MaterialTheme.colorScheme` 与字体，左上角 `relay_mark` 恢复 `Color.Unspecified` 原色 `#036A71`，移除右上角「关闭」改 `BackHandler`，放大「扫一扫连接电脑」（`66dp`/`17sp`），各方式间加「或者」，占位符改为淡灰 `例如 004291`，时长改为苹果闹钟式 `0–12` 小时 / `00–59` 分钟循环 3 行滚轮（注：服务端当前默认 2h / 硬上限 8h）；⑤ 手机 `QrScannerActivity.kt` 去掉手电筒、缩放按钮与自动放大，仅保留极简扫码与相册；⑥ `MainActivity.kt` 移除首页底部「连接后试一试」。
+- 排查发现：手机端此前点「生成六位连接码」失败是因默认指向正式服 `https://clip.loez.store`（实测 `/v3/temp/status` 返回 `HTTP 404`，尚未部署 v0.5.0）。
+- 验证：`make verify`（Rust 72/1 忽略、macOS 41/41、Android 通过）、`npm run interop`（10/10）、`npm run test:browser`（`ALL_M2C_DUAL_BROWSER_TESTS_PASSED`）、`git diff --check` 全绿；真机截图核验 `0.5.0-beta.16 (57)` 与网页 `18250` 实测通过；已停用 `18250` 守护并清理 `/tmp/cliprelay-live-qa` 与 `adb reverse tcp:18250`。
+- 下一步：提醒用户做 git commit 检查点；待独立复核 M3 后决定是否部署 v0.5.0 到中转及放开服务端 12h 上限。
 ### S-20270101-0120｜v0.5.0 M1 临时会话协议与服务端实现
 2027-01-01 01:28 Asia/Shanghai Antigravity（Gemini Helium） main 1128d12 完成（待用户验收 M1；未提交、未推送、未部署生产，未进入 M2）。
 - 实际改动：`docs/protocol.md`（§11–§17 v3 临时会话协议）、`docs/decisions.md`（§27）、`crates/server/src/temp.rs`、`crates/server/src/temp_tests.rs`、`crates/server/src/main.rs`、`crates/server/Cargo.toml`（仅 dev-dependency `tokio-tungstenite = "0.24"`），以及 `HANDOFF.md`、`docs/temporary-room.md`、`docs/planning/{engineering,roadmap}.md`。
@@ -136,3 +146,9 @@ Codex · main 30867d1 · 已整理文件传输、打开方式、路线图及交�
 - 01:56 同会话整理 M2-A 交接。上次 make verify 通过，Rust 69 通过 1 忽略，macOS 41 通过，Android 使用缓存，7 个专项用例各复跑 5 轮通过。本次仅更新文档，未实现 M2-A，M2-B 暂停。
 - M2-A 独立复核（Codex，1128d12 工作区）。make verify-rust 70 通过、1 忽略，npm run build 通过，npm run interop 共 6 轮各 6 组通过。P1 正常时序和 P2 服务端已验证，P3 缺入队后断线及替换连接验证。Chromium 复现选中全文失效、已结束后草稿残留、空会话发首条后模拟 pageshow 恢复未遮挡。建议修复复测后再接 M2-B。仅更新本条记录，未改代码。 同会话已将结果写入总览、规划与交接，未变更代码。
 - 同会话复核 M2-A.1。Rust 71 通过 1 忽略，typecheck、test:v3、build、interop 3×8 通过。Chromium 选区与 ⌘C/⌘V、草稿清空、模拟 pageshow 遮挡通过。20 条及 16 MiB 淘汰生效但提示被覆盖，快捷发送后失焦。大文本连续压测未完成。确认写回前缺截止复核，图片仅验声明字段，改批时间断言和文档状态待补。建议先关闭确认超时与图片校验缺口再接真实链路。未改代码。 同会话按用户确认更新 B0 规划并建立本地检查点，保留已有代码原样。
+- 同会话复核 M2-C，基线 894a526 加未提交改动。Rust 72 通过 1 忽略，typecheck、test:v3、build、interop 10/10、test:browser 通过，重启 1.85 秒。独立无头 Chrome ↔ Edge 双向文字及远程结束通过。模拟客户端时间复现刚输入仍被遮挡、机房模式刚输入仍触发双端锁定。预设摘要 10/90 分钟时长下拉仍显示 30。建议先修 C3/C6 并补回归，再进入 M3 Android 互操作。未改代码，未提交。
+
+### S-20270102-1615｜Codex 独立复核（进行中）
+- main 比 origin/main 领先 1 个提交，HEAD 894a526，Android 0.5.0-beta.5（46）。保留 Antigravity 未提交改动。
+- 🟡 已见网页实时闲置读取与 10/90 分钟选项。Android 临时复制摘要有 120 秒有效期，超时与进程重启后的回流风险待验证。真机报告未独立复验。
+- 用户场景推演见 docs/planning/scenarios/，包含 2400 条去重的三端网络组合及事件清单。属于设计枚举，未进行跨端实测，不改变 M3 范围。

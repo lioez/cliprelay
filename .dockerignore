@@ -4,3 +4,7 @@ target
 android
 dist
 apps
+**/node_modules
+web/temp/dist
+web/temp/tests/browser/screenshots
+docs/ui-gallery

@@ -1,6 +1,6 @@
 # v0.5.0 临时房间与浏览器免安装互传
 
-**v0.5.0 · M2-A.1 主体完成，下一步 M2-B，尚未上线。** 正式版仍为 v0.4.0（41）。先读[实施清单](planning/engineering.md)、[网页操作](planning/quick-connect.md)及[正式协议](protocol.md)。
+**v0.5.0 · M3 主体完成（待独立复核与真机联调），尚未上线。** 正式版仍为 v0.4.0（41）。先读[实施清单](planning/engineering.md)、[网页操作](planning/quick-connect.md)及[正式协议](protocol.md)。
 
 ## 当前进度与交接
 

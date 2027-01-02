@@ -2494,3 +2494,190 @@ fn a1_confirm_delivery_bound_to_conn_id_and_ignores_stale_write() {
     assert!(session.host_confirm_tag.is_none());
     assert!(session.guest_confirm_tag.is_none());
 }
+
+fn make_pending_confirm_session(
+    now: i64,
+    expires_at: i64,
+) -> (
+    TempSession,
+    mpsc::Sender<QueuedFrame>,
+    mpsc::Sender<QueuedFrame>,
+) {
+    let (h_tx, _h_rx) = mpsc::channel::<QueuedFrame>(4);
+    let (g_tx, _g_rx) = mpsc::channel::<QueuedFrame>(4);
+    let session = TempSession {
+        session_id: "s-b01".into(),
+        host_token_digest: "h".into(),
+        guest_token_digest: "g".into(),
+        host_device: "H".into(),
+        guest_device: "G".into(),
+        host_confirmed: true,
+        guest_confirmed: true,
+        host_confirm_tag: Some("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA".into()),
+        guest_confirm_tag: Some("BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA".into()),
+        host_tag_delivered_to: None,
+        guest_tag_delivered_to: None,
+        auth_epoch: 0,
+        preset: Preset::Custom,
+        created_at: now,
+        expires_at,
+        last_activity_at: now,
+        state: SessionState::PendingConfirm,
+        state_before_freeze: None,
+        frozen_until: None,
+        terminal_at: None,
+        end_reason: None,
+        host_ws: Some(PeerHandle {
+            conn_id: "host-1".into(),
+            tx: h_tx.clone(),
+        }),
+        guest_ws: Some(PeerHandle {
+            conn_id: "guest-1".into(),
+            tx: g_tx.clone(),
+        }),
+    };
+    (session, h_tx, g_tx)
+}
+
+#[test]
+fn b01_confirm_delivery_enforces_deadlines_and_terminal_state() {
+    let buf = AtomicUsize::new(0);
+    let base = 1_800_000_000_000;
+
+    // 1. Before 60 s confirm_deadline (59_999 ms) -> transitions cleanly to Connected.
+    let (mut s, _htx, _gtx) = make_pending_confirm_session(base, base + 600_000);
+    assert!(!mark_confirm_delivered(
+        &mut s,
+        Role::Guest,
+        "host-1",
+        base + 1_000,
+        &buf
+    ));
+    assert!(mark_confirm_delivered(
+        &mut s,
+        Role::Host,
+        "guest-1",
+        base + PENDING_CONFIRM_TIMEOUT_MS - 1,
+        &buf
+    ));
+    assert_eq!(s.state, SessionState::Connected);
+
+    // 2. Exactly at 60 s confirm_deadline -> Expired(confirm_timeout), never Connected.
+    let (mut s, _htx, _gtx) = make_pending_confirm_session(base, base + 600_000);
+    assert!(!mark_confirm_delivered(
+        &mut s,
+        Role::Guest,
+        "host-1",
+        base + 1_000,
+        &buf
+    ));
+    assert!(!mark_confirm_delivered(
+        &mut s,
+        Role::Host,
+        "guest-1",
+        base + PENDING_CONFIRM_TIMEOUT_MS,
+        &buf
+    ));
+    assert_eq!(s.state, SessionState::Expired);
+    assert_eq!(s.end_reason.as_deref(), Some("confirm_timeout"));
+    assert!(s.host_confirm_tag.is_none());
+    assert!(s.guest_confirm_tag.is_none());
+
+    // 3. Write started before deadline (59_000 ms) but completed after (60_500 ms) -> Expired.
+    let (mut s, _htx, _gtx) = make_pending_confirm_session(base, base + 600_000);
+    assert!(!mark_confirm_delivered(
+        &mut s,
+        Role::Guest,
+        "host-1",
+        base + 59_000,
+        &buf
+    ));
+    assert!(!mark_confirm_delivered(
+        &mut s,
+        Role::Host,
+        "guest-1",
+        base + 60_500,
+        &buf
+    ));
+    assert_eq!(s.state, SessionState::Expired);
+    assert_eq!(s.end_reason.as_deref(), Some("confirm_timeout"));
+
+    // 4. Absolute session expires_at earlier than 60 s confirm window (20_000 ms).
+    let (mut s, _htx, _gtx) = make_pending_confirm_session(base, base + 20_000);
+    assert!(!mark_confirm_delivered(
+        &mut s,
+        Role::Guest,
+        "host-1",
+        base + 19_000,
+        &buf
+    ));
+    assert!(mark_confirm_delivered(
+        &mut s,
+        Role::Host,
+        "guest-1",
+        base + 19_999,
+        &buf
+    ));
+    assert_eq!(s.state, SessionState::Connected);
+
+    let (mut s, _htx, _gtx) = make_pending_confirm_session(base, base + 20_000);
+    assert!(!mark_confirm_delivered(
+        &mut s,
+        Role::Guest,
+        "host-1",
+        base + 19_000,
+        &buf
+    ));
+    assert!(!mark_confirm_delivered(
+        &mut s,
+        Role::Host,
+        "guest-1",
+        base + 20_000,
+        &buf
+    ));
+    assert_eq!(s.state, SessionState::Expired);
+    assert_eq!(s.end_reason.as_deref(), Some("deadline"));
+
+    // 5. Already Ended session cannot resurrect to Connected.
+    let (mut s, _htx, _gtx) = make_pending_confirm_session(base, base + 600_000);
+    s.transition_terminal(SessionState::Ended, "host_end", base + 2_000, &buf);
+    assert!(!mark_confirm_delivered(
+        &mut s,
+        Role::Host,
+        "guest-1",
+        base + 2_001,
+        &buf
+    ));
+    assert_eq!(s.state, SessionState::Ended);
+
+    // 6. Disconnect + replace crossing deadline: old callback ignored AND session expires.
+    let (mut s, _htx, _gtx) = make_pending_confirm_session(base, base + 600_000);
+    let (g2_tx, _g2_rx) = mpsc::channel::<QueuedFrame>(4);
+    assert!(!mark_confirm_delivered(
+        &mut s,
+        Role::Guest,
+        "host-1",
+        base + 55_000,
+        &buf
+    ));
+    s.guest_ws = Some(PeerHandle {
+        conn_id: "guest-2".into(),
+        tx: g2_tx,
+    });
+    assert!(!mark_confirm_delivered(
+        &mut s,
+        Role::Host,
+        "guest-1",
+        base + 61_000,
+        &buf
+    ));
+    assert_eq!(s.state, SessionState::Expired);
+    assert!(!mark_confirm_delivered(
+        &mut s,
+        Role::Host,
+        "guest-2",
+        base + 61_001,
+        &buf
+    ));
+    assert_eq!(s.state, SessionState::Expired);
+}

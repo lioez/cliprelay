@@ -1,0 +1,2401 @@
+﻿编号,中转所在设备,局域网分组（竖线分隔）,已连接同一中转的客户端,操作,发起端,目标范围,此刻可实时到达的候选端,实时网络条件,路径备注
+N0001,Windows,Windows、Android、Mac,无,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N0002,Windows,Windows、Android、Mac,无,临时图文,Windows,Android,无,发送端未连通,经中转
+N0003,Windows,Windows、Android、Mac,无,临时图文,Windows,Mac,无,发送端未连通,经中转
+N0004,Windows,Windows、Android、Mac,无,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N0005,Windows,Windows、Android、Mac,无,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N0006,Windows,Windows、Android、Mac,无,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N0007,Windows,Windows、Android、Mac,无,临时图文,Android,Windows,无,发送端未连通,经中转
+N0008,Windows,Windows、Android、Mac,无,临时图文,Android,Mac,无,发送端未连通,经中转
+N0009,Windows,Windows、Android、Mac,无,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N0010,Windows,Windows、Android、Mac,无,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N0011,Windows,Windows、Android、Mac,无,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N0012,Windows,Windows、Android、Mac,无,临时图文,Mac,Windows,无,发送端未连通,经中转
+N0013,Windows,Windows、Android、Mac,无,临时图文,Mac,Android,无,发送端未连通,经中转
+N0014,Windows,Windows、Android、Mac,无,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N0015,Windows,Windows、Android、Mac,无,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N0016,Windows,Windows、Android、Mac,Windows,常驻剪贴板,Windows,Android、Mac,无,接收端均未连通,经中转
+N0017,Windows,Windows、Android、Mac,Windows,临时图文,Windows,Android,无,接收端均未连通,经中转
+N0018,Windows,Windows、Android、Mac,Windows,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N0019,Windows,Windows、Android、Mac,Windows,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N0020,Windows,Windows、Android、Mac,Windows,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N0021,Windows,Windows、Android、Mac,Windows,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N0022,Windows,Windows、Android、Mac,Windows,临时图文,Android,Windows,无,发送端未连通,经中转
+N0023,Windows,Windows、Android、Mac,Windows,临时图文,Android,Mac,无,发送端未连通,经中转
+N0024,Windows,Windows、Android、Mac,Windows,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N0025,Windows,Windows、Android、Mac,Windows,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N0026,Windows,Windows、Android、Mac,Windows,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N0027,Windows,Windows、Android、Mac,Windows,临时图文,Mac,Windows,无,发送端未连通,经中转
+N0028,Windows,Windows、Android、Mac,Windows,临时图文,Mac,Android,无,发送端未连通,经中转
+N0029,Windows,Windows、Android、Mac,Windows,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N0030,Windows,Windows、Android、Mac,Windows,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N0031,Windows,Windows、Android、Mac,Android,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N0032,Windows,Windows、Android、Mac,Android,临时图文,Windows,Android,无,发送端未连通,经中转
+N0033,Windows,Windows、Android、Mac,Android,临时图文,Windows,Mac,无,发送端未连通,经中转
+N0034,Windows,Windows、Android、Mac,Android,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N0035,Windows,Windows、Android、Mac,Android,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N0036,Windows,Windows、Android、Mac,Android,常驻剪贴板,Android,Windows、Mac,无,接收端均未连通,经中转
+N0037,Windows,Windows、Android、Mac,Android,临时图文,Android,Windows,无,接收端均未连通,经中转
+N0038,Windows,Windows、Android、Mac,Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N0039,Windows,Windows、Android、Mac,Android,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N0040,Windows,Windows、Android、Mac,Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N0041,Windows,Windows、Android、Mac,Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N0042,Windows,Windows、Android、Mac,Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N0043,Windows,Windows、Android、Mac,Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N0044,Windows,Windows、Android、Mac,Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N0045,Windows,Windows、Android、Mac,Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N0046,Windows,Windows、Android、Mac,Windows、Android,常驻剪贴板,Windows,Android、Mac,Android,部分具备条件,经中转
+N0047,Windows,Windows、Android、Mac,Windows、Android,临时图文,Windows,Android,Android,全部具备条件,经中转
+N0048,Windows,Windows、Android、Mac,Windows、Android,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N0049,Windows,Windows、Android、Mac,Windows、Android,定向文件,Windows,Android,Android,全部具备条件,同网，直连需实测
+N0050,Windows,Windows、Android、Mac,Windows、Android,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N0051,Windows,Windows、Android、Mac,Windows、Android,常驻剪贴板,Android,Windows、Mac,Windows,部分具备条件,经中转
+N0052,Windows,Windows、Android、Mac,Windows、Android,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N0053,Windows,Windows、Android、Mac,Windows、Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N0054,Windows,Windows、Android、Mac,Windows、Android,定向文件,Android,Windows,Windows,全部具备条件,同网，直连需实测
+N0055,Windows,Windows、Android、Mac,Windows、Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N0056,Windows,Windows、Android、Mac,Windows、Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N0057,Windows,Windows、Android、Mac,Windows、Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N0058,Windows,Windows、Android、Mac,Windows、Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N0059,Windows,Windows、Android、Mac,Windows、Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N0060,Windows,Windows、Android、Mac,Windows、Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N0061,Windows,Windows、Android、Mac,Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N0062,Windows,Windows、Android、Mac,Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N0063,Windows,Windows、Android、Mac,Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N0064,Windows,Windows、Android、Mac,Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N0065,Windows,Windows、Android、Mac,Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N0066,Windows,Windows、Android、Mac,Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N0067,Windows,Windows、Android、Mac,Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N0068,Windows,Windows、Android、Mac,Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N0069,Windows,Windows、Android、Mac,Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N0070,Windows,Windows、Android、Mac,Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N0071,Windows,Windows、Android、Mac,Mac,常驻剪贴板,Mac,Windows、Android,无,接收端均未连通,经中转
+N0072,Windows,Windows、Android、Mac,Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N0073,Windows,Windows、Android、Mac,Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N0074,Windows,Windows、Android、Mac,Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N0075,Windows,Windows、Android、Mac,Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N0076,Windows,Windows、Android、Mac,Windows、Mac,常驻剪贴板,Windows,Android、Mac,Mac,部分具备条件,经中转
+N0077,Windows,Windows、Android、Mac,Windows、Mac,临时图文,Windows,Android,无,接收端均未连通,经中转
+N0078,Windows,Windows、Android、Mac,Windows、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N0079,Windows,Windows、Android、Mac,Windows、Mac,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N0080,Windows,Windows、Android、Mac,Windows、Mac,定向文件,Windows,Mac,Mac,全部具备条件,同网，直连需实测
+N0081,Windows,Windows、Android、Mac,Windows、Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N0082,Windows,Windows、Android、Mac,Windows、Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N0083,Windows,Windows、Android、Mac,Windows、Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N0084,Windows,Windows、Android、Mac,Windows、Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N0085,Windows,Windows、Android、Mac,Windows、Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N0086,Windows,Windows、Android、Mac,Windows、Mac,常驻剪贴板,Mac,Windows、Android,Windows,部分具备条件,经中转
+N0087,Windows,Windows、Android、Mac,Windows、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N0088,Windows,Windows、Android、Mac,Windows、Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N0089,Windows,Windows、Android、Mac,Windows、Mac,定向文件,Mac,Windows,Windows,全部具备条件,同网，直连需实测
+N0090,Windows,Windows、Android、Mac,Windows、Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N0091,Windows,Windows、Android、Mac,Android、Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N0092,Windows,Windows、Android、Mac,Android、Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N0093,Windows,Windows、Android、Mac,Android、Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N0094,Windows,Windows、Android、Mac,Android、Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N0095,Windows,Windows、Android、Mac,Android、Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N0096,Windows,Windows、Android、Mac,Android、Mac,常驻剪贴板,Android,Windows、Mac,Mac,部分具备条件,经中转
+N0097,Windows,Windows、Android、Mac,Android、Mac,临时图文,Android,Windows,无,接收端均未连通,经中转
+N0098,Windows,Windows、Android、Mac,Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N0099,Windows,Windows、Android、Mac,Android、Mac,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N0100,Windows,Windows、Android、Mac,Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,同网，直连需实测
+N0101,Windows,Windows、Android、Mac,Android、Mac,常驻剪贴板,Mac,Windows、Android,Android,部分具备条件,经中转
+N0102,Windows,Windows、Android、Mac,Android、Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N0103,Windows,Windows、Android、Mac,Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N0104,Windows,Windows、Android、Mac,Android、Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N0105,Windows,Windows、Android、Mac,Android、Mac,定向文件,Mac,Android,Android,全部具备条件,同网，直连需实测
+N0106,Windows,Windows、Android、Mac,Windows、Android、Mac,常驻剪贴板,Windows,Android、Mac,Android、Mac,全部具备条件,经中转
+N0107,Windows,Windows、Android、Mac,Windows、Android、Mac,临时图文,Windows,Android,Android,全部具备条件,经中转
+N0108,Windows,Windows、Android、Mac,Windows、Android、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N0109,Windows,Windows、Android、Mac,Windows、Android、Mac,定向文件,Windows,Android,Android,全部具备条件,同网，直连需实测
+N0110,Windows,Windows、Android、Mac,Windows、Android、Mac,定向文件,Windows,Mac,Mac,全部具备条件,同网，直连需实测
+N0111,Windows,Windows、Android、Mac,Windows、Android、Mac,常驻剪贴板,Android,Windows、Mac,Windows、Mac,全部具备条件,经中转
+N0112,Windows,Windows、Android、Mac,Windows、Android、Mac,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N0113,Windows,Windows、Android、Mac,Windows、Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N0114,Windows,Windows、Android、Mac,Windows、Android、Mac,定向文件,Android,Windows,Windows,全部具备条件,同网，直连需实测
+N0115,Windows,Windows、Android、Mac,Windows、Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,同网，直连需实测
+N0116,Windows,Windows、Android、Mac,Windows、Android、Mac,常驻剪贴板,Mac,Windows、Android,Windows、Android,全部具备条件,经中转
+N0117,Windows,Windows、Android、Mac,Windows、Android、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N0118,Windows,Windows、Android、Mac,Windows、Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N0119,Windows,Windows、Android、Mac,Windows、Android、Mac,定向文件,Mac,Windows,Windows,全部具备条件,同网，直连需实测
+N0120,Windows,Windows、Android、Mac,Windows、Android、Mac,定向文件,Mac,Android,Android,全部具备条件,同网，直连需实测
+N0121,Windows,Windows、Android ｜ Mac,无,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N0122,Windows,Windows、Android ｜ Mac,无,临时图文,Windows,Android,无,发送端未连通,经中转
+N0123,Windows,Windows、Android ｜ Mac,无,临时图文,Windows,Mac,无,发送端未连通,经中转
+N0124,Windows,Windows、Android ｜ Mac,无,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N0125,Windows,Windows、Android ｜ Mac,无,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N0126,Windows,Windows、Android ｜ Mac,无,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N0127,Windows,Windows、Android ｜ Mac,无,临时图文,Android,Windows,无,发送端未连通,经中转
+N0128,Windows,Windows、Android ｜ Mac,无,临时图文,Android,Mac,无,发送端未连通,经中转
+N0129,Windows,Windows、Android ｜ Mac,无,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N0130,Windows,Windows、Android ｜ Mac,无,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N0131,Windows,Windows、Android ｜ Mac,无,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N0132,Windows,Windows、Android ｜ Mac,无,临时图文,Mac,Windows,无,发送端未连通,经中转
+N0133,Windows,Windows、Android ｜ Mac,无,临时图文,Mac,Android,无,发送端未连通,经中转
+N0134,Windows,Windows、Android ｜ Mac,无,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N0135,Windows,Windows、Android ｜ Mac,无,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N0136,Windows,Windows、Android ｜ Mac,Windows,常驻剪贴板,Windows,Android、Mac,无,接收端均未连通,经中转
+N0137,Windows,Windows、Android ｜ Mac,Windows,临时图文,Windows,Android,无,接收端均未连通,经中转
+N0138,Windows,Windows、Android ｜ Mac,Windows,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N0139,Windows,Windows、Android ｜ Mac,Windows,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N0140,Windows,Windows、Android ｜ Mac,Windows,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N0141,Windows,Windows、Android ｜ Mac,Windows,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N0142,Windows,Windows、Android ｜ Mac,Windows,临时图文,Android,Windows,无,发送端未连通,经中转
+N0143,Windows,Windows、Android ｜ Mac,Windows,临时图文,Android,Mac,无,发送端未连通,经中转
+N0144,Windows,Windows、Android ｜ Mac,Windows,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N0145,Windows,Windows、Android ｜ Mac,Windows,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N0146,Windows,Windows、Android ｜ Mac,Windows,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N0147,Windows,Windows、Android ｜ Mac,Windows,临时图文,Mac,Windows,无,发送端未连通,经中转
+N0148,Windows,Windows、Android ｜ Mac,Windows,临时图文,Mac,Android,无,发送端未连通,经中转
+N0149,Windows,Windows、Android ｜ Mac,Windows,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N0150,Windows,Windows、Android ｜ Mac,Windows,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N0151,Windows,Windows、Android ｜ Mac,Android,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N0152,Windows,Windows、Android ｜ Mac,Android,临时图文,Windows,Android,无,发送端未连通,经中转
+N0153,Windows,Windows、Android ｜ Mac,Android,临时图文,Windows,Mac,无,发送端未连通,经中转
+N0154,Windows,Windows、Android ｜ Mac,Android,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N0155,Windows,Windows、Android ｜ Mac,Android,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N0156,Windows,Windows、Android ｜ Mac,Android,常驻剪贴板,Android,Windows、Mac,无,接收端均未连通,经中转
+N0157,Windows,Windows、Android ｜ Mac,Android,临时图文,Android,Windows,无,接收端均未连通,经中转
+N0158,Windows,Windows、Android ｜ Mac,Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N0159,Windows,Windows、Android ｜ Mac,Android,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N0160,Windows,Windows、Android ｜ Mac,Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N0161,Windows,Windows、Android ｜ Mac,Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N0162,Windows,Windows、Android ｜ Mac,Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N0163,Windows,Windows、Android ｜ Mac,Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N0164,Windows,Windows、Android ｜ Mac,Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N0165,Windows,Windows、Android ｜ Mac,Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N0166,Windows,Windows、Android ｜ Mac,Windows、Android,常驻剪贴板,Windows,Android、Mac,Android,部分具备条件,经中转
+N0167,Windows,Windows、Android ｜ Mac,Windows、Android,临时图文,Windows,Android,Android,全部具备条件,经中转
+N0168,Windows,Windows、Android ｜ Mac,Windows、Android,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N0169,Windows,Windows、Android ｜ Mac,Windows、Android,定向文件,Windows,Android,Android,全部具备条件,同网，直连需实测
+N0170,Windows,Windows、Android ｜ Mac,Windows、Android,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N0171,Windows,Windows、Android ｜ Mac,Windows、Android,常驻剪贴板,Android,Windows、Mac,Windows,部分具备条件,经中转
+N0172,Windows,Windows、Android ｜ Mac,Windows、Android,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N0173,Windows,Windows、Android ｜ Mac,Windows、Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N0174,Windows,Windows、Android ｜ Mac,Windows、Android,定向文件,Android,Windows,Windows,全部具备条件,同网，直连需实测
+N0175,Windows,Windows、Android ｜ Mac,Windows、Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N0176,Windows,Windows、Android ｜ Mac,Windows、Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N0177,Windows,Windows、Android ｜ Mac,Windows、Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N0178,Windows,Windows、Android ｜ Mac,Windows、Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N0179,Windows,Windows、Android ｜ Mac,Windows、Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N0180,Windows,Windows、Android ｜ Mac,Windows、Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N0181,Windows,Windows、Android ｜ Mac,Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N0182,Windows,Windows、Android ｜ Mac,Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N0183,Windows,Windows、Android ｜ Mac,Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N0184,Windows,Windows、Android ｜ Mac,Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N0185,Windows,Windows、Android ｜ Mac,Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N0186,Windows,Windows、Android ｜ Mac,Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N0187,Windows,Windows、Android ｜ Mac,Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N0188,Windows,Windows、Android ｜ Mac,Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N0189,Windows,Windows、Android ｜ Mac,Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N0190,Windows,Windows、Android ｜ Mac,Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N0191,Windows,Windows、Android ｜ Mac,Mac,常驻剪贴板,Mac,Windows、Android,无,接收端均未连通,经中转
+N0192,Windows,Windows、Android ｜ Mac,Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N0193,Windows,Windows、Android ｜ Mac,Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N0194,Windows,Windows、Android ｜ Mac,Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N0195,Windows,Windows、Android ｜ Mac,Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N0196,Windows,Windows、Android ｜ Mac,Windows、Mac,常驻剪贴板,Windows,Android、Mac,Mac,部分具备条件,经中转
+N0197,Windows,Windows、Android ｜ Mac,Windows、Mac,临时图文,Windows,Android,无,接收端均未连通,经中转
+N0198,Windows,Windows、Android ｜ Mac,Windows、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N0199,Windows,Windows、Android ｜ Mac,Windows、Mac,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N0200,Windows,Windows、Android ｜ Mac,Windows、Mac,定向文件,Windows,Mac,Mac,全部具备条件,跨网，评估中转传输
+N0201,Windows,Windows、Android ｜ Mac,Windows、Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N0202,Windows,Windows、Android ｜ Mac,Windows、Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N0203,Windows,Windows、Android ｜ Mac,Windows、Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N0204,Windows,Windows、Android ｜ Mac,Windows、Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N0205,Windows,Windows、Android ｜ Mac,Windows、Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N0206,Windows,Windows、Android ｜ Mac,Windows、Mac,常驻剪贴板,Mac,Windows、Android,Windows,部分具备条件,经中转
+N0207,Windows,Windows、Android ｜ Mac,Windows、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N0208,Windows,Windows、Android ｜ Mac,Windows、Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N0209,Windows,Windows、Android ｜ Mac,Windows、Mac,定向文件,Mac,Windows,Windows,全部具备条件,跨网，评估中转传输
+N0210,Windows,Windows、Android ｜ Mac,Windows、Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N0211,Windows,Windows、Android ｜ Mac,Android、Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N0212,Windows,Windows、Android ｜ Mac,Android、Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N0213,Windows,Windows、Android ｜ Mac,Android、Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N0214,Windows,Windows、Android ｜ Mac,Android、Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N0215,Windows,Windows、Android ｜ Mac,Android、Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N0216,Windows,Windows、Android ｜ Mac,Android、Mac,常驻剪贴板,Android,Windows、Mac,Mac,部分具备条件,经中转
+N0217,Windows,Windows、Android ｜ Mac,Android、Mac,临时图文,Android,Windows,无,接收端均未连通,经中转
+N0218,Windows,Windows、Android ｜ Mac,Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N0219,Windows,Windows、Android ｜ Mac,Android、Mac,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N0220,Windows,Windows、Android ｜ Mac,Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,跨网，评估中转传输
+N0221,Windows,Windows、Android ｜ Mac,Android、Mac,常驻剪贴板,Mac,Windows、Android,Android,部分具备条件,经中转
+N0222,Windows,Windows、Android ｜ Mac,Android、Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N0223,Windows,Windows、Android ｜ Mac,Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N0224,Windows,Windows、Android ｜ Mac,Android、Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N0225,Windows,Windows、Android ｜ Mac,Android、Mac,定向文件,Mac,Android,Android,全部具备条件,跨网，评估中转传输
+N0226,Windows,Windows、Android ｜ Mac,Windows、Android、Mac,常驻剪贴板,Windows,Android、Mac,Android、Mac,全部具备条件,经中转
+N0227,Windows,Windows、Android ｜ Mac,Windows、Android、Mac,临时图文,Windows,Android,Android,全部具备条件,经中转
+N0228,Windows,Windows、Android ｜ Mac,Windows、Android、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N0229,Windows,Windows、Android ｜ Mac,Windows、Android、Mac,定向文件,Windows,Android,Android,全部具备条件,同网，直连需实测
+N0230,Windows,Windows、Android ｜ Mac,Windows、Android、Mac,定向文件,Windows,Mac,Mac,全部具备条件,跨网，评估中转传输
+N0231,Windows,Windows、Android ｜ Mac,Windows、Android、Mac,常驻剪贴板,Android,Windows、Mac,Windows、Mac,全部具备条件,经中转
+N0232,Windows,Windows、Android ｜ Mac,Windows、Android、Mac,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N0233,Windows,Windows、Android ｜ Mac,Windows、Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N0234,Windows,Windows、Android ｜ Mac,Windows、Android、Mac,定向文件,Android,Windows,Windows,全部具备条件,同网，直连需实测
+N0235,Windows,Windows、Android ｜ Mac,Windows、Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,跨网，评估中转传输
+N0236,Windows,Windows、Android ｜ Mac,Windows、Android、Mac,常驻剪贴板,Mac,Windows、Android,Windows、Android,全部具备条件,经中转
+N0237,Windows,Windows、Android ｜ Mac,Windows、Android、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N0238,Windows,Windows、Android ｜ Mac,Windows、Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N0239,Windows,Windows、Android ｜ Mac,Windows、Android、Mac,定向文件,Mac,Windows,Windows,全部具备条件,跨网，评估中转传输
+N0240,Windows,Windows、Android ｜ Mac,Windows、Android、Mac,定向文件,Mac,Android,Android,全部具备条件,跨网，评估中转传输
+N0241,Windows,Windows、Mac ｜ Android,无,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N0242,Windows,Windows、Mac ｜ Android,无,临时图文,Windows,Android,无,发送端未连通,经中转
+N0243,Windows,Windows、Mac ｜ Android,无,临时图文,Windows,Mac,无,发送端未连通,经中转
+N0244,Windows,Windows、Mac ｜ Android,无,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N0245,Windows,Windows、Mac ｜ Android,无,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N0246,Windows,Windows、Mac ｜ Android,无,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N0247,Windows,Windows、Mac ｜ Android,无,临时图文,Android,Windows,无,发送端未连通,经中转
+N0248,Windows,Windows、Mac ｜ Android,无,临时图文,Android,Mac,无,发送端未连通,经中转
+N0249,Windows,Windows、Mac ｜ Android,无,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N0250,Windows,Windows、Mac ｜ Android,无,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N0251,Windows,Windows、Mac ｜ Android,无,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N0252,Windows,Windows、Mac ｜ Android,无,临时图文,Mac,Windows,无,发送端未连通,经中转
+N0253,Windows,Windows、Mac ｜ Android,无,临时图文,Mac,Android,无,发送端未连通,经中转
+N0254,Windows,Windows、Mac ｜ Android,无,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N0255,Windows,Windows、Mac ｜ Android,无,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N0256,Windows,Windows、Mac ｜ Android,Windows,常驻剪贴板,Windows,Android、Mac,无,接收端均未连通,经中转
+N0257,Windows,Windows、Mac ｜ Android,Windows,临时图文,Windows,Android,无,接收端均未连通,经中转
+N0258,Windows,Windows、Mac ｜ Android,Windows,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N0259,Windows,Windows、Mac ｜ Android,Windows,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N0260,Windows,Windows、Mac ｜ Android,Windows,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N0261,Windows,Windows、Mac ｜ Android,Windows,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N0262,Windows,Windows、Mac ｜ Android,Windows,临时图文,Android,Windows,无,发送端未连通,经中转
+N0263,Windows,Windows、Mac ｜ Android,Windows,临时图文,Android,Mac,无,发送端未连通,经中转
+N0264,Windows,Windows、Mac ｜ Android,Windows,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N0265,Windows,Windows、Mac ｜ Android,Windows,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N0266,Windows,Windows、Mac ｜ Android,Windows,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N0267,Windows,Windows、Mac ｜ Android,Windows,临时图文,Mac,Windows,无,发送端未连通,经中转
+N0268,Windows,Windows、Mac ｜ Android,Windows,临时图文,Mac,Android,无,发送端未连通,经中转
+N0269,Windows,Windows、Mac ｜ Android,Windows,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N0270,Windows,Windows、Mac ｜ Android,Windows,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N0271,Windows,Windows、Mac ｜ Android,Android,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N0272,Windows,Windows、Mac ｜ Android,Android,临时图文,Windows,Android,无,发送端未连通,经中转
+N0273,Windows,Windows、Mac ｜ Android,Android,临时图文,Windows,Mac,无,发送端未连通,经中转
+N0274,Windows,Windows、Mac ｜ Android,Android,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N0275,Windows,Windows、Mac ｜ Android,Android,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N0276,Windows,Windows、Mac ｜ Android,Android,常驻剪贴板,Android,Windows、Mac,无,接收端均未连通,经中转
+N0277,Windows,Windows、Mac ｜ Android,Android,临时图文,Android,Windows,无,接收端均未连通,经中转
+N0278,Windows,Windows、Mac ｜ Android,Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N0279,Windows,Windows、Mac ｜ Android,Android,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N0280,Windows,Windows、Mac ｜ Android,Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N0281,Windows,Windows、Mac ｜ Android,Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N0282,Windows,Windows、Mac ｜ Android,Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N0283,Windows,Windows、Mac ｜ Android,Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N0284,Windows,Windows、Mac ｜ Android,Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N0285,Windows,Windows、Mac ｜ Android,Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N0286,Windows,Windows、Mac ｜ Android,Windows、Android,常驻剪贴板,Windows,Android、Mac,Android,部分具备条件,经中转
+N0287,Windows,Windows、Mac ｜ Android,Windows、Android,临时图文,Windows,Android,Android,全部具备条件,经中转
+N0288,Windows,Windows、Mac ｜ Android,Windows、Android,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N0289,Windows,Windows、Mac ｜ Android,Windows、Android,定向文件,Windows,Android,Android,全部具备条件,跨网，评估中转传输
+N0290,Windows,Windows、Mac ｜ Android,Windows、Android,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N0291,Windows,Windows、Mac ｜ Android,Windows、Android,常驻剪贴板,Android,Windows、Mac,Windows,部分具备条件,经中转
+N0292,Windows,Windows、Mac ｜ Android,Windows、Android,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N0293,Windows,Windows、Mac ｜ Android,Windows、Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N0294,Windows,Windows、Mac ｜ Android,Windows、Android,定向文件,Android,Windows,Windows,全部具备条件,跨网，评估中转传输
+N0295,Windows,Windows、Mac ｜ Android,Windows、Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N0296,Windows,Windows、Mac ｜ Android,Windows、Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N0297,Windows,Windows、Mac ｜ Android,Windows、Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N0298,Windows,Windows、Mac ｜ Android,Windows、Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N0299,Windows,Windows、Mac ｜ Android,Windows、Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N0300,Windows,Windows、Mac ｜ Android,Windows、Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N0301,Windows,Windows、Mac ｜ Android,Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N0302,Windows,Windows、Mac ｜ Android,Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N0303,Windows,Windows、Mac ｜ Android,Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N0304,Windows,Windows、Mac ｜ Android,Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N0305,Windows,Windows、Mac ｜ Android,Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N0306,Windows,Windows、Mac ｜ Android,Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N0307,Windows,Windows、Mac ｜ Android,Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N0308,Windows,Windows、Mac ｜ Android,Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N0309,Windows,Windows、Mac ｜ Android,Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N0310,Windows,Windows、Mac ｜ Android,Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N0311,Windows,Windows、Mac ｜ Android,Mac,常驻剪贴板,Mac,Windows、Android,无,接收端均未连通,经中转
+N0312,Windows,Windows、Mac ｜ Android,Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N0313,Windows,Windows、Mac ｜ Android,Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N0314,Windows,Windows、Mac ｜ Android,Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N0315,Windows,Windows、Mac ｜ Android,Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N0316,Windows,Windows、Mac ｜ Android,Windows、Mac,常驻剪贴板,Windows,Android、Mac,Mac,部分具备条件,经中转
+N0317,Windows,Windows、Mac ｜ Android,Windows、Mac,临时图文,Windows,Android,无,接收端均未连通,经中转
+N0318,Windows,Windows、Mac ｜ Android,Windows、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N0319,Windows,Windows、Mac ｜ Android,Windows、Mac,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N0320,Windows,Windows、Mac ｜ Android,Windows、Mac,定向文件,Windows,Mac,Mac,全部具备条件,同网，直连需实测
+N0321,Windows,Windows、Mac ｜ Android,Windows、Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N0322,Windows,Windows、Mac ｜ Android,Windows、Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N0323,Windows,Windows、Mac ｜ Android,Windows、Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N0324,Windows,Windows、Mac ｜ Android,Windows、Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N0325,Windows,Windows、Mac ｜ Android,Windows、Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N0326,Windows,Windows、Mac ｜ Android,Windows、Mac,常驻剪贴板,Mac,Windows、Android,Windows,部分具备条件,经中转
+N0327,Windows,Windows、Mac ｜ Android,Windows、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N0328,Windows,Windows、Mac ｜ Android,Windows、Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N0329,Windows,Windows、Mac ｜ Android,Windows、Mac,定向文件,Mac,Windows,Windows,全部具备条件,同网，直连需实测
+N0330,Windows,Windows、Mac ｜ Android,Windows、Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N0331,Windows,Windows、Mac ｜ Android,Android、Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N0332,Windows,Windows、Mac ｜ Android,Android、Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N0333,Windows,Windows、Mac ｜ Android,Android、Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N0334,Windows,Windows、Mac ｜ Android,Android、Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N0335,Windows,Windows、Mac ｜ Android,Android、Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N0336,Windows,Windows、Mac ｜ Android,Android、Mac,常驻剪贴板,Android,Windows、Mac,Mac,部分具备条件,经中转
+N0337,Windows,Windows、Mac ｜ Android,Android、Mac,临时图文,Android,Windows,无,接收端均未连通,经中转
+N0338,Windows,Windows、Mac ｜ Android,Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N0339,Windows,Windows、Mac ｜ Android,Android、Mac,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N0340,Windows,Windows、Mac ｜ Android,Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,跨网，评估中转传输
+N0341,Windows,Windows、Mac ｜ Android,Android、Mac,常驻剪贴板,Mac,Windows、Android,Android,部分具备条件,经中转
+N0342,Windows,Windows、Mac ｜ Android,Android、Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N0343,Windows,Windows、Mac ｜ Android,Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N0344,Windows,Windows、Mac ｜ Android,Android、Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N0345,Windows,Windows、Mac ｜ Android,Android、Mac,定向文件,Mac,Android,Android,全部具备条件,跨网，评估中转传输
+N0346,Windows,Windows、Mac ｜ Android,Windows、Android、Mac,常驻剪贴板,Windows,Android、Mac,Android、Mac,全部具备条件,经中转
+N0347,Windows,Windows、Mac ｜ Android,Windows、Android、Mac,临时图文,Windows,Android,Android,全部具备条件,经中转
+N0348,Windows,Windows、Mac ｜ Android,Windows、Android、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N0349,Windows,Windows、Mac ｜ Android,Windows、Android、Mac,定向文件,Windows,Android,Android,全部具备条件,跨网，评估中转传输
+N0350,Windows,Windows、Mac ｜ Android,Windows、Android、Mac,定向文件,Windows,Mac,Mac,全部具备条件,同网，直连需实测
+N0351,Windows,Windows、Mac ｜ Android,Windows、Android、Mac,常驻剪贴板,Android,Windows、Mac,Windows、Mac,全部具备条件,经中转
+N0352,Windows,Windows、Mac ｜ Android,Windows、Android、Mac,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N0353,Windows,Windows、Mac ｜ Android,Windows、Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N0354,Windows,Windows、Mac ｜ Android,Windows、Android、Mac,定向文件,Android,Windows,Windows,全部具备条件,跨网，评估中转传输
+N0355,Windows,Windows、Mac ｜ Android,Windows、Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,跨网，评估中转传输
+N0356,Windows,Windows、Mac ｜ Android,Windows、Android、Mac,常驻剪贴板,Mac,Windows、Android,Windows、Android,全部具备条件,经中转
+N0357,Windows,Windows、Mac ｜ Android,Windows、Android、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N0358,Windows,Windows、Mac ｜ Android,Windows、Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N0359,Windows,Windows、Mac ｜ Android,Windows、Android、Mac,定向文件,Mac,Windows,Windows,全部具备条件,同网，直连需实测
+N0360,Windows,Windows、Mac ｜ Android,Windows、Android、Mac,定向文件,Mac,Android,Android,全部具备条件,跨网，评估中转传输
+N0361,Windows,Windows ｜ Android、Mac,无,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N0362,Windows,Windows ｜ Android、Mac,无,临时图文,Windows,Android,无,发送端未连通,经中转
+N0363,Windows,Windows ｜ Android、Mac,无,临时图文,Windows,Mac,无,发送端未连通,经中转
+N0364,Windows,Windows ｜ Android、Mac,无,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N0365,Windows,Windows ｜ Android、Mac,无,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N0366,Windows,Windows ｜ Android、Mac,无,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N0367,Windows,Windows ｜ Android、Mac,无,临时图文,Android,Windows,无,发送端未连通,经中转
+N0368,Windows,Windows ｜ Android、Mac,无,临时图文,Android,Mac,无,发送端未连通,经中转
+N0369,Windows,Windows ｜ Android、Mac,无,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N0370,Windows,Windows ｜ Android、Mac,无,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N0371,Windows,Windows ｜ Android、Mac,无,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N0372,Windows,Windows ｜ Android、Mac,无,临时图文,Mac,Windows,无,发送端未连通,经中转
+N0373,Windows,Windows ｜ Android、Mac,无,临时图文,Mac,Android,无,发送端未连通,经中转
+N0374,Windows,Windows ｜ Android、Mac,无,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N0375,Windows,Windows ｜ Android、Mac,无,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N0376,Windows,Windows ｜ Android、Mac,Windows,常驻剪贴板,Windows,Android、Mac,无,接收端均未连通,经中转
+N0377,Windows,Windows ｜ Android、Mac,Windows,临时图文,Windows,Android,无,接收端均未连通,经中转
+N0378,Windows,Windows ｜ Android、Mac,Windows,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N0379,Windows,Windows ｜ Android、Mac,Windows,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N0380,Windows,Windows ｜ Android、Mac,Windows,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N0381,Windows,Windows ｜ Android、Mac,Windows,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N0382,Windows,Windows ｜ Android、Mac,Windows,临时图文,Android,Windows,无,发送端未连通,经中转
+N0383,Windows,Windows ｜ Android、Mac,Windows,临时图文,Android,Mac,无,发送端未连通,经中转
+N0384,Windows,Windows ｜ Android、Mac,Windows,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N0385,Windows,Windows ｜ Android、Mac,Windows,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N0386,Windows,Windows ｜ Android、Mac,Windows,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N0387,Windows,Windows ｜ Android、Mac,Windows,临时图文,Mac,Windows,无,发送端未连通,经中转
+N0388,Windows,Windows ｜ Android、Mac,Windows,临时图文,Mac,Android,无,发送端未连通,经中转
+N0389,Windows,Windows ｜ Android、Mac,Windows,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N0390,Windows,Windows ｜ Android、Mac,Windows,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N0391,Windows,Windows ｜ Android、Mac,Android,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N0392,Windows,Windows ｜ Android、Mac,Android,临时图文,Windows,Android,无,发送端未连通,经中转
+N0393,Windows,Windows ｜ Android、Mac,Android,临时图文,Windows,Mac,无,发送端未连通,经中转
+N0394,Windows,Windows ｜ Android、Mac,Android,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N0395,Windows,Windows ｜ Android、Mac,Android,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N0396,Windows,Windows ｜ Android、Mac,Android,常驻剪贴板,Android,Windows、Mac,无,接收端均未连通,经中转
+N0397,Windows,Windows ｜ Android、Mac,Android,临时图文,Android,Windows,无,接收端均未连通,经中转
+N0398,Windows,Windows ｜ Android、Mac,Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N0399,Windows,Windows ｜ Android、Mac,Android,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N0400,Windows,Windows ｜ Android、Mac,Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N0401,Windows,Windows ｜ Android、Mac,Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N0402,Windows,Windows ｜ Android、Mac,Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N0403,Windows,Windows ｜ Android、Mac,Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N0404,Windows,Windows ｜ Android、Mac,Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N0405,Windows,Windows ｜ Android、Mac,Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N0406,Windows,Windows ｜ Android、Mac,Windows、Android,常驻剪贴板,Windows,Android、Mac,Android,部分具备条件,经中转
+N0407,Windows,Windows ｜ Android、Mac,Windows、Android,临时图文,Windows,Android,Android,全部具备条件,经中转
+N0408,Windows,Windows ｜ Android、Mac,Windows、Android,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N0409,Windows,Windows ｜ Android、Mac,Windows、Android,定向文件,Windows,Android,Android,全部具备条件,跨网，评估中转传输
+N0410,Windows,Windows ｜ Android、Mac,Windows、Android,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N0411,Windows,Windows ｜ Android、Mac,Windows、Android,常驻剪贴板,Android,Windows、Mac,Windows,部分具备条件,经中转
+N0412,Windows,Windows ｜ Android、Mac,Windows、Android,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N0413,Windows,Windows ｜ Android、Mac,Windows、Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N0414,Windows,Windows ｜ Android、Mac,Windows、Android,定向文件,Android,Windows,Windows,全部具备条件,跨网，评估中转传输
+N0415,Windows,Windows ｜ Android、Mac,Windows、Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N0416,Windows,Windows ｜ Android、Mac,Windows、Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N0417,Windows,Windows ｜ Android、Mac,Windows、Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N0418,Windows,Windows ｜ Android、Mac,Windows、Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N0419,Windows,Windows ｜ Android、Mac,Windows、Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N0420,Windows,Windows ｜ Android、Mac,Windows、Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N0421,Windows,Windows ｜ Android、Mac,Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N0422,Windows,Windows ｜ Android、Mac,Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N0423,Windows,Windows ｜ Android、Mac,Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N0424,Windows,Windows ｜ Android、Mac,Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N0425,Windows,Windows ｜ Android、Mac,Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N0426,Windows,Windows ｜ Android、Mac,Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N0427,Windows,Windows ｜ Android、Mac,Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N0428,Windows,Windows ｜ Android、Mac,Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N0429,Windows,Windows ｜ Android、Mac,Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N0430,Windows,Windows ｜ Android、Mac,Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N0431,Windows,Windows ｜ Android、Mac,Mac,常驻剪贴板,Mac,Windows、Android,无,接收端均未连通,经中转
+N0432,Windows,Windows ｜ Android、Mac,Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N0433,Windows,Windows ｜ Android、Mac,Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N0434,Windows,Windows ｜ Android、Mac,Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N0435,Windows,Windows ｜ Android、Mac,Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N0436,Windows,Windows ｜ Android、Mac,Windows、Mac,常驻剪贴板,Windows,Android、Mac,Mac,部分具备条件,经中转
+N0437,Windows,Windows ｜ Android、Mac,Windows、Mac,临时图文,Windows,Android,无,接收端均未连通,经中转
+N0438,Windows,Windows ｜ Android、Mac,Windows、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N0439,Windows,Windows ｜ Android、Mac,Windows、Mac,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N0440,Windows,Windows ｜ Android、Mac,Windows、Mac,定向文件,Windows,Mac,Mac,全部具备条件,跨网，评估中转传输
+N0441,Windows,Windows ｜ Android、Mac,Windows、Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N0442,Windows,Windows ｜ Android、Mac,Windows、Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N0443,Windows,Windows ｜ Android、Mac,Windows、Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N0444,Windows,Windows ｜ Android、Mac,Windows、Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N0445,Windows,Windows ｜ Android、Mac,Windows、Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N0446,Windows,Windows ｜ Android、Mac,Windows、Mac,常驻剪贴板,Mac,Windows、Android,Windows,部分具备条件,经中转
+N0447,Windows,Windows ｜ Android、Mac,Windows、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N0448,Windows,Windows ｜ Android、Mac,Windows、Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N0449,Windows,Windows ｜ Android、Mac,Windows、Mac,定向文件,Mac,Windows,Windows,全部具备条件,跨网，评估中转传输
+N0450,Windows,Windows ｜ Android、Mac,Windows、Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N0451,Windows,Windows ｜ Android、Mac,Android、Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N0452,Windows,Windows ｜ Android、Mac,Android、Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N0453,Windows,Windows ｜ Android、Mac,Android、Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N0454,Windows,Windows ｜ Android、Mac,Android、Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N0455,Windows,Windows ｜ Android、Mac,Android、Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N0456,Windows,Windows ｜ Android、Mac,Android、Mac,常驻剪贴板,Android,Windows、Mac,Mac,部分具备条件,经中转
+N0457,Windows,Windows ｜ Android、Mac,Android、Mac,临时图文,Android,Windows,无,接收端均未连通,经中转
+N0458,Windows,Windows ｜ Android、Mac,Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N0459,Windows,Windows ｜ Android、Mac,Android、Mac,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N0460,Windows,Windows ｜ Android、Mac,Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,同网，直连需实测
+N0461,Windows,Windows ｜ Android、Mac,Android、Mac,常驻剪贴板,Mac,Windows、Android,Android,部分具备条件,经中转
+N0462,Windows,Windows ｜ Android、Mac,Android、Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N0463,Windows,Windows ｜ Android、Mac,Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N0464,Windows,Windows ｜ Android、Mac,Android、Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N0465,Windows,Windows ｜ Android、Mac,Android、Mac,定向文件,Mac,Android,Android,全部具备条件,同网，直连需实测
+N0466,Windows,Windows ｜ Android、Mac,Windows、Android、Mac,常驻剪贴板,Windows,Android、Mac,Android、Mac,全部具备条件,经中转
+N0467,Windows,Windows ｜ Android、Mac,Windows、Android、Mac,临时图文,Windows,Android,Android,全部具备条件,经中转
+N0468,Windows,Windows ｜ Android、Mac,Windows、Android、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N0469,Windows,Windows ｜ Android、Mac,Windows、Android、Mac,定向文件,Windows,Android,Android,全部具备条件,跨网，评估中转传输
+N0470,Windows,Windows ｜ Android、Mac,Windows、Android、Mac,定向文件,Windows,Mac,Mac,全部具备条件,跨网，评估中转传输
+N0471,Windows,Windows ｜ Android、Mac,Windows、Android、Mac,常驻剪贴板,Android,Windows、Mac,Windows、Mac,全部具备条件,经中转
+N0472,Windows,Windows ｜ Android、Mac,Windows、Android、Mac,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N0473,Windows,Windows ｜ Android、Mac,Windows、Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N0474,Windows,Windows ｜ Android、Mac,Windows、Android、Mac,定向文件,Android,Windows,Windows,全部具备条件,跨网，评估中转传输
+N0475,Windows,Windows ｜ Android、Mac,Windows、Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,同网，直连需实测
+N0476,Windows,Windows ｜ Android、Mac,Windows、Android、Mac,常驻剪贴板,Mac,Windows、Android,Windows、Android,全部具备条件,经中转
+N0477,Windows,Windows ｜ Android、Mac,Windows、Android、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N0478,Windows,Windows ｜ Android、Mac,Windows、Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N0479,Windows,Windows ｜ Android、Mac,Windows、Android、Mac,定向文件,Mac,Windows,Windows,全部具备条件,跨网，评估中转传输
+N0480,Windows,Windows ｜ Android、Mac,Windows、Android、Mac,定向文件,Mac,Android,Android,全部具备条件,同网，直连需实测
+N0481,Windows,Windows ｜ Android ｜ Mac,无,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N0482,Windows,Windows ｜ Android ｜ Mac,无,临时图文,Windows,Android,无,发送端未连通,经中转
+N0483,Windows,Windows ｜ Android ｜ Mac,无,临时图文,Windows,Mac,无,发送端未连通,经中转
+N0484,Windows,Windows ｜ Android ｜ Mac,无,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N0485,Windows,Windows ｜ Android ｜ Mac,无,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N0486,Windows,Windows ｜ Android ｜ Mac,无,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N0487,Windows,Windows ｜ Android ｜ Mac,无,临时图文,Android,Windows,无,发送端未连通,经中转
+N0488,Windows,Windows ｜ Android ｜ Mac,无,临时图文,Android,Mac,无,发送端未连通,经中转
+N0489,Windows,Windows ｜ Android ｜ Mac,无,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N0490,Windows,Windows ｜ Android ｜ Mac,无,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N0491,Windows,Windows ｜ Android ｜ Mac,无,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N0492,Windows,Windows ｜ Android ｜ Mac,无,临时图文,Mac,Windows,无,发送端未连通,经中转
+N0493,Windows,Windows ｜ Android ｜ Mac,无,临时图文,Mac,Android,无,发送端未连通,经中转
+N0494,Windows,Windows ｜ Android ｜ Mac,无,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N0495,Windows,Windows ｜ Android ｜ Mac,无,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N0496,Windows,Windows ｜ Android ｜ Mac,Windows,常驻剪贴板,Windows,Android、Mac,无,接收端均未连通,经中转
+N0497,Windows,Windows ｜ Android ｜ Mac,Windows,临时图文,Windows,Android,无,接收端均未连通,经中转
+N0498,Windows,Windows ｜ Android ｜ Mac,Windows,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N0499,Windows,Windows ｜ Android ｜ Mac,Windows,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N0500,Windows,Windows ｜ Android ｜ Mac,Windows,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N0501,Windows,Windows ｜ Android ｜ Mac,Windows,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N0502,Windows,Windows ｜ Android ｜ Mac,Windows,临时图文,Android,Windows,无,发送端未连通,经中转
+N0503,Windows,Windows ｜ Android ｜ Mac,Windows,临时图文,Android,Mac,无,发送端未连通,经中转
+N0504,Windows,Windows ｜ Android ｜ Mac,Windows,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N0505,Windows,Windows ｜ Android ｜ Mac,Windows,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N0506,Windows,Windows ｜ Android ｜ Mac,Windows,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N0507,Windows,Windows ｜ Android ｜ Mac,Windows,临时图文,Mac,Windows,无,发送端未连通,经中转
+N0508,Windows,Windows ｜ Android ｜ Mac,Windows,临时图文,Mac,Android,无,发送端未连通,经中转
+N0509,Windows,Windows ｜ Android ｜ Mac,Windows,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N0510,Windows,Windows ｜ Android ｜ Mac,Windows,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N0511,Windows,Windows ｜ Android ｜ Mac,Android,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N0512,Windows,Windows ｜ Android ｜ Mac,Android,临时图文,Windows,Android,无,发送端未连通,经中转
+N0513,Windows,Windows ｜ Android ｜ Mac,Android,临时图文,Windows,Mac,无,发送端未连通,经中转
+N0514,Windows,Windows ｜ Android ｜ Mac,Android,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N0515,Windows,Windows ｜ Android ｜ Mac,Android,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N0516,Windows,Windows ｜ Android ｜ Mac,Android,常驻剪贴板,Android,Windows、Mac,无,接收端均未连通,经中转
+N0517,Windows,Windows ｜ Android ｜ Mac,Android,临时图文,Android,Windows,无,接收端均未连通,经中转
+N0518,Windows,Windows ｜ Android ｜ Mac,Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N0519,Windows,Windows ｜ Android ｜ Mac,Android,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N0520,Windows,Windows ｜ Android ｜ Mac,Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N0521,Windows,Windows ｜ Android ｜ Mac,Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N0522,Windows,Windows ｜ Android ｜ Mac,Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N0523,Windows,Windows ｜ Android ｜ Mac,Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N0524,Windows,Windows ｜ Android ｜ Mac,Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N0525,Windows,Windows ｜ Android ｜ Mac,Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N0526,Windows,Windows ｜ Android ｜ Mac,Windows、Android,常驻剪贴板,Windows,Android、Mac,Android,部分具备条件,经中转
+N0527,Windows,Windows ｜ Android ｜ Mac,Windows、Android,临时图文,Windows,Android,Android,全部具备条件,经中转
+N0528,Windows,Windows ｜ Android ｜ Mac,Windows、Android,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N0529,Windows,Windows ｜ Android ｜ Mac,Windows、Android,定向文件,Windows,Android,Android,全部具备条件,跨网，评估中转传输
+N0530,Windows,Windows ｜ Android ｜ Mac,Windows、Android,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N0531,Windows,Windows ｜ Android ｜ Mac,Windows、Android,常驻剪贴板,Android,Windows、Mac,Windows,部分具备条件,经中转
+N0532,Windows,Windows ｜ Android ｜ Mac,Windows、Android,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N0533,Windows,Windows ｜ Android ｜ Mac,Windows、Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N0534,Windows,Windows ｜ Android ｜ Mac,Windows、Android,定向文件,Android,Windows,Windows,全部具备条件,跨网，评估中转传输
+N0535,Windows,Windows ｜ Android ｜ Mac,Windows、Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N0536,Windows,Windows ｜ Android ｜ Mac,Windows、Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N0537,Windows,Windows ｜ Android ｜ Mac,Windows、Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N0538,Windows,Windows ｜ Android ｜ Mac,Windows、Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N0539,Windows,Windows ｜ Android ｜ Mac,Windows、Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N0540,Windows,Windows ｜ Android ｜ Mac,Windows、Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N0541,Windows,Windows ｜ Android ｜ Mac,Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N0542,Windows,Windows ｜ Android ｜ Mac,Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N0543,Windows,Windows ｜ Android ｜ Mac,Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N0544,Windows,Windows ｜ Android ｜ Mac,Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N0545,Windows,Windows ｜ Android ｜ Mac,Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N0546,Windows,Windows ｜ Android ｜ Mac,Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N0547,Windows,Windows ｜ Android ｜ Mac,Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N0548,Windows,Windows ｜ Android ｜ Mac,Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N0549,Windows,Windows ｜ Android ｜ Mac,Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N0550,Windows,Windows ｜ Android ｜ Mac,Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N0551,Windows,Windows ｜ Android ｜ Mac,Mac,常驻剪贴板,Mac,Windows、Android,无,接收端均未连通,经中转
+N0552,Windows,Windows ｜ Android ｜ Mac,Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N0553,Windows,Windows ｜ Android ｜ Mac,Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N0554,Windows,Windows ｜ Android ｜ Mac,Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N0555,Windows,Windows ｜ Android ｜ Mac,Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N0556,Windows,Windows ｜ Android ｜ Mac,Windows、Mac,常驻剪贴板,Windows,Android、Mac,Mac,部分具备条件,经中转
+N0557,Windows,Windows ｜ Android ｜ Mac,Windows、Mac,临时图文,Windows,Android,无,接收端均未连通,经中转
+N0558,Windows,Windows ｜ Android ｜ Mac,Windows、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N0559,Windows,Windows ｜ Android ｜ Mac,Windows、Mac,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N0560,Windows,Windows ｜ Android ｜ Mac,Windows、Mac,定向文件,Windows,Mac,Mac,全部具备条件,跨网，评估中转传输
+N0561,Windows,Windows ｜ Android ｜ Mac,Windows、Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N0562,Windows,Windows ｜ Android ｜ Mac,Windows、Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N0563,Windows,Windows ｜ Android ｜ Mac,Windows、Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N0564,Windows,Windows ｜ Android ｜ Mac,Windows、Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N0565,Windows,Windows ｜ Android ｜ Mac,Windows、Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N0566,Windows,Windows ｜ Android ｜ Mac,Windows、Mac,常驻剪贴板,Mac,Windows、Android,Windows,部分具备条件,经中转
+N0567,Windows,Windows ｜ Android ｜ Mac,Windows、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N0568,Windows,Windows ｜ Android ｜ Mac,Windows、Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N0569,Windows,Windows ｜ Android ｜ Mac,Windows、Mac,定向文件,Mac,Windows,Windows,全部具备条件,跨网，评估中转传输
+N0570,Windows,Windows ｜ Android ｜ Mac,Windows、Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N0571,Windows,Windows ｜ Android ｜ Mac,Android、Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N0572,Windows,Windows ｜ Android ｜ Mac,Android、Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N0573,Windows,Windows ｜ Android ｜ Mac,Android、Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N0574,Windows,Windows ｜ Android ｜ Mac,Android、Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N0575,Windows,Windows ｜ Android ｜ Mac,Android、Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N0576,Windows,Windows ｜ Android ｜ Mac,Android、Mac,常驻剪贴板,Android,Windows、Mac,Mac,部分具备条件,经中转
+N0577,Windows,Windows ｜ Android ｜ Mac,Android、Mac,临时图文,Android,Windows,无,接收端均未连通,经中转
+N0578,Windows,Windows ｜ Android ｜ Mac,Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N0579,Windows,Windows ｜ Android ｜ Mac,Android、Mac,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N0580,Windows,Windows ｜ Android ｜ Mac,Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,跨网，评估中转传输
+N0581,Windows,Windows ｜ Android ｜ Mac,Android、Mac,常驻剪贴板,Mac,Windows、Android,Android,部分具备条件,经中转
+N0582,Windows,Windows ｜ Android ｜ Mac,Android、Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N0583,Windows,Windows ｜ Android ｜ Mac,Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N0584,Windows,Windows ｜ Android ｜ Mac,Android、Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N0585,Windows,Windows ｜ Android ｜ Mac,Android、Mac,定向文件,Mac,Android,Android,全部具备条件,跨网，评估中转传输
+N0586,Windows,Windows ｜ Android ｜ Mac,Windows、Android、Mac,常驻剪贴板,Windows,Android、Mac,Android、Mac,全部具备条件,经中转
+N0587,Windows,Windows ｜ Android ｜ Mac,Windows、Android、Mac,临时图文,Windows,Android,Android,全部具备条件,经中转
+N0588,Windows,Windows ｜ Android ｜ Mac,Windows、Android、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N0589,Windows,Windows ｜ Android ｜ Mac,Windows、Android、Mac,定向文件,Windows,Android,Android,全部具备条件,跨网，评估中转传输
+N0590,Windows,Windows ｜ Android ｜ Mac,Windows、Android、Mac,定向文件,Windows,Mac,Mac,全部具备条件,跨网，评估中转传输
+N0591,Windows,Windows ｜ Android ｜ Mac,Windows、Android、Mac,常驻剪贴板,Android,Windows、Mac,Windows、Mac,全部具备条件,经中转
+N0592,Windows,Windows ｜ Android ｜ Mac,Windows、Android、Mac,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N0593,Windows,Windows ｜ Android ｜ Mac,Windows、Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N0594,Windows,Windows ｜ Android ｜ Mac,Windows、Android、Mac,定向文件,Android,Windows,Windows,全部具备条件,跨网，评估中转传输
+N0595,Windows,Windows ｜ Android ｜ Mac,Windows、Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,跨网，评估中转传输
+N0596,Windows,Windows ｜ Android ｜ Mac,Windows、Android、Mac,常驻剪贴板,Mac,Windows、Android,Windows、Android,全部具备条件,经中转
+N0597,Windows,Windows ｜ Android ｜ Mac,Windows、Android、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N0598,Windows,Windows ｜ Android ｜ Mac,Windows、Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N0599,Windows,Windows ｜ Android ｜ Mac,Windows、Android、Mac,定向文件,Mac,Windows,Windows,全部具备条件,跨网，评估中转传输
+N0600,Windows,Windows ｜ Android ｜ Mac,Windows、Android、Mac,定向文件,Mac,Android,Android,全部具备条件,跨网，评估中转传输
+N0601,Android,Windows、Android、Mac,无,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N0602,Android,Windows、Android、Mac,无,临时图文,Windows,Android,无,发送端未连通,经中转
+N0603,Android,Windows、Android、Mac,无,临时图文,Windows,Mac,无,发送端未连通,经中转
+N0604,Android,Windows、Android、Mac,无,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N0605,Android,Windows、Android、Mac,无,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N0606,Android,Windows、Android、Mac,无,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N0607,Android,Windows、Android、Mac,无,临时图文,Android,Windows,无,发送端未连通,经中转
+N0608,Android,Windows、Android、Mac,无,临时图文,Android,Mac,无,发送端未连通,经中转
+N0609,Android,Windows、Android、Mac,无,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N0610,Android,Windows、Android、Mac,无,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N0611,Android,Windows、Android、Mac,无,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N0612,Android,Windows、Android、Mac,无,临时图文,Mac,Windows,无,发送端未连通,经中转
+N0613,Android,Windows、Android、Mac,无,临时图文,Mac,Android,无,发送端未连通,经中转
+N0614,Android,Windows、Android、Mac,无,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N0615,Android,Windows、Android、Mac,无,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N0616,Android,Windows、Android、Mac,Windows,常驻剪贴板,Windows,Android、Mac,无,接收端均未连通,经中转
+N0617,Android,Windows、Android、Mac,Windows,临时图文,Windows,Android,无,接收端均未连通,经中转
+N0618,Android,Windows、Android、Mac,Windows,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N0619,Android,Windows、Android、Mac,Windows,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N0620,Android,Windows、Android、Mac,Windows,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N0621,Android,Windows、Android、Mac,Windows,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N0622,Android,Windows、Android、Mac,Windows,临时图文,Android,Windows,无,发送端未连通,经中转
+N0623,Android,Windows、Android、Mac,Windows,临时图文,Android,Mac,无,发送端未连通,经中转
+N0624,Android,Windows、Android、Mac,Windows,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N0625,Android,Windows、Android、Mac,Windows,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N0626,Android,Windows、Android、Mac,Windows,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N0627,Android,Windows、Android、Mac,Windows,临时图文,Mac,Windows,无,发送端未连通,经中转
+N0628,Android,Windows、Android、Mac,Windows,临时图文,Mac,Android,无,发送端未连通,经中转
+N0629,Android,Windows、Android、Mac,Windows,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N0630,Android,Windows、Android、Mac,Windows,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N0631,Android,Windows、Android、Mac,Android,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N0632,Android,Windows、Android、Mac,Android,临时图文,Windows,Android,无,发送端未连通,经中转
+N0633,Android,Windows、Android、Mac,Android,临时图文,Windows,Mac,无,发送端未连通,经中转
+N0634,Android,Windows、Android、Mac,Android,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N0635,Android,Windows、Android、Mac,Android,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N0636,Android,Windows、Android、Mac,Android,常驻剪贴板,Android,Windows、Mac,无,接收端均未连通,经中转
+N0637,Android,Windows、Android、Mac,Android,临时图文,Android,Windows,无,接收端均未连通,经中转
+N0638,Android,Windows、Android、Mac,Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N0639,Android,Windows、Android、Mac,Android,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N0640,Android,Windows、Android、Mac,Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N0641,Android,Windows、Android、Mac,Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N0642,Android,Windows、Android、Mac,Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N0643,Android,Windows、Android、Mac,Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N0644,Android,Windows、Android、Mac,Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N0645,Android,Windows、Android、Mac,Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N0646,Android,Windows、Android、Mac,Windows、Android,常驻剪贴板,Windows,Android、Mac,Android,部分具备条件,经中转
+N0647,Android,Windows、Android、Mac,Windows、Android,临时图文,Windows,Android,Android,全部具备条件,经中转
+N0648,Android,Windows、Android、Mac,Windows、Android,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N0649,Android,Windows、Android、Mac,Windows、Android,定向文件,Windows,Android,Android,全部具备条件,同网，直连需实测
+N0650,Android,Windows、Android、Mac,Windows、Android,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N0651,Android,Windows、Android、Mac,Windows、Android,常驻剪贴板,Android,Windows、Mac,Windows,部分具备条件,经中转
+N0652,Android,Windows、Android、Mac,Windows、Android,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N0653,Android,Windows、Android、Mac,Windows、Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N0654,Android,Windows、Android、Mac,Windows、Android,定向文件,Android,Windows,Windows,全部具备条件,同网，直连需实测
+N0655,Android,Windows、Android、Mac,Windows、Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N0656,Android,Windows、Android、Mac,Windows、Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N0657,Android,Windows、Android、Mac,Windows、Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N0658,Android,Windows、Android、Mac,Windows、Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N0659,Android,Windows、Android、Mac,Windows、Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N0660,Android,Windows、Android、Mac,Windows、Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N0661,Android,Windows、Android、Mac,Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N0662,Android,Windows、Android、Mac,Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N0663,Android,Windows、Android、Mac,Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N0664,Android,Windows、Android、Mac,Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N0665,Android,Windows、Android、Mac,Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N0666,Android,Windows、Android、Mac,Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N0667,Android,Windows、Android、Mac,Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N0668,Android,Windows、Android、Mac,Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N0669,Android,Windows、Android、Mac,Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N0670,Android,Windows、Android、Mac,Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N0671,Android,Windows、Android、Mac,Mac,常驻剪贴板,Mac,Windows、Android,无,接收端均未连通,经中转
+N0672,Android,Windows、Android、Mac,Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N0673,Android,Windows、Android、Mac,Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N0674,Android,Windows、Android、Mac,Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N0675,Android,Windows、Android、Mac,Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N0676,Android,Windows、Android、Mac,Windows、Mac,常驻剪贴板,Windows,Android、Mac,Mac,部分具备条件,经中转
+N0677,Android,Windows、Android、Mac,Windows、Mac,临时图文,Windows,Android,无,接收端均未连通,经中转
+N0678,Android,Windows、Android、Mac,Windows、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N0679,Android,Windows、Android、Mac,Windows、Mac,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N0680,Android,Windows、Android、Mac,Windows、Mac,定向文件,Windows,Mac,Mac,全部具备条件,同网，直连需实测
+N0681,Android,Windows、Android、Mac,Windows、Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N0682,Android,Windows、Android、Mac,Windows、Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N0683,Android,Windows、Android、Mac,Windows、Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N0684,Android,Windows、Android、Mac,Windows、Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N0685,Android,Windows、Android、Mac,Windows、Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N0686,Android,Windows、Android、Mac,Windows、Mac,常驻剪贴板,Mac,Windows、Android,Windows,部分具备条件,经中转
+N0687,Android,Windows、Android、Mac,Windows、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N0688,Android,Windows、Android、Mac,Windows、Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N0689,Android,Windows、Android、Mac,Windows、Mac,定向文件,Mac,Windows,Windows,全部具备条件,同网，直连需实测
+N0690,Android,Windows、Android、Mac,Windows、Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N0691,Android,Windows、Android、Mac,Android、Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N0692,Android,Windows、Android、Mac,Android、Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N0693,Android,Windows、Android、Mac,Android、Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N0694,Android,Windows、Android、Mac,Android、Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N0695,Android,Windows、Android、Mac,Android、Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N0696,Android,Windows、Android、Mac,Android、Mac,常驻剪贴板,Android,Windows、Mac,Mac,部分具备条件,经中转
+N0697,Android,Windows、Android、Mac,Android、Mac,临时图文,Android,Windows,无,接收端均未连通,经中转
+N0698,Android,Windows、Android、Mac,Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N0699,Android,Windows、Android、Mac,Android、Mac,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N0700,Android,Windows、Android、Mac,Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,同网，直连需实测
+N0701,Android,Windows、Android、Mac,Android、Mac,常驻剪贴板,Mac,Windows、Android,Android,部分具备条件,经中转
+N0702,Android,Windows、Android、Mac,Android、Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N0703,Android,Windows、Android、Mac,Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N0704,Android,Windows、Android、Mac,Android、Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N0705,Android,Windows、Android、Mac,Android、Mac,定向文件,Mac,Android,Android,全部具备条件,同网，直连需实测
+N0706,Android,Windows、Android、Mac,Windows、Android、Mac,常驻剪贴板,Windows,Android、Mac,Android、Mac,全部具备条件,经中转
+N0707,Android,Windows、Android、Mac,Windows、Android、Mac,临时图文,Windows,Android,Android,全部具备条件,经中转
+N0708,Android,Windows、Android、Mac,Windows、Android、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N0709,Android,Windows、Android、Mac,Windows、Android、Mac,定向文件,Windows,Android,Android,全部具备条件,同网，直连需实测
+N0710,Android,Windows、Android、Mac,Windows、Android、Mac,定向文件,Windows,Mac,Mac,全部具备条件,同网，直连需实测
+N0711,Android,Windows、Android、Mac,Windows、Android、Mac,常驻剪贴板,Android,Windows、Mac,Windows、Mac,全部具备条件,经中转
+N0712,Android,Windows、Android、Mac,Windows、Android、Mac,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N0713,Android,Windows、Android、Mac,Windows、Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N0714,Android,Windows、Android、Mac,Windows、Android、Mac,定向文件,Android,Windows,Windows,全部具备条件,同网，直连需实测
+N0715,Android,Windows、Android、Mac,Windows、Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,同网，直连需实测
+N0716,Android,Windows、Android、Mac,Windows、Android、Mac,常驻剪贴板,Mac,Windows、Android,Windows、Android,全部具备条件,经中转
+N0717,Android,Windows、Android、Mac,Windows、Android、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N0718,Android,Windows、Android、Mac,Windows、Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N0719,Android,Windows、Android、Mac,Windows、Android、Mac,定向文件,Mac,Windows,Windows,全部具备条件,同网，直连需实测
+N0720,Android,Windows、Android、Mac,Windows、Android、Mac,定向文件,Mac,Android,Android,全部具备条件,同网，直连需实测
+N0721,Android,Windows、Android ｜ Mac,无,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N0722,Android,Windows、Android ｜ Mac,无,临时图文,Windows,Android,无,发送端未连通,经中转
+N0723,Android,Windows、Android ｜ Mac,无,临时图文,Windows,Mac,无,发送端未连通,经中转
+N0724,Android,Windows、Android ｜ Mac,无,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N0725,Android,Windows、Android ｜ Mac,无,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N0726,Android,Windows、Android ｜ Mac,无,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N0727,Android,Windows、Android ｜ Mac,无,临时图文,Android,Windows,无,发送端未连通,经中转
+N0728,Android,Windows、Android ｜ Mac,无,临时图文,Android,Mac,无,发送端未连通,经中转
+N0729,Android,Windows、Android ｜ Mac,无,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N0730,Android,Windows、Android ｜ Mac,无,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N0731,Android,Windows、Android ｜ Mac,无,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N0732,Android,Windows、Android ｜ Mac,无,临时图文,Mac,Windows,无,发送端未连通,经中转
+N0733,Android,Windows、Android ｜ Mac,无,临时图文,Mac,Android,无,发送端未连通,经中转
+N0734,Android,Windows、Android ｜ Mac,无,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N0735,Android,Windows、Android ｜ Mac,无,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N0736,Android,Windows、Android ｜ Mac,Windows,常驻剪贴板,Windows,Android、Mac,无,接收端均未连通,经中转
+N0737,Android,Windows、Android ｜ Mac,Windows,临时图文,Windows,Android,无,接收端均未连通,经中转
+N0738,Android,Windows、Android ｜ Mac,Windows,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N0739,Android,Windows、Android ｜ Mac,Windows,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N0740,Android,Windows、Android ｜ Mac,Windows,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N0741,Android,Windows、Android ｜ Mac,Windows,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N0742,Android,Windows、Android ｜ Mac,Windows,临时图文,Android,Windows,无,发送端未连通,经中转
+N0743,Android,Windows、Android ｜ Mac,Windows,临时图文,Android,Mac,无,发送端未连通,经中转
+N0744,Android,Windows、Android ｜ Mac,Windows,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N0745,Android,Windows、Android ｜ Mac,Windows,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N0746,Android,Windows、Android ｜ Mac,Windows,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N0747,Android,Windows、Android ｜ Mac,Windows,临时图文,Mac,Windows,无,发送端未连通,经中转
+N0748,Android,Windows、Android ｜ Mac,Windows,临时图文,Mac,Android,无,发送端未连通,经中转
+N0749,Android,Windows、Android ｜ Mac,Windows,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N0750,Android,Windows、Android ｜ Mac,Windows,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N0751,Android,Windows、Android ｜ Mac,Android,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N0752,Android,Windows、Android ｜ Mac,Android,临时图文,Windows,Android,无,发送端未连通,经中转
+N0753,Android,Windows、Android ｜ Mac,Android,临时图文,Windows,Mac,无,发送端未连通,经中转
+N0754,Android,Windows、Android ｜ Mac,Android,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N0755,Android,Windows、Android ｜ Mac,Android,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N0756,Android,Windows、Android ｜ Mac,Android,常驻剪贴板,Android,Windows、Mac,无,接收端均未连通,经中转
+N0757,Android,Windows、Android ｜ Mac,Android,临时图文,Android,Windows,无,接收端均未连通,经中转
+N0758,Android,Windows、Android ｜ Mac,Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N0759,Android,Windows、Android ｜ Mac,Android,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N0760,Android,Windows、Android ｜ Mac,Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N0761,Android,Windows、Android ｜ Mac,Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N0762,Android,Windows、Android ｜ Mac,Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N0763,Android,Windows、Android ｜ Mac,Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N0764,Android,Windows、Android ｜ Mac,Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N0765,Android,Windows、Android ｜ Mac,Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N0766,Android,Windows、Android ｜ Mac,Windows、Android,常驻剪贴板,Windows,Android、Mac,Android,部分具备条件,经中转
+N0767,Android,Windows、Android ｜ Mac,Windows、Android,临时图文,Windows,Android,Android,全部具备条件,经中转
+N0768,Android,Windows、Android ｜ Mac,Windows、Android,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N0769,Android,Windows、Android ｜ Mac,Windows、Android,定向文件,Windows,Android,Android,全部具备条件,同网，直连需实测
+N0770,Android,Windows、Android ｜ Mac,Windows、Android,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N0771,Android,Windows、Android ｜ Mac,Windows、Android,常驻剪贴板,Android,Windows、Mac,Windows,部分具备条件,经中转
+N0772,Android,Windows、Android ｜ Mac,Windows、Android,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N0773,Android,Windows、Android ｜ Mac,Windows、Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N0774,Android,Windows、Android ｜ Mac,Windows、Android,定向文件,Android,Windows,Windows,全部具备条件,同网，直连需实测
+N0775,Android,Windows、Android ｜ Mac,Windows、Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N0776,Android,Windows、Android ｜ Mac,Windows、Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N0777,Android,Windows、Android ｜ Mac,Windows、Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N0778,Android,Windows、Android ｜ Mac,Windows、Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N0779,Android,Windows、Android ｜ Mac,Windows、Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N0780,Android,Windows、Android ｜ Mac,Windows、Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N0781,Android,Windows、Android ｜ Mac,Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N0782,Android,Windows、Android ｜ Mac,Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N0783,Android,Windows、Android ｜ Mac,Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N0784,Android,Windows、Android ｜ Mac,Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N0785,Android,Windows、Android ｜ Mac,Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N0786,Android,Windows、Android ｜ Mac,Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N0787,Android,Windows、Android ｜ Mac,Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N0788,Android,Windows、Android ｜ Mac,Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N0789,Android,Windows、Android ｜ Mac,Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N0790,Android,Windows、Android ｜ Mac,Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N0791,Android,Windows、Android ｜ Mac,Mac,常驻剪贴板,Mac,Windows、Android,无,接收端均未连通,经中转
+N0792,Android,Windows、Android ｜ Mac,Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N0793,Android,Windows、Android ｜ Mac,Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N0794,Android,Windows、Android ｜ Mac,Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N0795,Android,Windows、Android ｜ Mac,Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N0796,Android,Windows、Android ｜ Mac,Windows、Mac,常驻剪贴板,Windows,Android、Mac,Mac,部分具备条件,经中转
+N0797,Android,Windows、Android ｜ Mac,Windows、Mac,临时图文,Windows,Android,无,接收端均未连通,经中转
+N0798,Android,Windows、Android ｜ Mac,Windows、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N0799,Android,Windows、Android ｜ Mac,Windows、Mac,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N0800,Android,Windows、Android ｜ Mac,Windows、Mac,定向文件,Windows,Mac,Mac,全部具备条件,跨网，评估中转传输
+N0801,Android,Windows、Android ｜ Mac,Windows、Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N0802,Android,Windows、Android ｜ Mac,Windows、Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N0803,Android,Windows、Android ｜ Mac,Windows、Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N0804,Android,Windows、Android ｜ Mac,Windows、Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N0805,Android,Windows、Android ｜ Mac,Windows、Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N0806,Android,Windows、Android ｜ Mac,Windows、Mac,常驻剪贴板,Mac,Windows、Android,Windows,部分具备条件,经中转
+N0807,Android,Windows、Android ｜ Mac,Windows、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N0808,Android,Windows、Android ｜ Mac,Windows、Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N0809,Android,Windows、Android ｜ Mac,Windows、Mac,定向文件,Mac,Windows,Windows,全部具备条件,跨网，评估中转传输
+N0810,Android,Windows、Android ｜ Mac,Windows、Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N0811,Android,Windows、Android ｜ Mac,Android、Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N0812,Android,Windows、Android ｜ Mac,Android、Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N0813,Android,Windows、Android ｜ Mac,Android、Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N0814,Android,Windows、Android ｜ Mac,Android、Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N0815,Android,Windows、Android ｜ Mac,Android、Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N0816,Android,Windows、Android ｜ Mac,Android、Mac,常驻剪贴板,Android,Windows、Mac,Mac,部分具备条件,经中转
+N0817,Android,Windows、Android ｜ Mac,Android、Mac,临时图文,Android,Windows,无,接收端均未连通,经中转
+N0818,Android,Windows、Android ｜ Mac,Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N0819,Android,Windows、Android ｜ Mac,Android、Mac,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N0820,Android,Windows、Android ｜ Mac,Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,跨网，评估中转传输
+N0821,Android,Windows、Android ｜ Mac,Android、Mac,常驻剪贴板,Mac,Windows、Android,Android,部分具备条件,经中转
+N0822,Android,Windows、Android ｜ Mac,Android、Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N0823,Android,Windows、Android ｜ Mac,Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N0824,Android,Windows、Android ｜ Mac,Android、Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N0825,Android,Windows、Android ｜ Mac,Android、Mac,定向文件,Mac,Android,Android,全部具备条件,跨网，评估中转传输
+N0826,Android,Windows、Android ｜ Mac,Windows、Android、Mac,常驻剪贴板,Windows,Android、Mac,Android、Mac,全部具备条件,经中转
+N0827,Android,Windows、Android ｜ Mac,Windows、Android、Mac,临时图文,Windows,Android,Android,全部具备条件,经中转
+N0828,Android,Windows、Android ｜ Mac,Windows、Android、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N0829,Android,Windows、Android ｜ Mac,Windows、Android、Mac,定向文件,Windows,Android,Android,全部具备条件,同网，直连需实测
+N0830,Android,Windows、Android ｜ Mac,Windows、Android、Mac,定向文件,Windows,Mac,Mac,全部具备条件,跨网，评估中转传输
+N0831,Android,Windows、Android ｜ Mac,Windows、Android、Mac,常驻剪贴板,Android,Windows、Mac,Windows、Mac,全部具备条件,经中转
+N0832,Android,Windows、Android ｜ Mac,Windows、Android、Mac,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N0833,Android,Windows、Android ｜ Mac,Windows、Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N0834,Android,Windows、Android ｜ Mac,Windows、Android、Mac,定向文件,Android,Windows,Windows,全部具备条件,同网，直连需实测
+N0835,Android,Windows、Android ｜ Mac,Windows、Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,跨网，评估中转传输
+N0836,Android,Windows、Android ｜ Mac,Windows、Android、Mac,常驻剪贴板,Mac,Windows、Android,Windows、Android,全部具备条件,经中转
+N0837,Android,Windows、Android ｜ Mac,Windows、Android、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N0838,Android,Windows、Android ｜ Mac,Windows、Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N0839,Android,Windows、Android ｜ Mac,Windows、Android、Mac,定向文件,Mac,Windows,Windows,全部具备条件,跨网，评估中转传输
+N0840,Android,Windows、Android ｜ Mac,Windows、Android、Mac,定向文件,Mac,Android,Android,全部具备条件,跨网，评估中转传输
+N0841,Android,Windows、Mac ｜ Android,无,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N0842,Android,Windows、Mac ｜ Android,无,临时图文,Windows,Android,无,发送端未连通,经中转
+N0843,Android,Windows、Mac ｜ Android,无,临时图文,Windows,Mac,无,发送端未连通,经中转
+N0844,Android,Windows、Mac ｜ Android,无,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N0845,Android,Windows、Mac ｜ Android,无,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N0846,Android,Windows、Mac ｜ Android,无,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N0847,Android,Windows、Mac ｜ Android,无,临时图文,Android,Windows,无,发送端未连通,经中转
+N0848,Android,Windows、Mac ｜ Android,无,临时图文,Android,Mac,无,发送端未连通,经中转
+N0849,Android,Windows、Mac ｜ Android,无,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N0850,Android,Windows、Mac ｜ Android,无,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N0851,Android,Windows、Mac ｜ Android,无,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N0852,Android,Windows、Mac ｜ Android,无,临时图文,Mac,Windows,无,发送端未连通,经中转
+N0853,Android,Windows、Mac ｜ Android,无,临时图文,Mac,Android,无,发送端未连通,经中转
+N0854,Android,Windows、Mac ｜ Android,无,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N0855,Android,Windows、Mac ｜ Android,无,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N0856,Android,Windows、Mac ｜ Android,Windows,常驻剪贴板,Windows,Android、Mac,无,接收端均未连通,经中转
+N0857,Android,Windows、Mac ｜ Android,Windows,临时图文,Windows,Android,无,接收端均未连通,经中转
+N0858,Android,Windows、Mac ｜ Android,Windows,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N0859,Android,Windows、Mac ｜ Android,Windows,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N0860,Android,Windows、Mac ｜ Android,Windows,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N0861,Android,Windows、Mac ｜ Android,Windows,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N0862,Android,Windows、Mac ｜ Android,Windows,临时图文,Android,Windows,无,发送端未连通,经中转
+N0863,Android,Windows、Mac ｜ Android,Windows,临时图文,Android,Mac,无,发送端未连通,经中转
+N0864,Android,Windows、Mac ｜ Android,Windows,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N0865,Android,Windows、Mac ｜ Android,Windows,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N0866,Android,Windows、Mac ｜ Android,Windows,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N0867,Android,Windows、Mac ｜ Android,Windows,临时图文,Mac,Windows,无,发送端未连通,经中转
+N0868,Android,Windows、Mac ｜ Android,Windows,临时图文,Mac,Android,无,发送端未连通,经中转
+N0869,Android,Windows、Mac ｜ Android,Windows,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N0870,Android,Windows、Mac ｜ Android,Windows,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N0871,Android,Windows、Mac ｜ Android,Android,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N0872,Android,Windows、Mac ｜ Android,Android,临时图文,Windows,Android,无,发送端未连通,经中转
+N0873,Android,Windows、Mac ｜ Android,Android,临时图文,Windows,Mac,无,发送端未连通,经中转
+N0874,Android,Windows、Mac ｜ Android,Android,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N0875,Android,Windows、Mac ｜ Android,Android,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N0876,Android,Windows、Mac ｜ Android,Android,常驻剪贴板,Android,Windows、Mac,无,接收端均未连通,经中转
+N0877,Android,Windows、Mac ｜ Android,Android,临时图文,Android,Windows,无,接收端均未连通,经中转
+N0878,Android,Windows、Mac ｜ Android,Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N0879,Android,Windows、Mac ｜ Android,Android,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N0880,Android,Windows、Mac ｜ Android,Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N0881,Android,Windows、Mac ｜ Android,Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N0882,Android,Windows、Mac ｜ Android,Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N0883,Android,Windows、Mac ｜ Android,Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N0884,Android,Windows、Mac ｜ Android,Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N0885,Android,Windows、Mac ｜ Android,Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N0886,Android,Windows、Mac ｜ Android,Windows、Android,常驻剪贴板,Windows,Android、Mac,Android,部分具备条件,经中转
+N0887,Android,Windows、Mac ｜ Android,Windows、Android,临时图文,Windows,Android,Android,全部具备条件,经中转
+N0888,Android,Windows、Mac ｜ Android,Windows、Android,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N0889,Android,Windows、Mac ｜ Android,Windows、Android,定向文件,Windows,Android,Android,全部具备条件,跨网，评估中转传输
+N0890,Android,Windows、Mac ｜ Android,Windows、Android,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N0891,Android,Windows、Mac ｜ Android,Windows、Android,常驻剪贴板,Android,Windows、Mac,Windows,部分具备条件,经中转
+N0892,Android,Windows、Mac ｜ Android,Windows、Android,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N0893,Android,Windows、Mac ｜ Android,Windows、Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N0894,Android,Windows、Mac ｜ Android,Windows、Android,定向文件,Android,Windows,Windows,全部具备条件,跨网，评估中转传输
+N0895,Android,Windows、Mac ｜ Android,Windows、Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N0896,Android,Windows、Mac ｜ Android,Windows、Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N0897,Android,Windows、Mac ｜ Android,Windows、Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N0898,Android,Windows、Mac ｜ Android,Windows、Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N0899,Android,Windows、Mac ｜ Android,Windows、Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N0900,Android,Windows、Mac ｜ Android,Windows、Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N0901,Android,Windows、Mac ｜ Android,Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N0902,Android,Windows、Mac ｜ Android,Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N0903,Android,Windows、Mac ｜ Android,Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N0904,Android,Windows、Mac ｜ Android,Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N0905,Android,Windows、Mac ｜ Android,Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N0906,Android,Windows、Mac ｜ Android,Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N0907,Android,Windows、Mac ｜ Android,Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N0908,Android,Windows、Mac ｜ Android,Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N0909,Android,Windows、Mac ｜ Android,Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N0910,Android,Windows、Mac ｜ Android,Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N0911,Android,Windows、Mac ｜ Android,Mac,常驻剪贴板,Mac,Windows、Android,无,接收端均未连通,经中转
+N0912,Android,Windows、Mac ｜ Android,Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N0913,Android,Windows、Mac ｜ Android,Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N0914,Android,Windows、Mac ｜ Android,Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N0915,Android,Windows、Mac ｜ Android,Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N0916,Android,Windows、Mac ｜ Android,Windows、Mac,常驻剪贴板,Windows,Android、Mac,Mac,部分具备条件,经中转
+N0917,Android,Windows、Mac ｜ Android,Windows、Mac,临时图文,Windows,Android,无,接收端均未连通,经中转
+N0918,Android,Windows、Mac ｜ Android,Windows、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N0919,Android,Windows、Mac ｜ Android,Windows、Mac,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N0920,Android,Windows、Mac ｜ Android,Windows、Mac,定向文件,Windows,Mac,Mac,全部具备条件,同网，直连需实测
+N0921,Android,Windows、Mac ｜ Android,Windows、Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N0922,Android,Windows、Mac ｜ Android,Windows、Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N0923,Android,Windows、Mac ｜ Android,Windows、Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N0924,Android,Windows、Mac ｜ Android,Windows、Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N0925,Android,Windows、Mac ｜ Android,Windows、Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N0926,Android,Windows、Mac ｜ Android,Windows、Mac,常驻剪贴板,Mac,Windows、Android,Windows,部分具备条件,经中转
+N0927,Android,Windows、Mac ｜ Android,Windows、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N0928,Android,Windows、Mac ｜ Android,Windows、Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N0929,Android,Windows、Mac ｜ Android,Windows、Mac,定向文件,Mac,Windows,Windows,全部具备条件,同网，直连需实测
+N0930,Android,Windows、Mac ｜ Android,Windows、Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N0931,Android,Windows、Mac ｜ Android,Android、Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N0932,Android,Windows、Mac ｜ Android,Android、Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N0933,Android,Windows、Mac ｜ Android,Android、Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N0934,Android,Windows、Mac ｜ Android,Android、Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N0935,Android,Windows、Mac ｜ Android,Android、Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N0936,Android,Windows、Mac ｜ Android,Android、Mac,常驻剪贴板,Android,Windows、Mac,Mac,部分具备条件,经中转
+N0937,Android,Windows、Mac ｜ Android,Android、Mac,临时图文,Android,Windows,无,接收端均未连通,经中转
+N0938,Android,Windows、Mac ｜ Android,Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N0939,Android,Windows、Mac ｜ Android,Android、Mac,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N0940,Android,Windows、Mac ｜ Android,Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,跨网，评估中转传输
+N0941,Android,Windows、Mac ｜ Android,Android、Mac,常驻剪贴板,Mac,Windows、Android,Android,部分具备条件,经中转
+N0942,Android,Windows、Mac ｜ Android,Android、Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N0943,Android,Windows、Mac ｜ Android,Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N0944,Android,Windows、Mac ｜ Android,Android、Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N0945,Android,Windows、Mac ｜ Android,Android、Mac,定向文件,Mac,Android,Android,全部具备条件,跨网，评估中转传输
+N0946,Android,Windows、Mac ｜ Android,Windows、Android、Mac,常驻剪贴板,Windows,Android、Mac,Android、Mac,全部具备条件,经中转
+N0947,Android,Windows、Mac ｜ Android,Windows、Android、Mac,临时图文,Windows,Android,Android,全部具备条件,经中转
+N0948,Android,Windows、Mac ｜ Android,Windows、Android、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N0949,Android,Windows、Mac ｜ Android,Windows、Android、Mac,定向文件,Windows,Android,Android,全部具备条件,跨网，评估中转传输
+N0950,Android,Windows、Mac ｜ Android,Windows、Android、Mac,定向文件,Windows,Mac,Mac,全部具备条件,同网，直连需实测
+N0951,Android,Windows、Mac ｜ Android,Windows、Android、Mac,常驻剪贴板,Android,Windows、Mac,Windows、Mac,全部具备条件,经中转
+N0952,Android,Windows、Mac ｜ Android,Windows、Android、Mac,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N0953,Android,Windows、Mac ｜ Android,Windows、Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N0954,Android,Windows、Mac ｜ Android,Windows、Android、Mac,定向文件,Android,Windows,Windows,全部具备条件,跨网，评估中转传输
+N0955,Android,Windows、Mac ｜ Android,Windows、Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,跨网，评估中转传输
+N0956,Android,Windows、Mac ｜ Android,Windows、Android、Mac,常驻剪贴板,Mac,Windows、Android,Windows、Android,全部具备条件,经中转
+N0957,Android,Windows、Mac ｜ Android,Windows、Android、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N0958,Android,Windows、Mac ｜ Android,Windows、Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N0959,Android,Windows、Mac ｜ Android,Windows、Android、Mac,定向文件,Mac,Windows,Windows,全部具备条件,同网，直连需实测
+N0960,Android,Windows、Mac ｜ Android,Windows、Android、Mac,定向文件,Mac,Android,Android,全部具备条件,跨网，评估中转传输
+N0961,Android,Windows ｜ Android、Mac,无,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N0962,Android,Windows ｜ Android、Mac,无,临时图文,Windows,Android,无,发送端未连通,经中转
+N0963,Android,Windows ｜ Android、Mac,无,临时图文,Windows,Mac,无,发送端未连通,经中转
+N0964,Android,Windows ｜ Android、Mac,无,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N0965,Android,Windows ｜ Android、Mac,无,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N0966,Android,Windows ｜ Android、Mac,无,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N0967,Android,Windows ｜ Android、Mac,无,临时图文,Android,Windows,无,发送端未连通,经中转
+N0968,Android,Windows ｜ Android、Mac,无,临时图文,Android,Mac,无,发送端未连通,经中转
+N0969,Android,Windows ｜ Android、Mac,无,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N0970,Android,Windows ｜ Android、Mac,无,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N0971,Android,Windows ｜ Android、Mac,无,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N0972,Android,Windows ｜ Android、Mac,无,临时图文,Mac,Windows,无,发送端未连通,经中转
+N0973,Android,Windows ｜ Android、Mac,无,临时图文,Mac,Android,无,发送端未连通,经中转
+N0974,Android,Windows ｜ Android、Mac,无,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N0975,Android,Windows ｜ Android、Mac,无,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N0976,Android,Windows ｜ Android、Mac,Windows,常驻剪贴板,Windows,Android、Mac,无,接收端均未连通,经中转
+N0977,Android,Windows ｜ Android、Mac,Windows,临时图文,Windows,Android,无,接收端均未连通,经中转
+N0978,Android,Windows ｜ Android、Mac,Windows,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N0979,Android,Windows ｜ Android、Mac,Windows,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N0980,Android,Windows ｜ Android、Mac,Windows,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N0981,Android,Windows ｜ Android、Mac,Windows,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N0982,Android,Windows ｜ Android、Mac,Windows,临时图文,Android,Windows,无,发送端未连通,经中转
+N0983,Android,Windows ｜ Android、Mac,Windows,临时图文,Android,Mac,无,发送端未连通,经中转
+N0984,Android,Windows ｜ Android、Mac,Windows,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N0985,Android,Windows ｜ Android、Mac,Windows,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N0986,Android,Windows ｜ Android、Mac,Windows,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N0987,Android,Windows ｜ Android、Mac,Windows,临时图文,Mac,Windows,无,发送端未连通,经中转
+N0988,Android,Windows ｜ Android、Mac,Windows,临时图文,Mac,Android,无,发送端未连通,经中转
+N0989,Android,Windows ｜ Android、Mac,Windows,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N0990,Android,Windows ｜ Android、Mac,Windows,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N0991,Android,Windows ｜ Android、Mac,Android,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N0992,Android,Windows ｜ Android、Mac,Android,临时图文,Windows,Android,无,发送端未连通,经中转
+N0993,Android,Windows ｜ Android、Mac,Android,临时图文,Windows,Mac,无,发送端未连通,经中转
+N0994,Android,Windows ｜ Android、Mac,Android,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N0995,Android,Windows ｜ Android、Mac,Android,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N0996,Android,Windows ｜ Android、Mac,Android,常驻剪贴板,Android,Windows、Mac,无,接收端均未连通,经中转
+N0997,Android,Windows ｜ Android、Mac,Android,临时图文,Android,Windows,无,接收端均未连通,经中转
+N0998,Android,Windows ｜ Android、Mac,Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N0999,Android,Windows ｜ Android、Mac,Android,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N1000,Android,Windows ｜ Android、Mac,Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N1001,Android,Windows ｜ Android、Mac,Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N1002,Android,Windows ｜ Android、Mac,Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N1003,Android,Windows ｜ Android、Mac,Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N1004,Android,Windows ｜ Android、Mac,Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N1005,Android,Windows ｜ Android、Mac,Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N1006,Android,Windows ｜ Android、Mac,Windows、Android,常驻剪贴板,Windows,Android、Mac,Android,部分具备条件,经中转
+N1007,Android,Windows ｜ Android、Mac,Windows、Android,临时图文,Windows,Android,Android,全部具备条件,经中转
+N1008,Android,Windows ｜ Android、Mac,Windows、Android,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N1009,Android,Windows ｜ Android、Mac,Windows、Android,定向文件,Windows,Android,Android,全部具备条件,跨网，评估中转传输
+N1010,Android,Windows ｜ Android、Mac,Windows、Android,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N1011,Android,Windows ｜ Android、Mac,Windows、Android,常驻剪贴板,Android,Windows、Mac,Windows,部分具备条件,经中转
+N1012,Android,Windows ｜ Android、Mac,Windows、Android,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N1013,Android,Windows ｜ Android、Mac,Windows、Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N1014,Android,Windows ｜ Android、Mac,Windows、Android,定向文件,Android,Windows,Windows,全部具备条件,跨网，评估中转传输
+N1015,Android,Windows ｜ Android、Mac,Windows、Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N1016,Android,Windows ｜ Android、Mac,Windows、Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N1017,Android,Windows ｜ Android、Mac,Windows、Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N1018,Android,Windows ｜ Android、Mac,Windows、Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N1019,Android,Windows ｜ Android、Mac,Windows、Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N1020,Android,Windows ｜ Android、Mac,Windows、Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N1021,Android,Windows ｜ Android、Mac,Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N1022,Android,Windows ｜ Android、Mac,Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N1023,Android,Windows ｜ Android、Mac,Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N1024,Android,Windows ｜ Android、Mac,Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N1025,Android,Windows ｜ Android、Mac,Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N1026,Android,Windows ｜ Android、Mac,Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N1027,Android,Windows ｜ Android、Mac,Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N1028,Android,Windows ｜ Android、Mac,Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N1029,Android,Windows ｜ Android、Mac,Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N1030,Android,Windows ｜ Android、Mac,Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N1031,Android,Windows ｜ Android、Mac,Mac,常驻剪贴板,Mac,Windows、Android,无,接收端均未连通,经中转
+N1032,Android,Windows ｜ Android、Mac,Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N1033,Android,Windows ｜ Android、Mac,Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N1034,Android,Windows ｜ Android、Mac,Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N1035,Android,Windows ｜ Android、Mac,Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N1036,Android,Windows ｜ Android、Mac,Windows、Mac,常驻剪贴板,Windows,Android、Mac,Mac,部分具备条件,经中转
+N1037,Android,Windows ｜ Android、Mac,Windows、Mac,临时图文,Windows,Android,无,接收端均未连通,经中转
+N1038,Android,Windows ｜ Android、Mac,Windows、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N1039,Android,Windows ｜ Android、Mac,Windows、Mac,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N1040,Android,Windows ｜ Android、Mac,Windows、Mac,定向文件,Windows,Mac,Mac,全部具备条件,跨网，评估中转传输
+N1041,Android,Windows ｜ Android、Mac,Windows、Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N1042,Android,Windows ｜ Android、Mac,Windows、Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N1043,Android,Windows ｜ Android、Mac,Windows、Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N1044,Android,Windows ｜ Android、Mac,Windows、Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N1045,Android,Windows ｜ Android、Mac,Windows、Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N1046,Android,Windows ｜ Android、Mac,Windows、Mac,常驻剪贴板,Mac,Windows、Android,Windows,部分具备条件,经中转
+N1047,Android,Windows ｜ Android、Mac,Windows、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N1048,Android,Windows ｜ Android、Mac,Windows、Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N1049,Android,Windows ｜ Android、Mac,Windows、Mac,定向文件,Mac,Windows,Windows,全部具备条件,跨网，评估中转传输
+N1050,Android,Windows ｜ Android、Mac,Windows、Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N1051,Android,Windows ｜ Android、Mac,Android、Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N1052,Android,Windows ｜ Android、Mac,Android、Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N1053,Android,Windows ｜ Android、Mac,Android、Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N1054,Android,Windows ｜ Android、Mac,Android、Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N1055,Android,Windows ｜ Android、Mac,Android、Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N1056,Android,Windows ｜ Android、Mac,Android、Mac,常驻剪贴板,Android,Windows、Mac,Mac,部分具备条件,经中转
+N1057,Android,Windows ｜ Android、Mac,Android、Mac,临时图文,Android,Windows,无,接收端均未连通,经中转
+N1058,Android,Windows ｜ Android、Mac,Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N1059,Android,Windows ｜ Android、Mac,Android、Mac,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N1060,Android,Windows ｜ Android、Mac,Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,同网，直连需实测
+N1061,Android,Windows ｜ Android、Mac,Android、Mac,常驻剪贴板,Mac,Windows、Android,Android,部分具备条件,经中转
+N1062,Android,Windows ｜ Android、Mac,Android、Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N1063,Android,Windows ｜ Android、Mac,Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N1064,Android,Windows ｜ Android、Mac,Android、Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N1065,Android,Windows ｜ Android、Mac,Android、Mac,定向文件,Mac,Android,Android,全部具备条件,同网，直连需实测
+N1066,Android,Windows ｜ Android、Mac,Windows、Android、Mac,常驻剪贴板,Windows,Android、Mac,Android、Mac,全部具备条件,经中转
+N1067,Android,Windows ｜ Android、Mac,Windows、Android、Mac,临时图文,Windows,Android,Android,全部具备条件,经中转
+N1068,Android,Windows ｜ Android、Mac,Windows、Android、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N1069,Android,Windows ｜ Android、Mac,Windows、Android、Mac,定向文件,Windows,Android,Android,全部具备条件,跨网，评估中转传输
+N1070,Android,Windows ｜ Android、Mac,Windows、Android、Mac,定向文件,Windows,Mac,Mac,全部具备条件,跨网，评估中转传输
+N1071,Android,Windows ｜ Android、Mac,Windows、Android、Mac,常驻剪贴板,Android,Windows、Mac,Windows、Mac,全部具备条件,经中转
+N1072,Android,Windows ｜ Android、Mac,Windows、Android、Mac,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N1073,Android,Windows ｜ Android、Mac,Windows、Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N1074,Android,Windows ｜ Android、Mac,Windows、Android、Mac,定向文件,Android,Windows,Windows,全部具备条件,跨网，评估中转传输
+N1075,Android,Windows ｜ Android、Mac,Windows、Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,同网，直连需实测
+N1076,Android,Windows ｜ Android、Mac,Windows、Android、Mac,常驻剪贴板,Mac,Windows、Android,Windows、Android,全部具备条件,经中转
+N1077,Android,Windows ｜ Android、Mac,Windows、Android、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N1078,Android,Windows ｜ Android、Mac,Windows、Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N1079,Android,Windows ｜ Android、Mac,Windows、Android、Mac,定向文件,Mac,Windows,Windows,全部具备条件,跨网，评估中转传输
+N1080,Android,Windows ｜ Android、Mac,Windows、Android、Mac,定向文件,Mac,Android,Android,全部具备条件,同网，直连需实测
+N1081,Android,Windows ｜ Android ｜ Mac,无,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N1082,Android,Windows ｜ Android ｜ Mac,无,临时图文,Windows,Android,无,发送端未连通,经中转
+N1083,Android,Windows ｜ Android ｜ Mac,无,临时图文,Windows,Mac,无,发送端未连通,经中转
+N1084,Android,Windows ｜ Android ｜ Mac,无,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N1085,Android,Windows ｜ Android ｜ Mac,无,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N1086,Android,Windows ｜ Android ｜ Mac,无,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N1087,Android,Windows ｜ Android ｜ Mac,无,临时图文,Android,Windows,无,发送端未连通,经中转
+N1088,Android,Windows ｜ Android ｜ Mac,无,临时图文,Android,Mac,无,发送端未连通,经中转
+N1089,Android,Windows ｜ Android ｜ Mac,无,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N1090,Android,Windows ｜ Android ｜ Mac,无,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N1091,Android,Windows ｜ Android ｜ Mac,无,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N1092,Android,Windows ｜ Android ｜ Mac,无,临时图文,Mac,Windows,无,发送端未连通,经中转
+N1093,Android,Windows ｜ Android ｜ Mac,无,临时图文,Mac,Android,无,发送端未连通,经中转
+N1094,Android,Windows ｜ Android ｜ Mac,无,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N1095,Android,Windows ｜ Android ｜ Mac,无,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N1096,Android,Windows ｜ Android ｜ Mac,Windows,常驻剪贴板,Windows,Android、Mac,无,接收端均未连通,经中转
+N1097,Android,Windows ｜ Android ｜ Mac,Windows,临时图文,Windows,Android,无,接收端均未连通,经中转
+N1098,Android,Windows ｜ Android ｜ Mac,Windows,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N1099,Android,Windows ｜ Android ｜ Mac,Windows,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N1100,Android,Windows ｜ Android ｜ Mac,Windows,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N1101,Android,Windows ｜ Android ｜ Mac,Windows,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N1102,Android,Windows ｜ Android ｜ Mac,Windows,临时图文,Android,Windows,无,发送端未连通,经中转
+N1103,Android,Windows ｜ Android ｜ Mac,Windows,临时图文,Android,Mac,无,发送端未连通,经中转
+N1104,Android,Windows ｜ Android ｜ Mac,Windows,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N1105,Android,Windows ｜ Android ｜ Mac,Windows,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N1106,Android,Windows ｜ Android ｜ Mac,Windows,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N1107,Android,Windows ｜ Android ｜ Mac,Windows,临时图文,Mac,Windows,无,发送端未连通,经中转
+N1108,Android,Windows ｜ Android ｜ Mac,Windows,临时图文,Mac,Android,无,发送端未连通,经中转
+N1109,Android,Windows ｜ Android ｜ Mac,Windows,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N1110,Android,Windows ｜ Android ｜ Mac,Windows,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N1111,Android,Windows ｜ Android ｜ Mac,Android,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N1112,Android,Windows ｜ Android ｜ Mac,Android,临时图文,Windows,Android,无,发送端未连通,经中转
+N1113,Android,Windows ｜ Android ｜ Mac,Android,临时图文,Windows,Mac,无,发送端未连通,经中转
+N1114,Android,Windows ｜ Android ｜ Mac,Android,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N1115,Android,Windows ｜ Android ｜ Mac,Android,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N1116,Android,Windows ｜ Android ｜ Mac,Android,常驻剪贴板,Android,Windows、Mac,无,接收端均未连通,经中转
+N1117,Android,Windows ｜ Android ｜ Mac,Android,临时图文,Android,Windows,无,接收端均未连通,经中转
+N1118,Android,Windows ｜ Android ｜ Mac,Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N1119,Android,Windows ｜ Android ｜ Mac,Android,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N1120,Android,Windows ｜ Android ｜ Mac,Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N1121,Android,Windows ｜ Android ｜ Mac,Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N1122,Android,Windows ｜ Android ｜ Mac,Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N1123,Android,Windows ｜ Android ｜ Mac,Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N1124,Android,Windows ｜ Android ｜ Mac,Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N1125,Android,Windows ｜ Android ｜ Mac,Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N1126,Android,Windows ｜ Android ｜ Mac,Windows、Android,常驻剪贴板,Windows,Android、Mac,Android,部分具备条件,经中转
+N1127,Android,Windows ｜ Android ｜ Mac,Windows、Android,临时图文,Windows,Android,Android,全部具备条件,经中转
+N1128,Android,Windows ｜ Android ｜ Mac,Windows、Android,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N1129,Android,Windows ｜ Android ｜ Mac,Windows、Android,定向文件,Windows,Android,Android,全部具备条件,跨网，评估中转传输
+N1130,Android,Windows ｜ Android ｜ Mac,Windows、Android,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N1131,Android,Windows ｜ Android ｜ Mac,Windows、Android,常驻剪贴板,Android,Windows、Mac,Windows,部分具备条件,经中转
+N1132,Android,Windows ｜ Android ｜ Mac,Windows、Android,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N1133,Android,Windows ｜ Android ｜ Mac,Windows、Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N1134,Android,Windows ｜ Android ｜ Mac,Windows、Android,定向文件,Android,Windows,Windows,全部具备条件,跨网，评估中转传输
+N1135,Android,Windows ｜ Android ｜ Mac,Windows、Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N1136,Android,Windows ｜ Android ｜ Mac,Windows、Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N1137,Android,Windows ｜ Android ｜ Mac,Windows、Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N1138,Android,Windows ｜ Android ｜ Mac,Windows、Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N1139,Android,Windows ｜ Android ｜ Mac,Windows、Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N1140,Android,Windows ｜ Android ｜ Mac,Windows、Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N1141,Android,Windows ｜ Android ｜ Mac,Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N1142,Android,Windows ｜ Android ｜ Mac,Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N1143,Android,Windows ｜ Android ｜ Mac,Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N1144,Android,Windows ｜ Android ｜ Mac,Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N1145,Android,Windows ｜ Android ｜ Mac,Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N1146,Android,Windows ｜ Android ｜ Mac,Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N1147,Android,Windows ｜ Android ｜ Mac,Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N1148,Android,Windows ｜ Android ｜ Mac,Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N1149,Android,Windows ｜ Android ｜ Mac,Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N1150,Android,Windows ｜ Android ｜ Mac,Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N1151,Android,Windows ｜ Android ｜ Mac,Mac,常驻剪贴板,Mac,Windows、Android,无,接收端均未连通,经中转
+N1152,Android,Windows ｜ Android ｜ Mac,Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N1153,Android,Windows ｜ Android ｜ Mac,Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N1154,Android,Windows ｜ Android ｜ Mac,Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N1155,Android,Windows ｜ Android ｜ Mac,Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N1156,Android,Windows ｜ Android ｜ Mac,Windows、Mac,常驻剪贴板,Windows,Android、Mac,Mac,部分具备条件,经中转
+N1157,Android,Windows ｜ Android ｜ Mac,Windows、Mac,临时图文,Windows,Android,无,接收端均未连通,经中转
+N1158,Android,Windows ｜ Android ｜ Mac,Windows、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N1159,Android,Windows ｜ Android ｜ Mac,Windows、Mac,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N1160,Android,Windows ｜ Android ｜ Mac,Windows、Mac,定向文件,Windows,Mac,Mac,全部具备条件,跨网，评估中转传输
+N1161,Android,Windows ｜ Android ｜ Mac,Windows、Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N1162,Android,Windows ｜ Android ｜ Mac,Windows、Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N1163,Android,Windows ｜ Android ｜ Mac,Windows、Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N1164,Android,Windows ｜ Android ｜ Mac,Windows、Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N1165,Android,Windows ｜ Android ｜ Mac,Windows、Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N1166,Android,Windows ｜ Android ｜ Mac,Windows、Mac,常驻剪贴板,Mac,Windows、Android,Windows,部分具备条件,经中转
+N1167,Android,Windows ｜ Android ｜ Mac,Windows、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N1168,Android,Windows ｜ Android ｜ Mac,Windows、Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N1169,Android,Windows ｜ Android ｜ Mac,Windows、Mac,定向文件,Mac,Windows,Windows,全部具备条件,跨网，评估中转传输
+N1170,Android,Windows ｜ Android ｜ Mac,Windows、Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N1171,Android,Windows ｜ Android ｜ Mac,Android、Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N1172,Android,Windows ｜ Android ｜ Mac,Android、Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N1173,Android,Windows ｜ Android ｜ Mac,Android、Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N1174,Android,Windows ｜ Android ｜ Mac,Android、Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N1175,Android,Windows ｜ Android ｜ Mac,Android、Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N1176,Android,Windows ｜ Android ｜ Mac,Android、Mac,常驻剪贴板,Android,Windows、Mac,Mac,部分具备条件,经中转
+N1177,Android,Windows ｜ Android ｜ Mac,Android、Mac,临时图文,Android,Windows,无,接收端均未连通,经中转
+N1178,Android,Windows ｜ Android ｜ Mac,Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N1179,Android,Windows ｜ Android ｜ Mac,Android、Mac,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N1180,Android,Windows ｜ Android ｜ Mac,Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,跨网，评估中转传输
+N1181,Android,Windows ｜ Android ｜ Mac,Android、Mac,常驻剪贴板,Mac,Windows、Android,Android,部分具备条件,经中转
+N1182,Android,Windows ｜ Android ｜ Mac,Android、Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N1183,Android,Windows ｜ Android ｜ Mac,Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N1184,Android,Windows ｜ Android ｜ Mac,Android、Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N1185,Android,Windows ｜ Android ｜ Mac,Android、Mac,定向文件,Mac,Android,Android,全部具备条件,跨网，评估中转传输
+N1186,Android,Windows ｜ Android ｜ Mac,Windows、Android、Mac,常驻剪贴板,Windows,Android、Mac,Android、Mac,全部具备条件,经中转
+N1187,Android,Windows ｜ Android ｜ Mac,Windows、Android、Mac,临时图文,Windows,Android,Android,全部具备条件,经中转
+N1188,Android,Windows ｜ Android ｜ Mac,Windows、Android、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N1189,Android,Windows ｜ Android ｜ Mac,Windows、Android、Mac,定向文件,Windows,Android,Android,全部具备条件,跨网，评估中转传输
+N1190,Android,Windows ｜ Android ｜ Mac,Windows、Android、Mac,定向文件,Windows,Mac,Mac,全部具备条件,跨网，评估中转传输
+N1191,Android,Windows ｜ Android ｜ Mac,Windows、Android、Mac,常驻剪贴板,Android,Windows、Mac,Windows、Mac,全部具备条件,经中转
+N1192,Android,Windows ｜ Android ｜ Mac,Windows、Android、Mac,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N1193,Android,Windows ｜ Android ｜ Mac,Windows、Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N1194,Android,Windows ｜ Android ｜ Mac,Windows、Android、Mac,定向文件,Android,Windows,Windows,全部具备条件,跨网，评估中转传输
+N1195,Android,Windows ｜ Android ｜ Mac,Windows、Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,跨网，评估中转传输
+N1196,Android,Windows ｜ Android ｜ Mac,Windows、Android、Mac,常驻剪贴板,Mac,Windows、Android,Windows、Android,全部具备条件,经中转
+N1197,Android,Windows ｜ Android ｜ Mac,Windows、Android、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N1198,Android,Windows ｜ Android ｜ Mac,Windows、Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N1199,Android,Windows ｜ Android ｜ Mac,Windows、Android、Mac,定向文件,Mac,Windows,Windows,全部具备条件,跨网，评估中转传输
+N1200,Android,Windows ｜ Android ｜ Mac,Windows、Android、Mac,定向文件,Mac,Android,Android,全部具备条件,跨网，评估中转传输
+N1201,Mac,Windows、Android、Mac,无,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N1202,Mac,Windows、Android、Mac,无,临时图文,Windows,Android,无,发送端未连通,经中转
+N1203,Mac,Windows、Android、Mac,无,临时图文,Windows,Mac,无,发送端未连通,经中转
+N1204,Mac,Windows、Android、Mac,无,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N1205,Mac,Windows、Android、Mac,无,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N1206,Mac,Windows、Android、Mac,无,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N1207,Mac,Windows、Android、Mac,无,临时图文,Android,Windows,无,发送端未连通,经中转
+N1208,Mac,Windows、Android、Mac,无,临时图文,Android,Mac,无,发送端未连通,经中转
+N1209,Mac,Windows、Android、Mac,无,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N1210,Mac,Windows、Android、Mac,无,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N1211,Mac,Windows、Android、Mac,无,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N1212,Mac,Windows、Android、Mac,无,临时图文,Mac,Windows,无,发送端未连通,经中转
+N1213,Mac,Windows、Android、Mac,无,临时图文,Mac,Android,无,发送端未连通,经中转
+N1214,Mac,Windows、Android、Mac,无,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N1215,Mac,Windows、Android、Mac,无,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N1216,Mac,Windows、Android、Mac,Windows,常驻剪贴板,Windows,Android、Mac,无,接收端均未连通,经中转
+N1217,Mac,Windows、Android、Mac,Windows,临时图文,Windows,Android,无,接收端均未连通,经中转
+N1218,Mac,Windows、Android、Mac,Windows,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N1219,Mac,Windows、Android、Mac,Windows,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N1220,Mac,Windows、Android、Mac,Windows,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N1221,Mac,Windows、Android、Mac,Windows,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N1222,Mac,Windows、Android、Mac,Windows,临时图文,Android,Windows,无,发送端未连通,经中转
+N1223,Mac,Windows、Android、Mac,Windows,临时图文,Android,Mac,无,发送端未连通,经中转
+N1224,Mac,Windows、Android、Mac,Windows,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N1225,Mac,Windows、Android、Mac,Windows,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N1226,Mac,Windows、Android、Mac,Windows,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N1227,Mac,Windows、Android、Mac,Windows,临时图文,Mac,Windows,无,发送端未连通,经中转
+N1228,Mac,Windows、Android、Mac,Windows,临时图文,Mac,Android,无,发送端未连通,经中转
+N1229,Mac,Windows、Android、Mac,Windows,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N1230,Mac,Windows、Android、Mac,Windows,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N1231,Mac,Windows、Android、Mac,Android,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N1232,Mac,Windows、Android、Mac,Android,临时图文,Windows,Android,无,发送端未连通,经中转
+N1233,Mac,Windows、Android、Mac,Android,临时图文,Windows,Mac,无,发送端未连通,经中转
+N1234,Mac,Windows、Android、Mac,Android,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N1235,Mac,Windows、Android、Mac,Android,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N1236,Mac,Windows、Android、Mac,Android,常驻剪贴板,Android,Windows、Mac,无,接收端均未连通,经中转
+N1237,Mac,Windows、Android、Mac,Android,临时图文,Android,Windows,无,接收端均未连通,经中转
+N1238,Mac,Windows、Android、Mac,Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N1239,Mac,Windows、Android、Mac,Android,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N1240,Mac,Windows、Android、Mac,Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N1241,Mac,Windows、Android、Mac,Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N1242,Mac,Windows、Android、Mac,Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N1243,Mac,Windows、Android、Mac,Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N1244,Mac,Windows、Android、Mac,Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N1245,Mac,Windows、Android、Mac,Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N1246,Mac,Windows、Android、Mac,Windows、Android,常驻剪贴板,Windows,Android、Mac,Android,部分具备条件,经中转
+N1247,Mac,Windows、Android、Mac,Windows、Android,临时图文,Windows,Android,Android,全部具备条件,经中转
+N1248,Mac,Windows、Android、Mac,Windows、Android,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N1249,Mac,Windows、Android、Mac,Windows、Android,定向文件,Windows,Android,Android,全部具备条件,同网，直连需实测
+N1250,Mac,Windows、Android、Mac,Windows、Android,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N1251,Mac,Windows、Android、Mac,Windows、Android,常驻剪贴板,Android,Windows、Mac,Windows,部分具备条件,经中转
+N1252,Mac,Windows、Android、Mac,Windows、Android,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N1253,Mac,Windows、Android、Mac,Windows、Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N1254,Mac,Windows、Android、Mac,Windows、Android,定向文件,Android,Windows,Windows,全部具备条件,同网，直连需实测
+N1255,Mac,Windows、Android、Mac,Windows、Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N1256,Mac,Windows、Android、Mac,Windows、Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N1257,Mac,Windows、Android、Mac,Windows、Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N1258,Mac,Windows、Android、Mac,Windows、Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N1259,Mac,Windows、Android、Mac,Windows、Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N1260,Mac,Windows、Android、Mac,Windows、Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N1261,Mac,Windows、Android、Mac,Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N1262,Mac,Windows、Android、Mac,Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N1263,Mac,Windows、Android、Mac,Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N1264,Mac,Windows、Android、Mac,Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N1265,Mac,Windows、Android、Mac,Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N1266,Mac,Windows、Android、Mac,Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N1267,Mac,Windows、Android、Mac,Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N1268,Mac,Windows、Android、Mac,Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N1269,Mac,Windows、Android、Mac,Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N1270,Mac,Windows、Android、Mac,Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N1271,Mac,Windows、Android、Mac,Mac,常驻剪贴板,Mac,Windows、Android,无,接收端均未连通,经中转
+N1272,Mac,Windows、Android、Mac,Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N1273,Mac,Windows、Android、Mac,Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N1274,Mac,Windows、Android、Mac,Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N1275,Mac,Windows、Android、Mac,Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N1276,Mac,Windows、Android、Mac,Windows、Mac,常驻剪贴板,Windows,Android、Mac,Mac,部分具备条件,经中转
+N1277,Mac,Windows、Android、Mac,Windows、Mac,临时图文,Windows,Android,无,接收端均未连通,经中转
+N1278,Mac,Windows、Android、Mac,Windows、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N1279,Mac,Windows、Android、Mac,Windows、Mac,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N1280,Mac,Windows、Android、Mac,Windows、Mac,定向文件,Windows,Mac,Mac,全部具备条件,同网，直连需实测
+N1281,Mac,Windows、Android、Mac,Windows、Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N1282,Mac,Windows、Android、Mac,Windows、Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N1283,Mac,Windows、Android、Mac,Windows、Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N1284,Mac,Windows、Android、Mac,Windows、Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N1285,Mac,Windows、Android、Mac,Windows、Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N1286,Mac,Windows、Android、Mac,Windows、Mac,常驻剪贴板,Mac,Windows、Android,Windows,部分具备条件,经中转
+N1287,Mac,Windows、Android、Mac,Windows、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N1288,Mac,Windows、Android、Mac,Windows、Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N1289,Mac,Windows、Android、Mac,Windows、Mac,定向文件,Mac,Windows,Windows,全部具备条件,同网，直连需实测
+N1290,Mac,Windows、Android、Mac,Windows、Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N1291,Mac,Windows、Android、Mac,Android、Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N1292,Mac,Windows、Android、Mac,Android、Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N1293,Mac,Windows、Android、Mac,Android、Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N1294,Mac,Windows、Android、Mac,Android、Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N1295,Mac,Windows、Android、Mac,Android、Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N1296,Mac,Windows、Android、Mac,Android、Mac,常驻剪贴板,Android,Windows、Mac,Mac,部分具备条件,经中转
+N1297,Mac,Windows、Android、Mac,Android、Mac,临时图文,Android,Windows,无,接收端均未连通,经中转
+N1298,Mac,Windows、Android、Mac,Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N1299,Mac,Windows、Android、Mac,Android、Mac,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N1300,Mac,Windows、Android、Mac,Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,同网，直连需实测
+N1301,Mac,Windows、Android、Mac,Android、Mac,常驻剪贴板,Mac,Windows、Android,Android,部分具备条件,经中转
+N1302,Mac,Windows、Android、Mac,Android、Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N1303,Mac,Windows、Android、Mac,Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N1304,Mac,Windows、Android、Mac,Android、Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N1305,Mac,Windows、Android、Mac,Android、Mac,定向文件,Mac,Android,Android,全部具备条件,同网，直连需实测
+N1306,Mac,Windows、Android、Mac,Windows、Android、Mac,常驻剪贴板,Windows,Android、Mac,Android、Mac,全部具备条件,经中转
+N1307,Mac,Windows、Android、Mac,Windows、Android、Mac,临时图文,Windows,Android,Android,全部具备条件,经中转
+N1308,Mac,Windows、Android、Mac,Windows、Android、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N1309,Mac,Windows、Android、Mac,Windows、Android、Mac,定向文件,Windows,Android,Android,全部具备条件,同网，直连需实测
+N1310,Mac,Windows、Android、Mac,Windows、Android、Mac,定向文件,Windows,Mac,Mac,全部具备条件,同网，直连需实测
+N1311,Mac,Windows、Android、Mac,Windows、Android、Mac,常驻剪贴板,Android,Windows、Mac,Windows、Mac,全部具备条件,经中转
+N1312,Mac,Windows、Android、Mac,Windows、Android、Mac,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N1313,Mac,Windows、Android、Mac,Windows、Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N1314,Mac,Windows、Android、Mac,Windows、Android、Mac,定向文件,Android,Windows,Windows,全部具备条件,同网，直连需实测
+N1315,Mac,Windows、Android、Mac,Windows、Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,同网，直连需实测
+N1316,Mac,Windows、Android、Mac,Windows、Android、Mac,常驻剪贴板,Mac,Windows、Android,Windows、Android,全部具备条件,经中转
+N1317,Mac,Windows、Android、Mac,Windows、Android、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N1318,Mac,Windows、Android、Mac,Windows、Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N1319,Mac,Windows、Android、Mac,Windows、Android、Mac,定向文件,Mac,Windows,Windows,全部具备条件,同网，直连需实测
+N1320,Mac,Windows、Android、Mac,Windows、Android、Mac,定向文件,Mac,Android,Android,全部具备条件,同网，直连需实测
+N1321,Mac,Windows、Android ｜ Mac,无,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N1322,Mac,Windows、Android ｜ Mac,无,临时图文,Windows,Android,无,发送端未连通,经中转
+N1323,Mac,Windows、Android ｜ Mac,无,临时图文,Windows,Mac,无,发送端未连通,经中转
+N1324,Mac,Windows、Android ｜ Mac,无,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N1325,Mac,Windows、Android ｜ Mac,无,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N1326,Mac,Windows、Android ｜ Mac,无,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N1327,Mac,Windows、Android ｜ Mac,无,临时图文,Android,Windows,无,发送端未连通,经中转
+N1328,Mac,Windows、Android ｜ Mac,无,临时图文,Android,Mac,无,发送端未连通,经中转
+N1329,Mac,Windows、Android ｜ Mac,无,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N1330,Mac,Windows、Android ｜ Mac,无,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N1331,Mac,Windows、Android ｜ Mac,无,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N1332,Mac,Windows、Android ｜ Mac,无,临时图文,Mac,Windows,无,发送端未连通,经中转
+N1333,Mac,Windows、Android ｜ Mac,无,临时图文,Mac,Android,无,发送端未连通,经中转
+N1334,Mac,Windows、Android ｜ Mac,无,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N1335,Mac,Windows、Android ｜ Mac,无,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N1336,Mac,Windows、Android ｜ Mac,Windows,常驻剪贴板,Windows,Android、Mac,无,接收端均未连通,经中转
+N1337,Mac,Windows、Android ｜ Mac,Windows,临时图文,Windows,Android,无,接收端均未连通,经中转
+N1338,Mac,Windows、Android ｜ Mac,Windows,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N1339,Mac,Windows、Android ｜ Mac,Windows,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N1340,Mac,Windows、Android ｜ Mac,Windows,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N1341,Mac,Windows、Android ｜ Mac,Windows,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N1342,Mac,Windows、Android ｜ Mac,Windows,临时图文,Android,Windows,无,发送端未连通,经中转
+N1343,Mac,Windows、Android ｜ Mac,Windows,临时图文,Android,Mac,无,发送端未连通,经中转
+N1344,Mac,Windows、Android ｜ Mac,Windows,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N1345,Mac,Windows、Android ｜ Mac,Windows,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N1346,Mac,Windows、Android ｜ Mac,Windows,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N1347,Mac,Windows、Android ｜ Mac,Windows,临时图文,Mac,Windows,无,发送端未连通,经中转
+N1348,Mac,Windows、Android ｜ Mac,Windows,临时图文,Mac,Android,无,发送端未连通,经中转
+N1349,Mac,Windows、Android ｜ Mac,Windows,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N1350,Mac,Windows、Android ｜ Mac,Windows,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N1351,Mac,Windows、Android ｜ Mac,Android,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N1352,Mac,Windows、Android ｜ Mac,Android,临时图文,Windows,Android,无,发送端未连通,经中转
+N1353,Mac,Windows、Android ｜ Mac,Android,临时图文,Windows,Mac,无,发送端未连通,经中转
+N1354,Mac,Windows、Android ｜ Mac,Android,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N1355,Mac,Windows、Android ｜ Mac,Android,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N1356,Mac,Windows、Android ｜ Mac,Android,常驻剪贴板,Android,Windows、Mac,无,接收端均未连通,经中转
+N1357,Mac,Windows、Android ｜ Mac,Android,临时图文,Android,Windows,无,接收端均未连通,经中转
+N1358,Mac,Windows、Android ｜ Mac,Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N1359,Mac,Windows、Android ｜ Mac,Android,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N1360,Mac,Windows、Android ｜ Mac,Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N1361,Mac,Windows、Android ｜ Mac,Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N1362,Mac,Windows、Android ｜ Mac,Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N1363,Mac,Windows、Android ｜ Mac,Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N1364,Mac,Windows、Android ｜ Mac,Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N1365,Mac,Windows、Android ｜ Mac,Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N1366,Mac,Windows、Android ｜ Mac,Windows、Android,常驻剪贴板,Windows,Android、Mac,Android,部分具备条件,经中转
+N1367,Mac,Windows、Android ｜ Mac,Windows、Android,临时图文,Windows,Android,Android,全部具备条件,经中转
+N1368,Mac,Windows、Android ｜ Mac,Windows、Android,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N1369,Mac,Windows、Android ｜ Mac,Windows、Android,定向文件,Windows,Android,Android,全部具备条件,同网，直连需实测
+N1370,Mac,Windows、Android ｜ Mac,Windows、Android,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N1371,Mac,Windows、Android ｜ Mac,Windows、Android,常驻剪贴板,Android,Windows、Mac,Windows,部分具备条件,经中转
+N1372,Mac,Windows、Android ｜ Mac,Windows、Android,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N1373,Mac,Windows、Android ｜ Mac,Windows、Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N1374,Mac,Windows、Android ｜ Mac,Windows、Android,定向文件,Android,Windows,Windows,全部具备条件,同网，直连需实测
+N1375,Mac,Windows、Android ｜ Mac,Windows、Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N1376,Mac,Windows、Android ｜ Mac,Windows、Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N1377,Mac,Windows、Android ｜ Mac,Windows、Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N1378,Mac,Windows、Android ｜ Mac,Windows、Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N1379,Mac,Windows、Android ｜ Mac,Windows、Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N1380,Mac,Windows、Android ｜ Mac,Windows、Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N1381,Mac,Windows、Android ｜ Mac,Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N1382,Mac,Windows、Android ｜ Mac,Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N1383,Mac,Windows、Android ｜ Mac,Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N1384,Mac,Windows、Android ｜ Mac,Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N1385,Mac,Windows、Android ｜ Mac,Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N1386,Mac,Windows、Android ｜ Mac,Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N1387,Mac,Windows、Android ｜ Mac,Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N1388,Mac,Windows、Android ｜ Mac,Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N1389,Mac,Windows、Android ｜ Mac,Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N1390,Mac,Windows、Android ｜ Mac,Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N1391,Mac,Windows、Android ｜ Mac,Mac,常驻剪贴板,Mac,Windows、Android,无,接收端均未连通,经中转
+N1392,Mac,Windows、Android ｜ Mac,Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N1393,Mac,Windows、Android ｜ Mac,Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N1394,Mac,Windows、Android ｜ Mac,Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N1395,Mac,Windows、Android ｜ Mac,Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N1396,Mac,Windows、Android ｜ Mac,Windows、Mac,常驻剪贴板,Windows,Android、Mac,Mac,部分具备条件,经中转
+N1397,Mac,Windows、Android ｜ Mac,Windows、Mac,临时图文,Windows,Android,无,接收端均未连通,经中转
+N1398,Mac,Windows、Android ｜ Mac,Windows、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N1399,Mac,Windows、Android ｜ Mac,Windows、Mac,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N1400,Mac,Windows、Android ｜ Mac,Windows、Mac,定向文件,Windows,Mac,Mac,全部具备条件,跨网，评估中转传输
+N1401,Mac,Windows、Android ｜ Mac,Windows、Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N1402,Mac,Windows、Android ｜ Mac,Windows、Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N1403,Mac,Windows、Android ｜ Mac,Windows、Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N1404,Mac,Windows、Android ｜ Mac,Windows、Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N1405,Mac,Windows、Android ｜ Mac,Windows、Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N1406,Mac,Windows、Android ｜ Mac,Windows、Mac,常驻剪贴板,Mac,Windows、Android,Windows,部分具备条件,经中转
+N1407,Mac,Windows、Android ｜ Mac,Windows、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N1408,Mac,Windows、Android ｜ Mac,Windows、Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N1409,Mac,Windows、Android ｜ Mac,Windows、Mac,定向文件,Mac,Windows,Windows,全部具备条件,跨网，评估中转传输
+N1410,Mac,Windows、Android ｜ Mac,Windows、Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N1411,Mac,Windows、Android ｜ Mac,Android、Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N1412,Mac,Windows、Android ｜ Mac,Android、Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N1413,Mac,Windows、Android ｜ Mac,Android、Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N1414,Mac,Windows、Android ｜ Mac,Android、Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N1415,Mac,Windows、Android ｜ Mac,Android、Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N1416,Mac,Windows、Android ｜ Mac,Android、Mac,常驻剪贴板,Android,Windows、Mac,Mac,部分具备条件,经中转
+N1417,Mac,Windows、Android ｜ Mac,Android、Mac,临时图文,Android,Windows,无,接收端均未连通,经中转
+N1418,Mac,Windows、Android ｜ Mac,Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N1419,Mac,Windows、Android ｜ Mac,Android、Mac,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N1420,Mac,Windows、Android ｜ Mac,Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,跨网，评估中转传输
+N1421,Mac,Windows、Android ｜ Mac,Android、Mac,常驻剪贴板,Mac,Windows、Android,Android,部分具备条件,经中转
+N1422,Mac,Windows、Android ｜ Mac,Android、Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N1423,Mac,Windows、Android ｜ Mac,Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N1424,Mac,Windows、Android ｜ Mac,Android、Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N1425,Mac,Windows、Android ｜ Mac,Android、Mac,定向文件,Mac,Android,Android,全部具备条件,跨网，评估中转传输
+N1426,Mac,Windows、Android ｜ Mac,Windows、Android、Mac,常驻剪贴板,Windows,Android、Mac,Android、Mac,全部具备条件,经中转
+N1427,Mac,Windows、Android ｜ Mac,Windows、Android、Mac,临时图文,Windows,Android,Android,全部具备条件,经中转
+N1428,Mac,Windows、Android ｜ Mac,Windows、Android、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N1429,Mac,Windows、Android ｜ Mac,Windows、Android、Mac,定向文件,Windows,Android,Android,全部具备条件,同网，直连需实测
+N1430,Mac,Windows、Android ｜ Mac,Windows、Android、Mac,定向文件,Windows,Mac,Mac,全部具备条件,跨网，评估中转传输
+N1431,Mac,Windows、Android ｜ Mac,Windows、Android、Mac,常驻剪贴板,Android,Windows、Mac,Windows、Mac,全部具备条件,经中转
+N1432,Mac,Windows、Android ｜ Mac,Windows、Android、Mac,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N1433,Mac,Windows、Android ｜ Mac,Windows、Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N1434,Mac,Windows、Android ｜ Mac,Windows、Android、Mac,定向文件,Android,Windows,Windows,全部具备条件,同网，直连需实测
+N1435,Mac,Windows、Android ｜ Mac,Windows、Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,跨网，评估中转传输
+N1436,Mac,Windows、Android ｜ Mac,Windows、Android、Mac,常驻剪贴板,Mac,Windows、Android,Windows、Android,全部具备条件,经中转
+N1437,Mac,Windows、Android ｜ Mac,Windows、Android、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N1438,Mac,Windows、Android ｜ Mac,Windows、Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N1439,Mac,Windows、Android ｜ Mac,Windows、Android、Mac,定向文件,Mac,Windows,Windows,全部具备条件,跨网，评估中转传输
+N1440,Mac,Windows、Android ｜ Mac,Windows、Android、Mac,定向文件,Mac,Android,Android,全部具备条件,跨网，评估中转传输
+N1441,Mac,Windows、Mac ｜ Android,无,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N1442,Mac,Windows、Mac ｜ Android,无,临时图文,Windows,Android,无,发送端未连通,经中转
+N1443,Mac,Windows、Mac ｜ Android,无,临时图文,Windows,Mac,无,发送端未连通,经中转
+N1444,Mac,Windows、Mac ｜ Android,无,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N1445,Mac,Windows、Mac ｜ Android,无,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N1446,Mac,Windows、Mac ｜ Android,无,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N1447,Mac,Windows、Mac ｜ Android,无,临时图文,Android,Windows,无,发送端未连通,经中转
+N1448,Mac,Windows、Mac ｜ Android,无,临时图文,Android,Mac,无,发送端未连通,经中转
+N1449,Mac,Windows、Mac ｜ Android,无,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N1450,Mac,Windows、Mac ｜ Android,无,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N1451,Mac,Windows、Mac ｜ Android,无,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N1452,Mac,Windows、Mac ｜ Android,无,临时图文,Mac,Windows,无,发送端未连通,经中转
+N1453,Mac,Windows、Mac ｜ Android,无,临时图文,Mac,Android,无,发送端未连通,经中转
+N1454,Mac,Windows、Mac ｜ Android,无,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N1455,Mac,Windows、Mac ｜ Android,无,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N1456,Mac,Windows、Mac ｜ Android,Windows,常驻剪贴板,Windows,Android、Mac,无,接收端均未连通,经中转
+N1457,Mac,Windows、Mac ｜ Android,Windows,临时图文,Windows,Android,无,接收端均未连通,经中转
+N1458,Mac,Windows、Mac ｜ Android,Windows,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N1459,Mac,Windows、Mac ｜ Android,Windows,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N1460,Mac,Windows、Mac ｜ Android,Windows,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N1461,Mac,Windows、Mac ｜ Android,Windows,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N1462,Mac,Windows、Mac ｜ Android,Windows,临时图文,Android,Windows,无,发送端未连通,经中转
+N1463,Mac,Windows、Mac ｜ Android,Windows,临时图文,Android,Mac,无,发送端未连通,经中转
+N1464,Mac,Windows、Mac ｜ Android,Windows,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N1465,Mac,Windows、Mac ｜ Android,Windows,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N1466,Mac,Windows、Mac ｜ Android,Windows,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N1467,Mac,Windows、Mac ｜ Android,Windows,临时图文,Mac,Windows,无,发送端未连通,经中转
+N1468,Mac,Windows、Mac ｜ Android,Windows,临时图文,Mac,Android,无,发送端未连通,经中转
+N1469,Mac,Windows、Mac ｜ Android,Windows,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N1470,Mac,Windows、Mac ｜ Android,Windows,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N1471,Mac,Windows、Mac ｜ Android,Android,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N1472,Mac,Windows、Mac ｜ Android,Android,临时图文,Windows,Android,无,发送端未连通,经中转
+N1473,Mac,Windows、Mac ｜ Android,Android,临时图文,Windows,Mac,无,发送端未连通,经中转
+N1474,Mac,Windows、Mac ｜ Android,Android,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N1475,Mac,Windows、Mac ｜ Android,Android,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N1476,Mac,Windows、Mac ｜ Android,Android,常驻剪贴板,Android,Windows、Mac,无,接收端均未连通,经中转
+N1477,Mac,Windows、Mac ｜ Android,Android,临时图文,Android,Windows,无,接收端均未连通,经中转
+N1478,Mac,Windows、Mac ｜ Android,Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N1479,Mac,Windows、Mac ｜ Android,Android,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N1480,Mac,Windows、Mac ｜ Android,Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N1481,Mac,Windows、Mac ｜ Android,Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N1482,Mac,Windows、Mac ｜ Android,Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N1483,Mac,Windows、Mac ｜ Android,Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N1484,Mac,Windows、Mac ｜ Android,Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N1485,Mac,Windows、Mac ｜ Android,Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N1486,Mac,Windows、Mac ｜ Android,Windows、Android,常驻剪贴板,Windows,Android、Mac,Android,部分具备条件,经中转
+N1487,Mac,Windows、Mac ｜ Android,Windows、Android,临时图文,Windows,Android,Android,全部具备条件,经中转
+N1488,Mac,Windows、Mac ｜ Android,Windows、Android,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N1489,Mac,Windows、Mac ｜ Android,Windows、Android,定向文件,Windows,Android,Android,全部具备条件,跨网，评估中转传输
+N1490,Mac,Windows、Mac ｜ Android,Windows、Android,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N1491,Mac,Windows、Mac ｜ Android,Windows、Android,常驻剪贴板,Android,Windows、Mac,Windows,部分具备条件,经中转
+N1492,Mac,Windows、Mac ｜ Android,Windows、Android,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N1493,Mac,Windows、Mac ｜ Android,Windows、Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N1494,Mac,Windows、Mac ｜ Android,Windows、Android,定向文件,Android,Windows,Windows,全部具备条件,跨网，评估中转传输
+N1495,Mac,Windows、Mac ｜ Android,Windows、Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N1496,Mac,Windows、Mac ｜ Android,Windows、Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N1497,Mac,Windows、Mac ｜ Android,Windows、Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N1498,Mac,Windows、Mac ｜ Android,Windows、Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N1499,Mac,Windows、Mac ｜ Android,Windows、Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N1500,Mac,Windows、Mac ｜ Android,Windows、Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N1501,Mac,Windows、Mac ｜ Android,Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N1502,Mac,Windows、Mac ｜ Android,Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N1503,Mac,Windows、Mac ｜ Android,Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N1504,Mac,Windows、Mac ｜ Android,Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N1505,Mac,Windows、Mac ｜ Android,Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N1506,Mac,Windows、Mac ｜ Android,Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N1507,Mac,Windows、Mac ｜ Android,Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N1508,Mac,Windows、Mac ｜ Android,Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N1509,Mac,Windows、Mac ｜ Android,Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N1510,Mac,Windows、Mac ｜ Android,Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N1511,Mac,Windows、Mac ｜ Android,Mac,常驻剪贴板,Mac,Windows、Android,无,接收端均未连通,经中转
+N1512,Mac,Windows、Mac ｜ Android,Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N1513,Mac,Windows、Mac ｜ Android,Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N1514,Mac,Windows、Mac ｜ Android,Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N1515,Mac,Windows、Mac ｜ Android,Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N1516,Mac,Windows、Mac ｜ Android,Windows、Mac,常驻剪贴板,Windows,Android、Mac,Mac,部分具备条件,经中转
+N1517,Mac,Windows、Mac ｜ Android,Windows、Mac,临时图文,Windows,Android,无,接收端均未连通,经中转
+N1518,Mac,Windows、Mac ｜ Android,Windows、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N1519,Mac,Windows、Mac ｜ Android,Windows、Mac,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N1520,Mac,Windows、Mac ｜ Android,Windows、Mac,定向文件,Windows,Mac,Mac,全部具备条件,同网，直连需实测
+N1521,Mac,Windows、Mac ｜ Android,Windows、Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N1522,Mac,Windows、Mac ｜ Android,Windows、Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N1523,Mac,Windows、Mac ｜ Android,Windows、Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N1524,Mac,Windows、Mac ｜ Android,Windows、Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N1525,Mac,Windows、Mac ｜ Android,Windows、Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N1526,Mac,Windows、Mac ｜ Android,Windows、Mac,常驻剪贴板,Mac,Windows、Android,Windows,部分具备条件,经中转
+N1527,Mac,Windows、Mac ｜ Android,Windows、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N1528,Mac,Windows、Mac ｜ Android,Windows、Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N1529,Mac,Windows、Mac ｜ Android,Windows、Mac,定向文件,Mac,Windows,Windows,全部具备条件,同网，直连需实测
+N1530,Mac,Windows、Mac ｜ Android,Windows、Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N1531,Mac,Windows、Mac ｜ Android,Android、Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N1532,Mac,Windows、Mac ｜ Android,Android、Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N1533,Mac,Windows、Mac ｜ Android,Android、Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N1534,Mac,Windows、Mac ｜ Android,Android、Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N1535,Mac,Windows、Mac ｜ Android,Android、Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N1536,Mac,Windows、Mac ｜ Android,Android、Mac,常驻剪贴板,Android,Windows、Mac,Mac,部分具备条件,经中转
+N1537,Mac,Windows、Mac ｜ Android,Android、Mac,临时图文,Android,Windows,无,接收端均未连通,经中转
+N1538,Mac,Windows、Mac ｜ Android,Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N1539,Mac,Windows、Mac ｜ Android,Android、Mac,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N1540,Mac,Windows、Mac ｜ Android,Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,跨网，评估中转传输
+N1541,Mac,Windows、Mac ｜ Android,Android、Mac,常驻剪贴板,Mac,Windows、Android,Android,部分具备条件,经中转
+N1542,Mac,Windows、Mac ｜ Android,Android、Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N1543,Mac,Windows、Mac ｜ Android,Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N1544,Mac,Windows、Mac ｜ Android,Android、Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N1545,Mac,Windows、Mac ｜ Android,Android、Mac,定向文件,Mac,Android,Android,全部具备条件,跨网，评估中转传输
+N1546,Mac,Windows、Mac ｜ Android,Windows、Android、Mac,常驻剪贴板,Windows,Android、Mac,Android、Mac,全部具备条件,经中转
+N1547,Mac,Windows、Mac ｜ Android,Windows、Android、Mac,临时图文,Windows,Android,Android,全部具备条件,经中转
+N1548,Mac,Windows、Mac ｜ Android,Windows、Android、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N1549,Mac,Windows、Mac ｜ Android,Windows、Android、Mac,定向文件,Windows,Android,Android,全部具备条件,跨网，评估中转传输
+N1550,Mac,Windows、Mac ｜ Android,Windows、Android、Mac,定向文件,Windows,Mac,Mac,全部具备条件,同网，直连需实测
+N1551,Mac,Windows、Mac ｜ Android,Windows、Android、Mac,常驻剪贴板,Android,Windows、Mac,Windows、Mac,全部具备条件,经中转
+N1552,Mac,Windows、Mac ｜ Android,Windows、Android、Mac,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N1553,Mac,Windows、Mac ｜ Android,Windows、Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N1554,Mac,Windows、Mac ｜ Android,Windows、Android、Mac,定向文件,Android,Windows,Windows,全部具备条件,跨网，评估中转传输
+N1555,Mac,Windows、Mac ｜ Android,Windows、Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,跨网，评估中转传输
+N1556,Mac,Windows、Mac ｜ Android,Windows、Android、Mac,常驻剪贴板,Mac,Windows、Android,Windows、Android,全部具备条件,经中转
+N1557,Mac,Windows、Mac ｜ Android,Windows、Android、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N1558,Mac,Windows、Mac ｜ Android,Windows、Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N1559,Mac,Windows、Mac ｜ Android,Windows、Android、Mac,定向文件,Mac,Windows,Windows,全部具备条件,同网，直连需实测
+N1560,Mac,Windows、Mac ｜ Android,Windows、Android、Mac,定向文件,Mac,Android,Android,全部具备条件,跨网，评估中转传输
+N1561,Mac,Windows ｜ Android、Mac,无,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N1562,Mac,Windows ｜ Android、Mac,无,临时图文,Windows,Android,无,发送端未连通,经中转
+N1563,Mac,Windows ｜ Android、Mac,无,临时图文,Windows,Mac,无,发送端未连通,经中转
+N1564,Mac,Windows ｜ Android、Mac,无,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N1565,Mac,Windows ｜ Android、Mac,无,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N1566,Mac,Windows ｜ Android、Mac,无,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N1567,Mac,Windows ｜ Android、Mac,无,临时图文,Android,Windows,无,发送端未连通,经中转
+N1568,Mac,Windows ｜ Android、Mac,无,临时图文,Android,Mac,无,发送端未连通,经中转
+N1569,Mac,Windows ｜ Android、Mac,无,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N1570,Mac,Windows ｜ Android、Mac,无,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N1571,Mac,Windows ｜ Android、Mac,无,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N1572,Mac,Windows ｜ Android、Mac,无,临时图文,Mac,Windows,无,发送端未连通,经中转
+N1573,Mac,Windows ｜ Android、Mac,无,临时图文,Mac,Android,无,发送端未连通,经中转
+N1574,Mac,Windows ｜ Android、Mac,无,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N1575,Mac,Windows ｜ Android、Mac,无,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N1576,Mac,Windows ｜ Android、Mac,Windows,常驻剪贴板,Windows,Android、Mac,无,接收端均未连通,经中转
+N1577,Mac,Windows ｜ Android、Mac,Windows,临时图文,Windows,Android,无,接收端均未连通,经中转
+N1578,Mac,Windows ｜ Android、Mac,Windows,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N1579,Mac,Windows ｜ Android、Mac,Windows,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N1580,Mac,Windows ｜ Android、Mac,Windows,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N1581,Mac,Windows ｜ Android、Mac,Windows,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N1582,Mac,Windows ｜ Android、Mac,Windows,临时图文,Android,Windows,无,发送端未连通,经中转
+N1583,Mac,Windows ｜ Android、Mac,Windows,临时图文,Android,Mac,无,发送端未连通,经中转
+N1584,Mac,Windows ｜ Android、Mac,Windows,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N1585,Mac,Windows ｜ Android、Mac,Windows,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N1586,Mac,Windows ｜ Android、Mac,Windows,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N1587,Mac,Windows ｜ Android、Mac,Windows,临时图文,Mac,Windows,无,发送端未连通,经中转
+N1588,Mac,Windows ｜ Android、Mac,Windows,临时图文,Mac,Android,无,发送端未连通,经中转
+N1589,Mac,Windows ｜ Android、Mac,Windows,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N1590,Mac,Windows ｜ Android、Mac,Windows,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N1591,Mac,Windows ｜ Android、Mac,Android,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N1592,Mac,Windows ｜ Android、Mac,Android,临时图文,Windows,Android,无,发送端未连通,经中转
+N1593,Mac,Windows ｜ Android、Mac,Android,临时图文,Windows,Mac,无,发送端未连通,经中转
+N1594,Mac,Windows ｜ Android、Mac,Android,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N1595,Mac,Windows ｜ Android、Mac,Android,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N1596,Mac,Windows ｜ Android、Mac,Android,常驻剪贴板,Android,Windows、Mac,无,接收端均未连通,经中转
+N1597,Mac,Windows ｜ Android、Mac,Android,临时图文,Android,Windows,无,接收端均未连通,经中转
+N1598,Mac,Windows ｜ Android、Mac,Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N1599,Mac,Windows ｜ Android、Mac,Android,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N1600,Mac,Windows ｜ Android、Mac,Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N1601,Mac,Windows ｜ Android、Mac,Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N1602,Mac,Windows ｜ Android、Mac,Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N1603,Mac,Windows ｜ Android、Mac,Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N1604,Mac,Windows ｜ Android、Mac,Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N1605,Mac,Windows ｜ Android、Mac,Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N1606,Mac,Windows ｜ Android、Mac,Windows、Android,常驻剪贴板,Windows,Android、Mac,Android,部分具备条件,经中转
+N1607,Mac,Windows ｜ Android、Mac,Windows、Android,临时图文,Windows,Android,Android,全部具备条件,经中转
+N1608,Mac,Windows ｜ Android、Mac,Windows、Android,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N1609,Mac,Windows ｜ Android、Mac,Windows、Android,定向文件,Windows,Android,Android,全部具备条件,跨网，评估中转传输
+N1610,Mac,Windows ｜ Android、Mac,Windows、Android,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N1611,Mac,Windows ｜ Android、Mac,Windows、Android,常驻剪贴板,Android,Windows、Mac,Windows,部分具备条件,经中转
+N1612,Mac,Windows ｜ Android、Mac,Windows、Android,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N1613,Mac,Windows ｜ Android、Mac,Windows、Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N1614,Mac,Windows ｜ Android、Mac,Windows、Android,定向文件,Android,Windows,Windows,全部具备条件,跨网，评估中转传输
+N1615,Mac,Windows ｜ Android、Mac,Windows、Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N1616,Mac,Windows ｜ Android、Mac,Windows、Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N1617,Mac,Windows ｜ Android、Mac,Windows、Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N1618,Mac,Windows ｜ Android、Mac,Windows、Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N1619,Mac,Windows ｜ Android、Mac,Windows、Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N1620,Mac,Windows ｜ Android、Mac,Windows、Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N1621,Mac,Windows ｜ Android、Mac,Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N1622,Mac,Windows ｜ Android、Mac,Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N1623,Mac,Windows ｜ Android、Mac,Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N1624,Mac,Windows ｜ Android、Mac,Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N1625,Mac,Windows ｜ Android、Mac,Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N1626,Mac,Windows ｜ Android、Mac,Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N1627,Mac,Windows ｜ Android、Mac,Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N1628,Mac,Windows ｜ Android、Mac,Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N1629,Mac,Windows ｜ Android、Mac,Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N1630,Mac,Windows ｜ Android、Mac,Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N1631,Mac,Windows ｜ Android、Mac,Mac,常驻剪贴板,Mac,Windows、Android,无,接收端均未连通,经中转
+N1632,Mac,Windows ｜ Android、Mac,Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N1633,Mac,Windows ｜ Android、Mac,Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N1634,Mac,Windows ｜ Android、Mac,Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N1635,Mac,Windows ｜ Android、Mac,Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N1636,Mac,Windows ｜ Android、Mac,Windows、Mac,常驻剪贴板,Windows,Android、Mac,Mac,部分具备条件,经中转
+N1637,Mac,Windows ｜ Android、Mac,Windows、Mac,临时图文,Windows,Android,无,接收端均未连通,经中转
+N1638,Mac,Windows ｜ Android、Mac,Windows、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N1639,Mac,Windows ｜ Android、Mac,Windows、Mac,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N1640,Mac,Windows ｜ Android、Mac,Windows、Mac,定向文件,Windows,Mac,Mac,全部具备条件,跨网，评估中转传输
+N1641,Mac,Windows ｜ Android、Mac,Windows、Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N1642,Mac,Windows ｜ Android、Mac,Windows、Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N1643,Mac,Windows ｜ Android、Mac,Windows、Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N1644,Mac,Windows ｜ Android、Mac,Windows、Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N1645,Mac,Windows ｜ Android、Mac,Windows、Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N1646,Mac,Windows ｜ Android、Mac,Windows、Mac,常驻剪贴板,Mac,Windows、Android,Windows,部分具备条件,经中转
+N1647,Mac,Windows ｜ Android、Mac,Windows、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N1648,Mac,Windows ｜ Android、Mac,Windows、Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N1649,Mac,Windows ｜ Android、Mac,Windows、Mac,定向文件,Mac,Windows,Windows,全部具备条件,跨网，评估中转传输
+N1650,Mac,Windows ｜ Android、Mac,Windows、Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N1651,Mac,Windows ｜ Android、Mac,Android、Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N1652,Mac,Windows ｜ Android、Mac,Android、Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N1653,Mac,Windows ｜ Android、Mac,Android、Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N1654,Mac,Windows ｜ Android、Mac,Android、Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N1655,Mac,Windows ｜ Android、Mac,Android、Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N1656,Mac,Windows ｜ Android、Mac,Android、Mac,常驻剪贴板,Android,Windows、Mac,Mac,部分具备条件,经中转
+N1657,Mac,Windows ｜ Android、Mac,Android、Mac,临时图文,Android,Windows,无,接收端均未连通,经中转
+N1658,Mac,Windows ｜ Android、Mac,Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N1659,Mac,Windows ｜ Android、Mac,Android、Mac,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N1660,Mac,Windows ｜ Android、Mac,Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,同网，直连需实测
+N1661,Mac,Windows ｜ Android、Mac,Android、Mac,常驻剪贴板,Mac,Windows、Android,Android,部分具备条件,经中转
+N1662,Mac,Windows ｜ Android、Mac,Android、Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N1663,Mac,Windows ｜ Android、Mac,Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N1664,Mac,Windows ｜ Android、Mac,Android、Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N1665,Mac,Windows ｜ Android、Mac,Android、Mac,定向文件,Mac,Android,Android,全部具备条件,同网，直连需实测
+N1666,Mac,Windows ｜ Android、Mac,Windows、Android、Mac,常驻剪贴板,Windows,Android、Mac,Android、Mac,全部具备条件,经中转
+N1667,Mac,Windows ｜ Android、Mac,Windows、Android、Mac,临时图文,Windows,Android,Android,全部具备条件,经中转
+N1668,Mac,Windows ｜ Android、Mac,Windows、Android、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N1669,Mac,Windows ｜ Android、Mac,Windows、Android、Mac,定向文件,Windows,Android,Android,全部具备条件,跨网，评估中转传输
+N1670,Mac,Windows ｜ Android、Mac,Windows、Android、Mac,定向文件,Windows,Mac,Mac,全部具备条件,跨网，评估中转传输
+N1671,Mac,Windows ｜ Android、Mac,Windows、Android、Mac,常驻剪贴板,Android,Windows、Mac,Windows、Mac,全部具备条件,经中转
+N1672,Mac,Windows ｜ Android、Mac,Windows、Android、Mac,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N1673,Mac,Windows ｜ Android、Mac,Windows、Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N1674,Mac,Windows ｜ Android、Mac,Windows、Android、Mac,定向文件,Android,Windows,Windows,全部具备条件,跨网，评估中转传输
+N1675,Mac,Windows ｜ Android、Mac,Windows、Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,同网，直连需实测
+N1676,Mac,Windows ｜ Android、Mac,Windows、Android、Mac,常驻剪贴板,Mac,Windows、Android,Windows、Android,全部具备条件,经中转
+N1677,Mac,Windows ｜ Android、Mac,Windows、Android、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N1678,Mac,Windows ｜ Android、Mac,Windows、Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N1679,Mac,Windows ｜ Android、Mac,Windows、Android、Mac,定向文件,Mac,Windows,Windows,全部具备条件,跨网，评估中转传输
+N1680,Mac,Windows ｜ Android、Mac,Windows、Android、Mac,定向文件,Mac,Android,Android,全部具备条件,同网，直连需实测
+N1681,Mac,Windows ｜ Android ｜ Mac,无,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N1682,Mac,Windows ｜ Android ｜ Mac,无,临时图文,Windows,Android,无,发送端未连通,经中转
+N1683,Mac,Windows ｜ Android ｜ Mac,无,临时图文,Windows,Mac,无,发送端未连通,经中转
+N1684,Mac,Windows ｜ Android ｜ Mac,无,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N1685,Mac,Windows ｜ Android ｜ Mac,无,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N1686,Mac,Windows ｜ Android ｜ Mac,无,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N1687,Mac,Windows ｜ Android ｜ Mac,无,临时图文,Android,Windows,无,发送端未连通,经中转
+N1688,Mac,Windows ｜ Android ｜ Mac,无,临时图文,Android,Mac,无,发送端未连通,经中转
+N1689,Mac,Windows ｜ Android ｜ Mac,无,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N1690,Mac,Windows ｜ Android ｜ Mac,无,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N1691,Mac,Windows ｜ Android ｜ Mac,无,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N1692,Mac,Windows ｜ Android ｜ Mac,无,临时图文,Mac,Windows,无,发送端未连通,经中转
+N1693,Mac,Windows ｜ Android ｜ Mac,无,临时图文,Mac,Android,无,发送端未连通,经中转
+N1694,Mac,Windows ｜ Android ｜ Mac,无,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N1695,Mac,Windows ｜ Android ｜ Mac,无,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N1696,Mac,Windows ｜ Android ｜ Mac,Windows,常驻剪贴板,Windows,Android、Mac,无,接收端均未连通,经中转
+N1697,Mac,Windows ｜ Android ｜ Mac,Windows,临时图文,Windows,Android,无,接收端均未连通,经中转
+N1698,Mac,Windows ｜ Android ｜ Mac,Windows,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N1699,Mac,Windows ｜ Android ｜ Mac,Windows,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N1700,Mac,Windows ｜ Android ｜ Mac,Windows,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N1701,Mac,Windows ｜ Android ｜ Mac,Windows,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N1702,Mac,Windows ｜ Android ｜ Mac,Windows,临时图文,Android,Windows,无,发送端未连通,经中转
+N1703,Mac,Windows ｜ Android ｜ Mac,Windows,临时图文,Android,Mac,无,发送端未连通,经中转
+N1704,Mac,Windows ｜ Android ｜ Mac,Windows,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N1705,Mac,Windows ｜ Android ｜ Mac,Windows,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N1706,Mac,Windows ｜ Android ｜ Mac,Windows,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N1707,Mac,Windows ｜ Android ｜ Mac,Windows,临时图文,Mac,Windows,无,发送端未连通,经中转
+N1708,Mac,Windows ｜ Android ｜ Mac,Windows,临时图文,Mac,Android,无,发送端未连通,经中转
+N1709,Mac,Windows ｜ Android ｜ Mac,Windows,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N1710,Mac,Windows ｜ Android ｜ Mac,Windows,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N1711,Mac,Windows ｜ Android ｜ Mac,Android,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N1712,Mac,Windows ｜ Android ｜ Mac,Android,临时图文,Windows,Android,无,发送端未连通,经中转
+N1713,Mac,Windows ｜ Android ｜ Mac,Android,临时图文,Windows,Mac,无,发送端未连通,经中转
+N1714,Mac,Windows ｜ Android ｜ Mac,Android,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N1715,Mac,Windows ｜ Android ｜ Mac,Android,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N1716,Mac,Windows ｜ Android ｜ Mac,Android,常驻剪贴板,Android,Windows、Mac,无,接收端均未连通,经中转
+N1717,Mac,Windows ｜ Android ｜ Mac,Android,临时图文,Android,Windows,无,接收端均未连通,经中转
+N1718,Mac,Windows ｜ Android ｜ Mac,Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N1719,Mac,Windows ｜ Android ｜ Mac,Android,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N1720,Mac,Windows ｜ Android ｜ Mac,Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N1721,Mac,Windows ｜ Android ｜ Mac,Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N1722,Mac,Windows ｜ Android ｜ Mac,Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N1723,Mac,Windows ｜ Android ｜ Mac,Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N1724,Mac,Windows ｜ Android ｜ Mac,Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N1725,Mac,Windows ｜ Android ｜ Mac,Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N1726,Mac,Windows ｜ Android ｜ Mac,Windows、Android,常驻剪贴板,Windows,Android、Mac,Android,部分具备条件,经中转
+N1727,Mac,Windows ｜ Android ｜ Mac,Windows、Android,临时图文,Windows,Android,Android,全部具备条件,经中转
+N1728,Mac,Windows ｜ Android ｜ Mac,Windows、Android,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N1729,Mac,Windows ｜ Android ｜ Mac,Windows、Android,定向文件,Windows,Android,Android,全部具备条件,跨网，评估中转传输
+N1730,Mac,Windows ｜ Android ｜ Mac,Windows、Android,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N1731,Mac,Windows ｜ Android ｜ Mac,Windows、Android,常驻剪贴板,Android,Windows、Mac,Windows,部分具备条件,经中转
+N1732,Mac,Windows ｜ Android ｜ Mac,Windows、Android,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N1733,Mac,Windows ｜ Android ｜ Mac,Windows、Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N1734,Mac,Windows ｜ Android ｜ Mac,Windows、Android,定向文件,Android,Windows,Windows,全部具备条件,跨网，评估中转传输
+N1735,Mac,Windows ｜ Android ｜ Mac,Windows、Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N1736,Mac,Windows ｜ Android ｜ Mac,Windows、Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N1737,Mac,Windows ｜ Android ｜ Mac,Windows、Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N1738,Mac,Windows ｜ Android ｜ Mac,Windows、Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N1739,Mac,Windows ｜ Android ｜ Mac,Windows、Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N1740,Mac,Windows ｜ Android ｜ Mac,Windows、Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N1741,Mac,Windows ｜ Android ｜ Mac,Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N1742,Mac,Windows ｜ Android ｜ Mac,Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N1743,Mac,Windows ｜ Android ｜ Mac,Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N1744,Mac,Windows ｜ Android ｜ Mac,Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N1745,Mac,Windows ｜ Android ｜ Mac,Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N1746,Mac,Windows ｜ Android ｜ Mac,Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N1747,Mac,Windows ｜ Android ｜ Mac,Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N1748,Mac,Windows ｜ Android ｜ Mac,Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N1749,Mac,Windows ｜ Android ｜ Mac,Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N1750,Mac,Windows ｜ Android ｜ Mac,Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N1751,Mac,Windows ｜ Android ｜ Mac,Mac,常驻剪贴板,Mac,Windows、Android,无,接收端均未连通,经中转
+N1752,Mac,Windows ｜ Android ｜ Mac,Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N1753,Mac,Windows ｜ Android ｜ Mac,Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N1754,Mac,Windows ｜ Android ｜ Mac,Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N1755,Mac,Windows ｜ Android ｜ Mac,Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N1756,Mac,Windows ｜ Android ｜ Mac,Windows、Mac,常驻剪贴板,Windows,Android、Mac,Mac,部分具备条件,经中转
+N1757,Mac,Windows ｜ Android ｜ Mac,Windows、Mac,临时图文,Windows,Android,无,接收端均未连通,经中转
+N1758,Mac,Windows ｜ Android ｜ Mac,Windows、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N1759,Mac,Windows ｜ Android ｜ Mac,Windows、Mac,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N1760,Mac,Windows ｜ Android ｜ Mac,Windows、Mac,定向文件,Windows,Mac,Mac,全部具备条件,跨网，评估中转传输
+N1761,Mac,Windows ｜ Android ｜ Mac,Windows、Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N1762,Mac,Windows ｜ Android ｜ Mac,Windows、Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N1763,Mac,Windows ｜ Android ｜ Mac,Windows、Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N1764,Mac,Windows ｜ Android ｜ Mac,Windows、Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N1765,Mac,Windows ｜ Android ｜ Mac,Windows、Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N1766,Mac,Windows ｜ Android ｜ Mac,Windows、Mac,常驻剪贴板,Mac,Windows、Android,Windows,部分具备条件,经中转
+N1767,Mac,Windows ｜ Android ｜ Mac,Windows、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N1768,Mac,Windows ｜ Android ｜ Mac,Windows、Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N1769,Mac,Windows ｜ Android ｜ Mac,Windows、Mac,定向文件,Mac,Windows,Windows,全部具备条件,跨网，评估中转传输
+N1770,Mac,Windows ｜ Android ｜ Mac,Windows、Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N1771,Mac,Windows ｜ Android ｜ Mac,Android、Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N1772,Mac,Windows ｜ Android ｜ Mac,Android、Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N1773,Mac,Windows ｜ Android ｜ Mac,Android、Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N1774,Mac,Windows ｜ Android ｜ Mac,Android、Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N1775,Mac,Windows ｜ Android ｜ Mac,Android、Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N1776,Mac,Windows ｜ Android ｜ Mac,Android、Mac,常驻剪贴板,Android,Windows、Mac,Mac,部分具备条件,经中转
+N1777,Mac,Windows ｜ Android ｜ Mac,Android、Mac,临时图文,Android,Windows,无,接收端均未连通,经中转
+N1778,Mac,Windows ｜ Android ｜ Mac,Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N1779,Mac,Windows ｜ Android ｜ Mac,Android、Mac,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N1780,Mac,Windows ｜ Android ｜ Mac,Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,跨网，评估中转传输
+N1781,Mac,Windows ｜ Android ｜ Mac,Android、Mac,常驻剪贴板,Mac,Windows、Android,Android,部分具备条件,经中转
+N1782,Mac,Windows ｜ Android ｜ Mac,Android、Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N1783,Mac,Windows ｜ Android ｜ Mac,Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N1784,Mac,Windows ｜ Android ｜ Mac,Android、Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N1785,Mac,Windows ｜ Android ｜ Mac,Android、Mac,定向文件,Mac,Android,Android,全部具备条件,跨网，评估中转传输
+N1786,Mac,Windows ｜ Android ｜ Mac,Windows、Android、Mac,常驻剪贴板,Windows,Android、Mac,Android、Mac,全部具备条件,经中转
+N1787,Mac,Windows ｜ Android ｜ Mac,Windows、Android、Mac,临时图文,Windows,Android,Android,全部具备条件,经中转
+N1788,Mac,Windows ｜ Android ｜ Mac,Windows、Android、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N1789,Mac,Windows ｜ Android ｜ Mac,Windows、Android、Mac,定向文件,Windows,Android,Android,全部具备条件,跨网，评估中转传输
+N1790,Mac,Windows ｜ Android ｜ Mac,Windows、Android、Mac,定向文件,Windows,Mac,Mac,全部具备条件,跨网，评估中转传输
+N1791,Mac,Windows ｜ Android ｜ Mac,Windows、Android、Mac,常驻剪贴板,Android,Windows、Mac,Windows、Mac,全部具备条件,经中转
+N1792,Mac,Windows ｜ Android ｜ Mac,Windows、Android、Mac,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N1793,Mac,Windows ｜ Android ｜ Mac,Windows、Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N1794,Mac,Windows ｜ Android ｜ Mac,Windows、Android、Mac,定向文件,Android,Windows,Windows,全部具备条件,跨网，评估中转传输
+N1795,Mac,Windows ｜ Android ｜ Mac,Windows、Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,跨网，评估中转传输
+N1796,Mac,Windows ｜ Android ｜ Mac,Windows、Android、Mac,常驻剪贴板,Mac,Windows、Android,Windows、Android,全部具备条件,经中转
+N1797,Mac,Windows ｜ Android ｜ Mac,Windows、Android、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N1798,Mac,Windows ｜ Android ｜ Mac,Windows、Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N1799,Mac,Windows ｜ Android ｜ Mac,Windows、Android、Mac,定向文件,Mac,Windows,Windows,全部具备条件,跨网，评估中转传输
+N1800,Mac,Windows ｜ Android ｜ Mac,Windows、Android、Mac,定向文件,Mac,Android,Android,全部具备条件,跨网，评估中转传输
+N1801,独立服务器,Windows、Android、Mac,无,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N1802,独立服务器,Windows、Android、Mac,无,临时图文,Windows,Android,无,发送端未连通,经中转
+N1803,独立服务器,Windows、Android、Mac,无,临时图文,Windows,Mac,无,发送端未连通,经中转
+N1804,独立服务器,Windows、Android、Mac,无,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N1805,独立服务器,Windows、Android、Mac,无,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N1806,独立服务器,Windows、Android、Mac,无,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N1807,独立服务器,Windows、Android、Mac,无,临时图文,Android,Windows,无,发送端未连通,经中转
+N1808,独立服务器,Windows、Android、Mac,无,临时图文,Android,Mac,无,发送端未连通,经中转
+N1809,独立服务器,Windows、Android、Mac,无,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N1810,独立服务器,Windows、Android、Mac,无,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N1811,独立服务器,Windows、Android、Mac,无,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N1812,独立服务器,Windows、Android、Mac,无,临时图文,Mac,Windows,无,发送端未连通,经中转
+N1813,独立服务器,Windows、Android、Mac,无,临时图文,Mac,Android,无,发送端未连通,经中转
+N1814,独立服务器,Windows、Android、Mac,无,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N1815,独立服务器,Windows、Android、Mac,无,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N1816,独立服务器,Windows、Android、Mac,Windows,常驻剪贴板,Windows,Android、Mac,无,接收端均未连通,经中转
+N1817,独立服务器,Windows、Android、Mac,Windows,临时图文,Windows,Android,无,接收端均未连通,经中转
+N1818,独立服务器,Windows、Android、Mac,Windows,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N1819,独立服务器,Windows、Android、Mac,Windows,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N1820,独立服务器,Windows、Android、Mac,Windows,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N1821,独立服务器,Windows、Android、Mac,Windows,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N1822,独立服务器,Windows、Android、Mac,Windows,临时图文,Android,Windows,无,发送端未连通,经中转
+N1823,独立服务器,Windows、Android、Mac,Windows,临时图文,Android,Mac,无,发送端未连通,经中转
+N1824,独立服务器,Windows、Android、Mac,Windows,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N1825,独立服务器,Windows、Android、Mac,Windows,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N1826,独立服务器,Windows、Android、Mac,Windows,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N1827,独立服务器,Windows、Android、Mac,Windows,临时图文,Mac,Windows,无,发送端未连通,经中转
+N1828,独立服务器,Windows、Android、Mac,Windows,临时图文,Mac,Android,无,发送端未连通,经中转
+N1829,独立服务器,Windows、Android、Mac,Windows,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N1830,独立服务器,Windows、Android、Mac,Windows,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N1831,独立服务器,Windows、Android、Mac,Android,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N1832,独立服务器,Windows、Android、Mac,Android,临时图文,Windows,Android,无,发送端未连通,经中转
+N1833,独立服务器,Windows、Android、Mac,Android,临时图文,Windows,Mac,无,发送端未连通,经中转
+N1834,独立服务器,Windows、Android、Mac,Android,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N1835,独立服务器,Windows、Android、Mac,Android,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N1836,独立服务器,Windows、Android、Mac,Android,常驻剪贴板,Android,Windows、Mac,无,接收端均未连通,经中转
+N1837,独立服务器,Windows、Android、Mac,Android,临时图文,Android,Windows,无,接收端均未连通,经中转
+N1838,独立服务器,Windows、Android、Mac,Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N1839,独立服务器,Windows、Android、Mac,Android,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N1840,独立服务器,Windows、Android、Mac,Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N1841,独立服务器,Windows、Android、Mac,Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N1842,独立服务器,Windows、Android、Mac,Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N1843,独立服务器,Windows、Android、Mac,Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N1844,独立服务器,Windows、Android、Mac,Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N1845,独立服务器,Windows、Android、Mac,Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N1846,独立服务器,Windows、Android、Mac,Windows、Android,常驻剪贴板,Windows,Android、Mac,Android,部分具备条件,经中转
+N1847,独立服务器,Windows、Android、Mac,Windows、Android,临时图文,Windows,Android,Android,全部具备条件,经中转
+N1848,独立服务器,Windows、Android、Mac,Windows、Android,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N1849,独立服务器,Windows、Android、Mac,Windows、Android,定向文件,Windows,Android,Android,全部具备条件,同网，直连需实测
+N1850,独立服务器,Windows、Android、Mac,Windows、Android,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N1851,独立服务器,Windows、Android、Mac,Windows、Android,常驻剪贴板,Android,Windows、Mac,Windows,部分具备条件,经中转
+N1852,独立服务器,Windows、Android、Mac,Windows、Android,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N1853,独立服务器,Windows、Android、Mac,Windows、Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N1854,独立服务器,Windows、Android、Mac,Windows、Android,定向文件,Android,Windows,Windows,全部具备条件,同网，直连需实测
+N1855,独立服务器,Windows、Android、Mac,Windows、Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N1856,独立服务器,Windows、Android、Mac,Windows、Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N1857,独立服务器,Windows、Android、Mac,Windows、Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N1858,独立服务器,Windows、Android、Mac,Windows、Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N1859,独立服务器,Windows、Android、Mac,Windows、Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N1860,独立服务器,Windows、Android、Mac,Windows、Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N1861,独立服务器,Windows、Android、Mac,Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N1862,独立服务器,Windows、Android、Mac,Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N1863,独立服务器,Windows、Android、Mac,Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N1864,独立服务器,Windows、Android、Mac,Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N1865,独立服务器,Windows、Android、Mac,Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N1866,独立服务器,Windows、Android、Mac,Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N1867,独立服务器,Windows、Android、Mac,Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N1868,独立服务器,Windows、Android、Mac,Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N1869,独立服务器,Windows、Android、Mac,Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N1870,独立服务器,Windows、Android、Mac,Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N1871,独立服务器,Windows、Android、Mac,Mac,常驻剪贴板,Mac,Windows、Android,无,接收端均未连通,经中转
+N1872,独立服务器,Windows、Android、Mac,Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N1873,独立服务器,Windows、Android、Mac,Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N1874,独立服务器,Windows、Android、Mac,Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N1875,独立服务器,Windows、Android、Mac,Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N1876,独立服务器,Windows、Android、Mac,Windows、Mac,常驻剪贴板,Windows,Android、Mac,Mac,部分具备条件,经中转
+N1877,独立服务器,Windows、Android、Mac,Windows、Mac,临时图文,Windows,Android,无,接收端均未连通,经中转
+N1878,独立服务器,Windows、Android、Mac,Windows、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N1879,独立服务器,Windows、Android、Mac,Windows、Mac,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N1880,独立服务器,Windows、Android、Mac,Windows、Mac,定向文件,Windows,Mac,Mac,全部具备条件,同网，直连需实测
+N1881,独立服务器,Windows、Android、Mac,Windows、Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N1882,独立服务器,Windows、Android、Mac,Windows、Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N1883,独立服务器,Windows、Android、Mac,Windows、Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N1884,独立服务器,Windows、Android、Mac,Windows、Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N1885,独立服务器,Windows、Android、Mac,Windows、Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N1886,独立服务器,Windows、Android、Mac,Windows、Mac,常驻剪贴板,Mac,Windows、Android,Windows,部分具备条件,经中转
+N1887,独立服务器,Windows、Android、Mac,Windows、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N1888,独立服务器,Windows、Android、Mac,Windows、Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N1889,独立服务器,Windows、Android、Mac,Windows、Mac,定向文件,Mac,Windows,Windows,全部具备条件,同网，直连需实测
+N1890,独立服务器,Windows、Android、Mac,Windows、Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N1891,独立服务器,Windows、Android、Mac,Android、Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N1892,独立服务器,Windows、Android、Mac,Android、Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N1893,独立服务器,Windows、Android、Mac,Android、Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N1894,独立服务器,Windows、Android、Mac,Android、Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N1895,独立服务器,Windows、Android、Mac,Android、Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N1896,独立服务器,Windows、Android、Mac,Android、Mac,常驻剪贴板,Android,Windows、Mac,Mac,部分具备条件,经中转
+N1897,独立服务器,Windows、Android、Mac,Android、Mac,临时图文,Android,Windows,无,接收端均未连通,经中转
+N1898,独立服务器,Windows、Android、Mac,Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N1899,独立服务器,Windows、Android、Mac,Android、Mac,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N1900,独立服务器,Windows、Android、Mac,Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,同网，直连需实测
+N1901,独立服务器,Windows、Android、Mac,Android、Mac,常驻剪贴板,Mac,Windows、Android,Android,部分具备条件,经中转
+N1902,独立服务器,Windows、Android、Mac,Android、Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N1903,独立服务器,Windows、Android、Mac,Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N1904,独立服务器,Windows、Android、Mac,Android、Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N1905,独立服务器,Windows、Android、Mac,Android、Mac,定向文件,Mac,Android,Android,全部具备条件,同网，直连需实测
+N1906,独立服务器,Windows、Android、Mac,Windows、Android、Mac,常驻剪贴板,Windows,Android、Mac,Android、Mac,全部具备条件,经中转
+N1907,独立服务器,Windows、Android、Mac,Windows、Android、Mac,临时图文,Windows,Android,Android,全部具备条件,经中转
+N1908,独立服务器,Windows、Android、Mac,Windows、Android、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N1909,独立服务器,Windows、Android、Mac,Windows、Android、Mac,定向文件,Windows,Android,Android,全部具备条件,同网，直连需实测
+N1910,独立服务器,Windows、Android、Mac,Windows、Android、Mac,定向文件,Windows,Mac,Mac,全部具备条件,同网，直连需实测
+N1911,独立服务器,Windows、Android、Mac,Windows、Android、Mac,常驻剪贴板,Android,Windows、Mac,Windows、Mac,全部具备条件,经中转
+N1912,独立服务器,Windows、Android、Mac,Windows、Android、Mac,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N1913,独立服务器,Windows、Android、Mac,Windows、Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N1914,独立服务器,Windows、Android、Mac,Windows、Android、Mac,定向文件,Android,Windows,Windows,全部具备条件,同网，直连需实测
+N1915,独立服务器,Windows、Android、Mac,Windows、Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,同网，直连需实测
+N1916,独立服务器,Windows、Android、Mac,Windows、Android、Mac,常驻剪贴板,Mac,Windows、Android,Windows、Android,全部具备条件,经中转
+N1917,独立服务器,Windows、Android、Mac,Windows、Android、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N1918,独立服务器,Windows、Android、Mac,Windows、Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N1919,独立服务器,Windows、Android、Mac,Windows、Android、Mac,定向文件,Mac,Windows,Windows,全部具备条件,同网，直连需实测
+N1920,独立服务器,Windows、Android、Mac,Windows、Android、Mac,定向文件,Mac,Android,Android,全部具备条件,同网，直连需实测
+N1921,独立服务器,Windows、Android ｜ Mac,无,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N1922,独立服务器,Windows、Android ｜ Mac,无,临时图文,Windows,Android,无,发送端未连通,经中转
+N1923,独立服务器,Windows、Android ｜ Mac,无,临时图文,Windows,Mac,无,发送端未连通,经中转
+N1924,独立服务器,Windows、Android ｜ Mac,无,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N1925,独立服务器,Windows、Android ｜ Mac,无,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N1926,独立服务器,Windows、Android ｜ Mac,无,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N1927,独立服务器,Windows、Android ｜ Mac,无,临时图文,Android,Windows,无,发送端未连通,经中转
+N1928,独立服务器,Windows、Android ｜ Mac,无,临时图文,Android,Mac,无,发送端未连通,经中转
+N1929,独立服务器,Windows、Android ｜ Mac,无,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N1930,独立服务器,Windows、Android ｜ Mac,无,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N1931,独立服务器,Windows、Android ｜ Mac,无,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N1932,独立服务器,Windows、Android ｜ Mac,无,临时图文,Mac,Windows,无,发送端未连通,经中转
+N1933,独立服务器,Windows、Android ｜ Mac,无,临时图文,Mac,Android,无,发送端未连通,经中转
+N1934,独立服务器,Windows、Android ｜ Mac,无,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N1935,独立服务器,Windows、Android ｜ Mac,无,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N1936,独立服务器,Windows、Android ｜ Mac,Windows,常驻剪贴板,Windows,Android、Mac,无,接收端均未连通,经中转
+N1937,独立服务器,Windows、Android ｜ Mac,Windows,临时图文,Windows,Android,无,接收端均未连通,经中转
+N1938,独立服务器,Windows、Android ｜ Mac,Windows,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N1939,独立服务器,Windows、Android ｜ Mac,Windows,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N1940,独立服务器,Windows、Android ｜ Mac,Windows,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N1941,独立服务器,Windows、Android ｜ Mac,Windows,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N1942,独立服务器,Windows、Android ｜ Mac,Windows,临时图文,Android,Windows,无,发送端未连通,经中转
+N1943,独立服务器,Windows、Android ｜ Mac,Windows,临时图文,Android,Mac,无,发送端未连通,经中转
+N1944,独立服务器,Windows、Android ｜ Mac,Windows,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N1945,独立服务器,Windows、Android ｜ Mac,Windows,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N1946,独立服务器,Windows、Android ｜ Mac,Windows,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N1947,独立服务器,Windows、Android ｜ Mac,Windows,临时图文,Mac,Windows,无,发送端未连通,经中转
+N1948,独立服务器,Windows、Android ｜ Mac,Windows,临时图文,Mac,Android,无,发送端未连通,经中转
+N1949,独立服务器,Windows、Android ｜ Mac,Windows,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N1950,独立服务器,Windows、Android ｜ Mac,Windows,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N1951,独立服务器,Windows、Android ｜ Mac,Android,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N1952,独立服务器,Windows、Android ｜ Mac,Android,临时图文,Windows,Android,无,发送端未连通,经中转
+N1953,独立服务器,Windows、Android ｜ Mac,Android,临时图文,Windows,Mac,无,发送端未连通,经中转
+N1954,独立服务器,Windows、Android ｜ Mac,Android,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N1955,独立服务器,Windows、Android ｜ Mac,Android,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N1956,独立服务器,Windows、Android ｜ Mac,Android,常驻剪贴板,Android,Windows、Mac,无,接收端均未连通,经中转
+N1957,独立服务器,Windows、Android ｜ Mac,Android,临时图文,Android,Windows,无,接收端均未连通,经中转
+N1958,独立服务器,Windows、Android ｜ Mac,Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N1959,独立服务器,Windows、Android ｜ Mac,Android,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N1960,独立服务器,Windows、Android ｜ Mac,Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N1961,独立服务器,Windows、Android ｜ Mac,Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N1962,独立服务器,Windows、Android ｜ Mac,Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N1963,独立服务器,Windows、Android ｜ Mac,Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N1964,独立服务器,Windows、Android ｜ Mac,Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N1965,独立服务器,Windows、Android ｜ Mac,Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N1966,独立服务器,Windows、Android ｜ Mac,Windows、Android,常驻剪贴板,Windows,Android、Mac,Android,部分具备条件,经中转
+N1967,独立服务器,Windows、Android ｜ Mac,Windows、Android,临时图文,Windows,Android,Android,全部具备条件,经中转
+N1968,独立服务器,Windows、Android ｜ Mac,Windows、Android,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N1969,独立服务器,Windows、Android ｜ Mac,Windows、Android,定向文件,Windows,Android,Android,全部具备条件,同网，直连需实测
+N1970,独立服务器,Windows、Android ｜ Mac,Windows、Android,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N1971,独立服务器,Windows、Android ｜ Mac,Windows、Android,常驻剪贴板,Android,Windows、Mac,Windows,部分具备条件,经中转
+N1972,独立服务器,Windows、Android ｜ Mac,Windows、Android,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N1973,独立服务器,Windows、Android ｜ Mac,Windows、Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N1974,独立服务器,Windows、Android ｜ Mac,Windows、Android,定向文件,Android,Windows,Windows,全部具备条件,同网，直连需实测
+N1975,独立服务器,Windows、Android ｜ Mac,Windows、Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N1976,独立服务器,Windows、Android ｜ Mac,Windows、Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N1977,独立服务器,Windows、Android ｜ Mac,Windows、Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N1978,独立服务器,Windows、Android ｜ Mac,Windows、Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N1979,独立服务器,Windows、Android ｜ Mac,Windows、Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N1980,独立服务器,Windows、Android ｜ Mac,Windows、Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N1981,独立服务器,Windows、Android ｜ Mac,Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N1982,独立服务器,Windows、Android ｜ Mac,Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N1983,独立服务器,Windows、Android ｜ Mac,Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N1984,独立服务器,Windows、Android ｜ Mac,Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N1985,独立服务器,Windows、Android ｜ Mac,Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N1986,独立服务器,Windows、Android ｜ Mac,Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N1987,独立服务器,Windows、Android ｜ Mac,Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N1988,独立服务器,Windows、Android ｜ Mac,Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N1989,独立服务器,Windows、Android ｜ Mac,Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N1990,独立服务器,Windows、Android ｜ Mac,Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N1991,独立服务器,Windows、Android ｜ Mac,Mac,常驻剪贴板,Mac,Windows、Android,无,接收端均未连通,经中转
+N1992,独立服务器,Windows、Android ｜ Mac,Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N1993,独立服务器,Windows、Android ｜ Mac,Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N1994,独立服务器,Windows、Android ｜ Mac,Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N1995,独立服务器,Windows、Android ｜ Mac,Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N1996,独立服务器,Windows、Android ｜ Mac,Windows、Mac,常驻剪贴板,Windows,Android、Mac,Mac,部分具备条件,经中转
+N1997,独立服务器,Windows、Android ｜ Mac,Windows、Mac,临时图文,Windows,Android,无,接收端均未连通,经中转
+N1998,独立服务器,Windows、Android ｜ Mac,Windows、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N1999,独立服务器,Windows、Android ｜ Mac,Windows、Mac,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N2000,独立服务器,Windows、Android ｜ Mac,Windows、Mac,定向文件,Windows,Mac,Mac,全部具备条件,跨网，评估中转传输
+N2001,独立服务器,Windows、Android ｜ Mac,Windows、Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N2002,独立服务器,Windows、Android ｜ Mac,Windows、Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N2003,独立服务器,Windows、Android ｜ Mac,Windows、Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N2004,独立服务器,Windows、Android ｜ Mac,Windows、Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N2005,独立服务器,Windows、Android ｜ Mac,Windows、Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N2006,独立服务器,Windows、Android ｜ Mac,Windows、Mac,常驻剪贴板,Mac,Windows、Android,Windows,部分具备条件,经中转
+N2007,独立服务器,Windows、Android ｜ Mac,Windows、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N2008,独立服务器,Windows、Android ｜ Mac,Windows、Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N2009,独立服务器,Windows、Android ｜ Mac,Windows、Mac,定向文件,Mac,Windows,Windows,全部具备条件,跨网，评估中转传输
+N2010,独立服务器,Windows、Android ｜ Mac,Windows、Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N2011,独立服务器,Windows、Android ｜ Mac,Android、Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N2012,独立服务器,Windows、Android ｜ Mac,Android、Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N2013,独立服务器,Windows、Android ｜ Mac,Android、Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N2014,独立服务器,Windows、Android ｜ Mac,Android、Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N2015,独立服务器,Windows、Android ｜ Mac,Android、Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N2016,独立服务器,Windows、Android ｜ Mac,Android、Mac,常驻剪贴板,Android,Windows、Mac,Mac,部分具备条件,经中转
+N2017,独立服务器,Windows、Android ｜ Mac,Android、Mac,临时图文,Android,Windows,无,接收端均未连通,经中转
+N2018,独立服务器,Windows、Android ｜ Mac,Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N2019,独立服务器,Windows、Android ｜ Mac,Android、Mac,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N2020,独立服务器,Windows、Android ｜ Mac,Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,跨网，评估中转传输
+N2021,独立服务器,Windows、Android ｜ Mac,Android、Mac,常驻剪贴板,Mac,Windows、Android,Android,部分具备条件,经中转
+N2022,独立服务器,Windows、Android ｜ Mac,Android、Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N2023,独立服务器,Windows、Android ｜ Mac,Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N2024,独立服务器,Windows、Android ｜ Mac,Android、Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N2025,独立服务器,Windows、Android ｜ Mac,Android、Mac,定向文件,Mac,Android,Android,全部具备条件,跨网，评估中转传输
+N2026,独立服务器,Windows、Android ｜ Mac,Windows、Android、Mac,常驻剪贴板,Windows,Android、Mac,Android、Mac,全部具备条件,经中转
+N2027,独立服务器,Windows、Android ｜ Mac,Windows、Android、Mac,临时图文,Windows,Android,Android,全部具备条件,经中转
+N2028,独立服务器,Windows、Android ｜ Mac,Windows、Android、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N2029,独立服务器,Windows、Android ｜ Mac,Windows、Android、Mac,定向文件,Windows,Android,Android,全部具备条件,同网，直连需实测
+N2030,独立服务器,Windows、Android ｜ Mac,Windows、Android、Mac,定向文件,Windows,Mac,Mac,全部具备条件,跨网，评估中转传输
+N2031,独立服务器,Windows、Android ｜ Mac,Windows、Android、Mac,常驻剪贴板,Android,Windows、Mac,Windows、Mac,全部具备条件,经中转
+N2032,独立服务器,Windows、Android ｜ Mac,Windows、Android、Mac,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N2033,独立服务器,Windows、Android ｜ Mac,Windows、Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N2034,独立服务器,Windows、Android ｜ Mac,Windows、Android、Mac,定向文件,Android,Windows,Windows,全部具备条件,同网，直连需实测
+N2035,独立服务器,Windows、Android ｜ Mac,Windows、Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,跨网，评估中转传输
+N2036,独立服务器,Windows、Android ｜ Mac,Windows、Android、Mac,常驻剪贴板,Mac,Windows、Android,Windows、Android,全部具备条件,经中转
+N2037,独立服务器,Windows、Android ｜ Mac,Windows、Android、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N2038,独立服务器,Windows、Android ｜ Mac,Windows、Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N2039,独立服务器,Windows、Android ｜ Mac,Windows、Android、Mac,定向文件,Mac,Windows,Windows,全部具备条件,跨网，评估中转传输
+N2040,独立服务器,Windows、Android ｜ Mac,Windows、Android、Mac,定向文件,Mac,Android,Android,全部具备条件,跨网，评估中转传输
+N2041,独立服务器,Windows、Mac ｜ Android,无,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N2042,独立服务器,Windows、Mac ｜ Android,无,临时图文,Windows,Android,无,发送端未连通,经中转
+N2043,独立服务器,Windows、Mac ｜ Android,无,临时图文,Windows,Mac,无,发送端未连通,经中转
+N2044,独立服务器,Windows、Mac ｜ Android,无,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N2045,独立服务器,Windows、Mac ｜ Android,无,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N2046,独立服务器,Windows、Mac ｜ Android,无,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N2047,独立服务器,Windows、Mac ｜ Android,无,临时图文,Android,Windows,无,发送端未连通,经中转
+N2048,独立服务器,Windows、Mac ｜ Android,无,临时图文,Android,Mac,无,发送端未连通,经中转
+N2049,独立服务器,Windows、Mac ｜ Android,无,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N2050,独立服务器,Windows、Mac ｜ Android,无,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N2051,独立服务器,Windows、Mac ｜ Android,无,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N2052,独立服务器,Windows、Mac ｜ Android,无,临时图文,Mac,Windows,无,发送端未连通,经中转
+N2053,独立服务器,Windows、Mac ｜ Android,无,临时图文,Mac,Android,无,发送端未连通,经中转
+N2054,独立服务器,Windows、Mac ｜ Android,无,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N2055,独立服务器,Windows、Mac ｜ Android,无,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N2056,独立服务器,Windows、Mac ｜ Android,Windows,常驻剪贴板,Windows,Android、Mac,无,接收端均未连通,经中转
+N2057,独立服务器,Windows、Mac ｜ Android,Windows,临时图文,Windows,Android,无,接收端均未连通,经中转
+N2058,独立服务器,Windows、Mac ｜ Android,Windows,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N2059,独立服务器,Windows、Mac ｜ Android,Windows,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N2060,独立服务器,Windows、Mac ｜ Android,Windows,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N2061,独立服务器,Windows、Mac ｜ Android,Windows,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N2062,独立服务器,Windows、Mac ｜ Android,Windows,临时图文,Android,Windows,无,发送端未连通,经中转
+N2063,独立服务器,Windows、Mac ｜ Android,Windows,临时图文,Android,Mac,无,发送端未连通,经中转
+N2064,独立服务器,Windows、Mac ｜ Android,Windows,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N2065,独立服务器,Windows、Mac ｜ Android,Windows,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N2066,独立服务器,Windows、Mac ｜ Android,Windows,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N2067,独立服务器,Windows、Mac ｜ Android,Windows,临时图文,Mac,Windows,无,发送端未连通,经中转
+N2068,独立服务器,Windows、Mac ｜ Android,Windows,临时图文,Mac,Android,无,发送端未连通,经中转
+N2069,独立服务器,Windows、Mac ｜ Android,Windows,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N2070,独立服务器,Windows、Mac ｜ Android,Windows,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N2071,独立服务器,Windows、Mac ｜ Android,Android,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N2072,独立服务器,Windows、Mac ｜ Android,Android,临时图文,Windows,Android,无,发送端未连通,经中转
+N2073,独立服务器,Windows、Mac ｜ Android,Android,临时图文,Windows,Mac,无,发送端未连通,经中转
+N2074,独立服务器,Windows、Mac ｜ Android,Android,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N2075,独立服务器,Windows、Mac ｜ Android,Android,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N2076,独立服务器,Windows、Mac ｜ Android,Android,常驻剪贴板,Android,Windows、Mac,无,接收端均未连通,经中转
+N2077,独立服务器,Windows、Mac ｜ Android,Android,临时图文,Android,Windows,无,接收端均未连通,经中转
+N2078,独立服务器,Windows、Mac ｜ Android,Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N2079,独立服务器,Windows、Mac ｜ Android,Android,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N2080,独立服务器,Windows、Mac ｜ Android,Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N2081,独立服务器,Windows、Mac ｜ Android,Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N2082,独立服务器,Windows、Mac ｜ Android,Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N2083,独立服务器,Windows、Mac ｜ Android,Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N2084,独立服务器,Windows、Mac ｜ Android,Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N2085,独立服务器,Windows、Mac ｜ Android,Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N2086,独立服务器,Windows、Mac ｜ Android,Windows、Android,常驻剪贴板,Windows,Android、Mac,Android,部分具备条件,经中转
+N2087,独立服务器,Windows、Mac ｜ Android,Windows、Android,临时图文,Windows,Android,Android,全部具备条件,经中转
+N2088,独立服务器,Windows、Mac ｜ Android,Windows、Android,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N2089,独立服务器,Windows、Mac ｜ Android,Windows、Android,定向文件,Windows,Android,Android,全部具备条件,跨网，评估中转传输
+N2090,独立服务器,Windows、Mac ｜ Android,Windows、Android,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N2091,独立服务器,Windows、Mac ｜ Android,Windows、Android,常驻剪贴板,Android,Windows、Mac,Windows,部分具备条件,经中转
+N2092,独立服务器,Windows、Mac ｜ Android,Windows、Android,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N2093,独立服务器,Windows、Mac ｜ Android,Windows、Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N2094,独立服务器,Windows、Mac ｜ Android,Windows、Android,定向文件,Android,Windows,Windows,全部具备条件,跨网，评估中转传输
+N2095,独立服务器,Windows、Mac ｜ Android,Windows、Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N2096,独立服务器,Windows、Mac ｜ Android,Windows、Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N2097,独立服务器,Windows、Mac ｜ Android,Windows、Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N2098,独立服务器,Windows、Mac ｜ Android,Windows、Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N2099,独立服务器,Windows、Mac ｜ Android,Windows、Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N2100,独立服务器,Windows、Mac ｜ Android,Windows、Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N2101,独立服务器,Windows、Mac ｜ Android,Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N2102,独立服务器,Windows、Mac ｜ Android,Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N2103,独立服务器,Windows、Mac ｜ Android,Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N2104,独立服务器,Windows、Mac ｜ Android,Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N2105,独立服务器,Windows、Mac ｜ Android,Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N2106,独立服务器,Windows、Mac ｜ Android,Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N2107,独立服务器,Windows、Mac ｜ Android,Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N2108,独立服务器,Windows、Mac ｜ Android,Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N2109,独立服务器,Windows、Mac ｜ Android,Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N2110,独立服务器,Windows、Mac ｜ Android,Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N2111,独立服务器,Windows、Mac ｜ Android,Mac,常驻剪贴板,Mac,Windows、Android,无,接收端均未连通,经中转
+N2112,独立服务器,Windows、Mac ｜ Android,Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N2113,独立服务器,Windows、Mac ｜ Android,Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N2114,独立服务器,Windows、Mac ｜ Android,Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N2115,独立服务器,Windows、Mac ｜ Android,Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N2116,独立服务器,Windows、Mac ｜ Android,Windows、Mac,常驻剪贴板,Windows,Android、Mac,Mac,部分具备条件,经中转
+N2117,独立服务器,Windows、Mac ｜ Android,Windows、Mac,临时图文,Windows,Android,无,接收端均未连通,经中转
+N2118,独立服务器,Windows、Mac ｜ Android,Windows、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N2119,独立服务器,Windows、Mac ｜ Android,Windows、Mac,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N2120,独立服务器,Windows、Mac ｜ Android,Windows、Mac,定向文件,Windows,Mac,Mac,全部具备条件,同网，直连需实测
+N2121,独立服务器,Windows、Mac ｜ Android,Windows、Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N2122,独立服务器,Windows、Mac ｜ Android,Windows、Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N2123,独立服务器,Windows、Mac ｜ Android,Windows、Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N2124,独立服务器,Windows、Mac ｜ Android,Windows、Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N2125,独立服务器,Windows、Mac ｜ Android,Windows、Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N2126,独立服务器,Windows、Mac ｜ Android,Windows、Mac,常驻剪贴板,Mac,Windows、Android,Windows,部分具备条件,经中转
+N2127,独立服务器,Windows、Mac ｜ Android,Windows、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N2128,独立服务器,Windows、Mac ｜ Android,Windows、Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N2129,独立服务器,Windows、Mac ｜ Android,Windows、Mac,定向文件,Mac,Windows,Windows,全部具备条件,同网，直连需实测
+N2130,独立服务器,Windows、Mac ｜ Android,Windows、Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N2131,独立服务器,Windows、Mac ｜ Android,Android、Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N2132,独立服务器,Windows、Mac ｜ Android,Android、Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N2133,独立服务器,Windows、Mac ｜ Android,Android、Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N2134,独立服务器,Windows、Mac ｜ Android,Android、Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N2135,独立服务器,Windows、Mac ｜ Android,Android、Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N2136,独立服务器,Windows、Mac ｜ Android,Android、Mac,常驻剪贴板,Android,Windows、Mac,Mac,部分具备条件,经中转
+N2137,独立服务器,Windows、Mac ｜ Android,Android、Mac,临时图文,Android,Windows,无,接收端均未连通,经中转
+N2138,独立服务器,Windows、Mac ｜ Android,Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N2139,独立服务器,Windows、Mac ｜ Android,Android、Mac,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N2140,独立服务器,Windows、Mac ｜ Android,Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,跨网，评估中转传输
+N2141,独立服务器,Windows、Mac ｜ Android,Android、Mac,常驻剪贴板,Mac,Windows、Android,Android,部分具备条件,经中转
+N2142,独立服务器,Windows、Mac ｜ Android,Android、Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N2143,独立服务器,Windows、Mac ｜ Android,Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N2144,独立服务器,Windows、Mac ｜ Android,Android、Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N2145,独立服务器,Windows、Mac ｜ Android,Android、Mac,定向文件,Mac,Android,Android,全部具备条件,跨网，评估中转传输
+N2146,独立服务器,Windows、Mac ｜ Android,Windows、Android、Mac,常驻剪贴板,Windows,Android、Mac,Android、Mac,全部具备条件,经中转
+N2147,独立服务器,Windows、Mac ｜ Android,Windows、Android、Mac,临时图文,Windows,Android,Android,全部具备条件,经中转
+N2148,独立服务器,Windows、Mac ｜ Android,Windows、Android、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N2149,独立服务器,Windows、Mac ｜ Android,Windows、Android、Mac,定向文件,Windows,Android,Android,全部具备条件,跨网，评估中转传输
+N2150,独立服务器,Windows、Mac ｜ Android,Windows、Android、Mac,定向文件,Windows,Mac,Mac,全部具备条件,同网，直连需实测
+N2151,独立服务器,Windows、Mac ｜ Android,Windows、Android、Mac,常驻剪贴板,Android,Windows、Mac,Windows、Mac,全部具备条件,经中转
+N2152,独立服务器,Windows、Mac ｜ Android,Windows、Android、Mac,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N2153,独立服务器,Windows、Mac ｜ Android,Windows、Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N2154,独立服务器,Windows、Mac ｜ Android,Windows、Android、Mac,定向文件,Android,Windows,Windows,全部具备条件,跨网，评估中转传输
+N2155,独立服务器,Windows、Mac ｜ Android,Windows、Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,跨网，评估中转传输
+N2156,独立服务器,Windows、Mac ｜ Android,Windows、Android、Mac,常驻剪贴板,Mac,Windows、Android,Windows、Android,全部具备条件,经中转
+N2157,独立服务器,Windows、Mac ｜ Android,Windows、Android、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N2158,独立服务器,Windows、Mac ｜ Android,Windows、Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N2159,独立服务器,Windows、Mac ｜ Android,Windows、Android、Mac,定向文件,Mac,Windows,Windows,全部具备条件,同网，直连需实测
+N2160,独立服务器,Windows、Mac ｜ Android,Windows、Android、Mac,定向文件,Mac,Android,Android,全部具备条件,跨网，评估中转传输
+N2161,独立服务器,Windows ｜ Android、Mac,无,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N2162,独立服务器,Windows ｜ Android、Mac,无,临时图文,Windows,Android,无,发送端未连通,经中转
+N2163,独立服务器,Windows ｜ Android、Mac,无,临时图文,Windows,Mac,无,发送端未连通,经中转
+N2164,独立服务器,Windows ｜ Android、Mac,无,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N2165,独立服务器,Windows ｜ Android、Mac,无,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N2166,独立服务器,Windows ｜ Android、Mac,无,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N2167,独立服务器,Windows ｜ Android、Mac,无,临时图文,Android,Windows,无,发送端未连通,经中转
+N2168,独立服务器,Windows ｜ Android、Mac,无,临时图文,Android,Mac,无,发送端未连通,经中转
+N2169,独立服务器,Windows ｜ Android、Mac,无,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N2170,独立服务器,Windows ｜ Android、Mac,无,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N2171,独立服务器,Windows ｜ Android、Mac,无,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N2172,独立服务器,Windows ｜ Android、Mac,无,临时图文,Mac,Windows,无,发送端未连通,经中转
+N2173,独立服务器,Windows ｜ Android、Mac,无,临时图文,Mac,Android,无,发送端未连通,经中转
+N2174,独立服务器,Windows ｜ Android、Mac,无,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N2175,独立服务器,Windows ｜ Android、Mac,无,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N2176,独立服务器,Windows ｜ Android、Mac,Windows,常驻剪贴板,Windows,Android、Mac,无,接收端均未连通,经中转
+N2177,独立服务器,Windows ｜ Android、Mac,Windows,临时图文,Windows,Android,无,接收端均未连通,经中转
+N2178,独立服务器,Windows ｜ Android、Mac,Windows,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N2179,独立服务器,Windows ｜ Android、Mac,Windows,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N2180,独立服务器,Windows ｜ Android、Mac,Windows,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N2181,独立服务器,Windows ｜ Android、Mac,Windows,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N2182,独立服务器,Windows ｜ Android、Mac,Windows,临时图文,Android,Windows,无,发送端未连通,经中转
+N2183,独立服务器,Windows ｜ Android、Mac,Windows,临时图文,Android,Mac,无,发送端未连通,经中转
+N2184,独立服务器,Windows ｜ Android、Mac,Windows,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N2185,独立服务器,Windows ｜ Android、Mac,Windows,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N2186,独立服务器,Windows ｜ Android、Mac,Windows,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N2187,独立服务器,Windows ｜ Android、Mac,Windows,临时图文,Mac,Windows,无,发送端未连通,经中转
+N2188,独立服务器,Windows ｜ Android、Mac,Windows,临时图文,Mac,Android,无,发送端未连通,经中转
+N2189,独立服务器,Windows ｜ Android、Mac,Windows,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N2190,独立服务器,Windows ｜ Android、Mac,Windows,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N2191,独立服务器,Windows ｜ Android、Mac,Android,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N2192,独立服务器,Windows ｜ Android、Mac,Android,临时图文,Windows,Android,无,发送端未连通,经中转
+N2193,独立服务器,Windows ｜ Android、Mac,Android,临时图文,Windows,Mac,无,发送端未连通,经中转
+N2194,独立服务器,Windows ｜ Android、Mac,Android,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N2195,独立服务器,Windows ｜ Android、Mac,Android,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N2196,独立服务器,Windows ｜ Android、Mac,Android,常驻剪贴板,Android,Windows、Mac,无,接收端均未连通,经中转
+N2197,独立服务器,Windows ｜ Android、Mac,Android,临时图文,Android,Windows,无,接收端均未连通,经中转
+N2198,独立服务器,Windows ｜ Android、Mac,Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N2199,独立服务器,Windows ｜ Android、Mac,Android,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N2200,独立服务器,Windows ｜ Android、Mac,Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N2201,独立服务器,Windows ｜ Android、Mac,Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N2202,独立服务器,Windows ｜ Android、Mac,Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N2203,独立服务器,Windows ｜ Android、Mac,Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N2204,独立服务器,Windows ｜ Android、Mac,Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N2205,独立服务器,Windows ｜ Android、Mac,Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N2206,独立服务器,Windows ｜ Android、Mac,Windows、Android,常驻剪贴板,Windows,Android、Mac,Android,部分具备条件,经中转
+N2207,独立服务器,Windows ｜ Android、Mac,Windows、Android,临时图文,Windows,Android,Android,全部具备条件,经中转
+N2208,独立服务器,Windows ｜ Android、Mac,Windows、Android,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N2209,独立服务器,Windows ｜ Android、Mac,Windows、Android,定向文件,Windows,Android,Android,全部具备条件,跨网，评估中转传输
+N2210,独立服务器,Windows ｜ Android、Mac,Windows、Android,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N2211,独立服务器,Windows ｜ Android、Mac,Windows、Android,常驻剪贴板,Android,Windows、Mac,Windows,部分具备条件,经中转
+N2212,独立服务器,Windows ｜ Android、Mac,Windows、Android,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N2213,独立服务器,Windows ｜ Android、Mac,Windows、Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N2214,独立服务器,Windows ｜ Android、Mac,Windows、Android,定向文件,Android,Windows,Windows,全部具备条件,跨网，评估中转传输
+N2215,独立服务器,Windows ｜ Android、Mac,Windows、Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N2216,独立服务器,Windows ｜ Android、Mac,Windows、Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N2217,独立服务器,Windows ｜ Android、Mac,Windows、Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N2218,独立服务器,Windows ｜ Android、Mac,Windows、Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N2219,独立服务器,Windows ｜ Android、Mac,Windows、Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N2220,独立服务器,Windows ｜ Android、Mac,Windows、Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N2221,独立服务器,Windows ｜ Android、Mac,Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N2222,独立服务器,Windows ｜ Android、Mac,Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N2223,独立服务器,Windows ｜ Android、Mac,Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N2224,独立服务器,Windows ｜ Android、Mac,Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N2225,独立服务器,Windows ｜ Android、Mac,Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N2226,独立服务器,Windows ｜ Android、Mac,Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N2227,独立服务器,Windows ｜ Android、Mac,Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N2228,独立服务器,Windows ｜ Android、Mac,Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N2229,独立服务器,Windows ｜ Android、Mac,Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N2230,独立服务器,Windows ｜ Android、Mac,Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N2231,独立服务器,Windows ｜ Android、Mac,Mac,常驻剪贴板,Mac,Windows、Android,无,接收端均未连通,经中转
+N2232,独立服务器,Windows ｜ Android、Mac,Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N2233,独立服务器,Windows ｜ Android、Mac,Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N2234,独立服务器,Windows ｜ Android、Mac,Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N2235,独立服务器,Windows ｜ Android、Mac,Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N2236,独立服务器,Windows ｜ Android、Mac,Windows、Mac,常驻剪贴板,Windows,Android、Mac,Mac,部分具备条件,经中转
+N2237,独立服务器,Windows ｜ Android、Mac,Windows、Mac,临时图文,Windows,Android,无,接收端均未连通,经中转
+N2238,独立服务器,Windows ｜ Android、Mac,Windows、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N2239,独立服务器,Windows ｜ Android、Mac,Windows、Mac,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N2240,独立服务器,Windows ｜ Android、Mac,Windows、Mac,定向文件,Windows,Mac,Mac,全部具备条件,跨网，评估中转传输
+N2241,独立服务器,Windows ｜ Android、Mac,Windows、Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N2242,独立服务器,Windows ｜ Android、Mac,Windows、Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N2243,独立服务器,Windows ｜ Android、Mac,Windows、Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N2244,独立服务器,Windows ｜ Android、Mac,Windows、Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N2245,独立服务器,Windows ｜ Android、Mac,Windows、Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N2246,独立服务器,Windows ｜ Android、Mac,Windows、Mac,常驻剪贴板,Mac,Windows、Android,Windows,部分具备条件,经中转
+N2247,独立服务器,Windows ｜ Android、Mac,Windows、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N2248,独立服务器,Windows ｜ Android、Mac,Windows、Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N2249,独立服务器,Windows ｜ Android、Mac,Windows、Mac,定向文件,Mac,Windows,Windows,全部具备条件,跨网，评估中转传输
+N2250,独立服务器,Windows ｜ Android、Mac,Windows、Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N2251,独立服务器,Windows ｜ Android、Mac,Android、Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N2252,独立服务器,Windows ｜ Android、Mac,Android、Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N2253,独立服务器,Windows ｜ Android、Mac,Android、Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N2254,独立服务器,Windows ｜ Android、Mac,Android、Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N2255,独立服务器,Windows ｜ Android、Mac,Android、Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N2256,独立服务器,Windows ｜ Android、Mac,Android、Mac,常驻剪贴板,Android,Windows、Mac,Mac,部分具备条件,经中转
+N2257,独立服务器,Windows ｜ Android、Mac,Android、Mac,临时图文,Android,Windows,无,接收端均未连通,经中转
+N2258,独立服务器,Windows ｜ Android、Mac,Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N2259,独立服务器,Windows ｜ Android、Mac,Android、Mac,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N2260,独立服务器,Windows ｜ Android、Mac,Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,同网，直连需实测
+N2261,独立服务器,Windows ｜ Android、Mac,Android、Mac,常驻剪贴板,Mac,Windows、Android,Android,部分具备条件,经中转
+N2262,独立服务器,Windows ｜ Android、Mac,Android、Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N2263,独立服务器,Windows ｜ Android、Mac,Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N2264,独立服务器,Windows ｜ Android、Mac,Android、Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N2265,独立服务器,Windows ｜ Android、Mac,Android、Mac,定向文件,Mac,Android,Android,全部具备条件,同网，直连需实测
+N2266,独立服务器,Windows ｜ Android、Mac,Windows、Android、Mac,常驻剪贴板,Windows,Android、Mac,Android、Mac,全部具备条件,经中转
+N2267,独立服务器,Windows ｜ Android、Mac,Windows、Android、Mac,临时图文,Windows,Android,Android,全部具备条件,经中转
+N2268,独立服务器,Windows ｜ Android、Mac,Windows、Android、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N2269,独立服务器,Windows ｜ Android、Mac,Windows、Android、Mac,定向文件,Windows,Android,Android,全部具备条件,跨网，评估中转传输
+N2270,独立服务器,Windows ｜ Android、Mac,Windows、Android、Mac,定向文件,Windows,Mac,Mac,全部具备条件,跨网，评估中转传输
+N2271,独立服务器,Windows ｜ Android、Mac,Windows、Android、Mac,常驻剪贴板,Android,Windows、Mac,Windows、Mac,全部具备条件,经中转
+N2272,独立服务器,Windows ｜ Android、Mac,Windows、Android、Mac,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N2273,独立服务器,Windows ｜ Android、Mac,Windows、Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N2274,独立服务器,Windows ｜ Android、Mac,Windows、Android、Mac,定向文件,Android,Windows,Windows,全部具备条件,跨网，评估中转传输
+N2275,独立服务器,Windows ｜ Android、Mac,Windows、Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,同网，直连需实测
+N2276,独立服务器,Windows ｜ Android、Mac,Windows、Android、Mac,常驻剪贴板,Mac,Windows、Android,Windows、Android,全部具备条件,经中转
+N2277,独立服务器,Windows ｜ Android、Mac,Windows、Android、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N2278,独立服务器,Windows ｜ Android、Mac,Windows、Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N2279,独立服务器,Windows ｜ Android、Mac,Windows、Android、Mac,定向文件,Mac,Windows,Windows,全部具备条件,跨网，评估中转传输
+N2280,独立服务器,Windows ｜ Android、Mac,Windows、Android、Mac,定向文件,Mac,Android,Android,全部具备条件,同网，直连需实测
+N2281,独立服务器,Windows ｜ Android ｜ Mac,无,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N2282,独立服务器,Windows ｜ Android ｜ Mac,无,临时图文,Windows,Android,无,发送端未连通,经中转
+N2283,独立服务器,Windows ｜ Android ｜ Mac,无,临时图文,Windows,Mac,无,发送端未连通,经中转
+N2284,独立服务器,Windows ｜ Android ｜ Mac,无,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N2285,独立服务器,Windows ｜ Android ｜ Mac,无,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N2286,独立服务器,Windows ｜ Android ｜ Mac,无,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N2287,独立服务器,Windows ｜ Android ｜ Mac,无,临时图文,Android,Windows,无,发送端未连通,经中转
+N2288,独立服务器,Windows ｜ Android ｜ Mac,无,临时图文,Android,Mac,无,发送端未连通,经中转
+N2289,独立服务器,Windows ｜ Android ｜ Mac,无,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N2290,独立服务器,Windows ｜ Android ｜ Mac,无,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N2291,独立服务器,Windows ｜ Android ｜ Mac,无,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N2292,独立服务器,Windows ｜ Android ｜ Mac,无,临时图文,Mac,Windows,无,发送端未连通,经中转
+N2293,独立服务器,Windows ｜ Android ｜ Mac,无,临时图文,Mac,Android,无,发送端未连通,经中转
+N2294,独立服务器,Windows ｜ Android ｜ Mac,无,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N2295,独立服务器,Windows ｜ Android ｜ Mac,无,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N2296,独立服务器,Windows ｜ Android ｜ Mac,Windows,常驻剪贴板,Windows,Android、Mac,无,接收端均未连通,经中转
+N2297,独立服务器,Windows ｜ Android ｜ Mac,Windows,临时图文,Windows,Android,无,接收端均未连通,经中转
+N2298,独立服务器,Windows ｜ Android ｜ Mac,Windows,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N2299,独立服务器,Windows ｜ Android ｜ Mac,Windows,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N2300,独立服务器,Windows ｜ Android ｜ Mac,Windows,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N2301,独立服务器,Windows ｜ Android ｜ Mac,Windows,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N2302,独立服务器,Windows ｜ Android ｜ Mac,Windows,临时图文,Android,Windows,无,发送端未连通,经中转
+N2303,独立服务器,Windows ｜ Android ｜ Mac,Windows,临时图文,Android,Mac,无,发送端未连通,经中转
+N2304,独立服务器,Windows ｜ Android ｜ Mac,Windows,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N2305,独立服务器,Windows ｜ Android ｜ Mac,Windows,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N2306,独立服务器,Windows ｜ Android ｜ Mac,Windows,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N2307,独立服务器,Windows ｜ Android ｜ Mac,Windows,临时图文,Mac,Windows,无,发送端未连通,经中转
+N2308,独立服务器,Windows ｜ Android ｜ Mac,Windows,临时图文,Mac,Android,无,发送端未连通,经中转
+N2309,独立服务器,Windows ｜ Android ｜ Mac,Windows,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N2310,独立服务器,Windows ｜ Android ｜ Mac,Windows,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N2311,独立服务器,Windows ｜ Android ｜ Mac,Android,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N2312,独立服务器,Windows ｜ Android ｜ Mac,Android,临时图文,Windows,Android,无,发送端未连通,经中转
+N2313,独立服务器,Windows ｜ Android ｜ Mac,Android,临时图文,Windows,Mac,无,发送端未连通,经中转
+N2314,独立服务器,Windows ｜ Android ｜ Mac,Android,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N2315,独立服务器,Windows ｜ Android ｜ Mac,Android,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N2316,独立服务器,Windows ｜ Android ｜ Mac,Android,常驻剪贴板,Android,Windows、Mac,无,接收端均未连通,经中转
+N2317,独立服务器,Windows ｜ Android ｜ Mac,Android,临时图文,Android,Windows,无,接收端均未连通,经中转
+N2318,独立服务器,Windows ｜ Android ｜ Mac,Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N2319,独立服务器,Windows ｜ Android ｜ Mac,Android,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N2320,独立服务器,Windows ｜ Android ｜ Mac,Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N2321,独立服务器,Windows ｜ Android ｜ Mac,Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N2322,独立服务器,Windows ｜ Android ｜ Mac,Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N2323,独立服务器,Windows ｜ Android ｜ Mac,Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N2324,独立服务器,Windows ｜ Android ｜ Mac,Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N2325,独立服务器,Windows ｜ Android ｜ Mac,Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N2326,独立服务器,Windows ｜ Android ｜ Mac,Windows、Android,常驻剪贴板,Windows,Android、Mac,Android,部分具备条件,经中转
+N2327,独立服务器,Windows ｜ Android ｜ Mac,Windows、Android,临时图文,Windows,Android,Android,全部具备条件,经中转
+N2328,独立服务器,Windows ｜ Android ｜ Mac,Windows、Android,临时图文,Windows,Mac,无,接收端均未连通,经中转
+N2329,独立服务器,Windows ｜ Android ｜ Mac,Windows、Android,定向文件,Windows,Android,Android,全部具备条件,跨网，评估中转传输
+N2330,独立服务器,Windows ｜ Android ｜ Mac,Windows、Android,定向文件,Windows,Mac,无,接收端均未连通,协调未就绪
+N2331,独立服务器,Windows ｜ Android ｜ Mac,Windows、Android,常驻剪贴板,Android,Windows、Mac,Windows,部分具备条件,经中转
+N2332,独立服务器,Windows ｜ Android ｜ Mac,Windows、Android,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N2333,独立服务器,Windows ｜ Android ｜ Mac,Windows、Android,临时图文,Android,Mac,无,接收端均未连通,经中转
+N2334,独立服务器,Windows ｜ Android ｜ Mac,Windows、Android,定向文件,Android,Windows,Windows,全部具备条件,跨网，评估中转传输
+N2335,独立服务器,Windows ｜ Android ｜ Mac,Windows、Android,定向文件,Android,Mac,无,接收端均未连通,协调未就绪
+N2336,独立服务器,Windows ｜ Android ｜ Mac,Windows、Android,常驻剪贴板,Mac,Windows、Android,无,发送端未连通,经中转
+N2337,独立服务器,Windows ｜ Android ｜ Mac,Windows、Android,临时图文,Mac,Windows,无,发送端未连通,经中转
+N2338,独立服务器,Windows ｜ Android ｜ Mac,Windows、Android,临时图文,Mac,Android,无,发送端未连通,经中转
+N2339,独立服务器,Windows ｜ Android ｜ Mac,Windows、Android,定向文件,Mac,Windows,无,发送端未连通,协调未就绪
+N2340,独立服务器,Windows ｜ Android ｜ Mac,Windows、Android,定向文件,Mac,Android,无,发送端未连通,协调未就绪
+N2341,独立服务器,Windows ｜ Android ｜ Mac,Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N2342,独立服务器,Windows ｜ Android ｜ Mac,Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N2343,独立服务器,Windows ｜ Android ｜ Mac,Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N2344,独立服务器,Windows ｜ Android ｜ Mac,Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N2345,独立服务器,Windows ｜ Android ｜ Mac,Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N2346,独立服务器,Windows ｜ Android ｜ Mac,Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N2347,独立服务器,Windows ｜ Android ｜ Mac,Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N2348,独立服务器,Windows ｜ Android ｜ Mac,Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N2349,独立服务器,Windows ｜ Android ｜ Mac,Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N2350,独立服务器,Windows ｜ Android ｜ Mac,Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N2351,独立服务器,Windows ｜ Android ｜ Mac,Mac,常驻剪贴板,Mac,Windows、Android,无,接收端均未连通,经中转
+N2352,独立服务器,Windows ｜ Android ｜ Mac,Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N2353,独立服务器,Windows ｜ Android ｜ Mac,Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N2354,独立服务器,Windows ｜ Android ｜ Mac,Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N2355,独立服务器,Windows ｜ Android ｜ Mac,Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N2356,独立服务器,Windows ｜ Android ｜ Mac,Windows、Mac,常驻剪贴板,Windows,Android、Mac,Mac,部分具备条件,经中转
+N2357,独立服务器,Windows ｜ Android ｜ Mac,Windows、Mac,临时图文,Windows,Android,无,接收端均未连通,经中转
+N2358,独立服务器,Windows ｜ Android ｜ Mac,Windows、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N2359,独立服务器,Windows ｜ Android ｜ Mac,Windows、Mac,定向文件,Windows,Android,无,接收端均未连通,协调未就绪
+N2360,独立服务器,Windows ｜ Android ｜ Mac,Windows、Mac,定向文件,Windows,Mac,Mac,全部具备条件,跨网，评估中转传输
+N2361,独立服务器,Windows ｜ Android ｜ Mac,Windows、Mac,常驻剪贴板,Android,Windows、Mac,无,发送端未连通,经中转
+N2362,独立服务器,Windows ｜ Android ｜ Mac,Windows、Mac,临时图文,Android,Windows,无,发送端未连通,经中转
+N2363,独立服务器,Windows ｜ Android ｜ Mac,Windows、Mac,临时图文,Android,Mac,无,发送端未连通,经中转
+N2364,独立服务器,Windows ｜ Android ｜ Mac,Windows、Mac,定向文件,Android,Windows,无,发送端未连通,协调未就绪
+N2365,独立服务器,Windows ｜ Android ｜ Mac,Windows、Mac,定向文件,Android,Mac,无,发送端未连通,协调未就绪
+N2366,独立服务器,Windows ｜ Android ｜ Mac,Windows、Mac,常驻剪贴板,Mac,Windows、Android,Windows,部分具备条件,经中转
+N2367,独立服务器,Windows ｜ Android ｜ Mac,Windows、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N2368,独立服务器,Windows ｜ Android ｜ Mac,Windows、Mac,临时图文,Mac,Android,无,接收端均未连通,经中转
+N2369,独立服务器,Windows ｜ Android ｜ Mac,Windows、Mac,定向文件,Mac,Windows,Windows,全部具备条件,跨网，评估中转传输
+N2370,独立服务器,Windows ｜ Android ｜ Mac,Windows、Mac,定向文件,Mac,Android,无,接收端均未连通,协调未就绪
+N2371,独立服务器,Windows ｜ Android ｜ Mac,Android、Mac,常驻剪贴板,Windows,Android、Mac,无,发送端未连通,经中转
+N2372,独立服务器,Windows ｜ Android ｜ Mac,Android、Mac,临时图文,Windows,Android,无,发送端未连通,经中转
+N2373,独立服务器,Windows ｜ Android ｜ Mac,Android、Mac,临时图文,Windows,Mac,无,发送端未连通,经中转
+N2374,独立服务器,Windows ｜ Android ｜ Mac,Android、Mac,定向文件,Windows,Android,无,发送端未连通,协调未就绪
+N2375,独立服务器,Windows ｜ Android ｜ Mac,Android、Mac,定向文件,Windows,Mac,无,发送端未连通,协调未就绪
+N2376,独立服务器,Windows ｜ Android ｜ Mac,Android、Mac,常驻剪贴板,Android,Windows、Mac,Mac,部分具备条件,经中转
+N2377,独立服务器,Windows ｜ Android ｜ Mac,Android、Mac,临时图文,Android,Windows,无,接收端均未连通,经中转
+N2378,独立服务器,Windows ｜ Android ｜ Mac,Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N2379,独立服务器,Windows ｜ Android ｜ Mac,Android、Mac,定向文件,Android,Windows,无,接收端均未连通,协调未就绪
+N2380,独立服务器,Windows ｜ Android ｜ Mac,Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,跨网，评估中转传输
+N2381,独立服务器,Windows ｜ Android ｜ Mac,Android、Mac,常驻剪贴板,Mac,Windows、Android,Android,部分具备条件,经中转
+N2382,独立服务器,Windows ｜ Android ｜ Mac,Android、Mac,临时图文,Mac,Windows,无,接收端均未连通,经中转
+N2383,独立服务器,Windows ｜ Android ｜ Mac,Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N2384,独立服务器,Windows ｜ Android ｜ Mac,Android、Mac,定向文件,Mac,Windows,无,接收端均未连通,协调未就绪
+N2385,独立服务器,Windows ｜ Android ｜ Mac,Android、Mac,定向文件,Mac,Android,Android,全部具备条件,跨网，评估中转传输
+N2386,独立服务器,Windows ｜ Android ｜ Mac,Windows、Android、Mac,常驻剪贴板,Windows,Android、Mac,Android、Mac,全部具备条件,经中转
+N2387,独立服务器,Windows ｜ Android ｜ Mac,Windows、Android、Mac,临时图文,Windows,Android,Android,全部具备条件,经中转
+N2388,独立服务器,Windows ｜ Android ｜ Mac,Windows、Android、Mac,临时图文,Windows,Mac,Mac,全部具备条件,经中转
+N2389,独立服务器,Windows ｜ Android ｜ Mac,Windows、Android、Mac,定向文件,Windows,Android,Android,全部具备条件,跨网，评估中转传输
+N2390,独立服务器,Windows ｜ Android ｜ Mac,Windows、Android、Mac,定向文件,Windows,Mac,Mac,全部具备条件,跨网，评估中转传输
+N2391,独立服务器,Windows ｜ Android ｜ Mac,Windows、Android、Mac,常驻剪贴板,Android,Windows、Mac,Windows、Mac,全部具备条件,经中转
+N2392,独立服务器,Windows ｜ Android ｜ Mac,Windows、Android、Mac,临时图文,Android,Windows,Windows,全部具备条件,经中转
+N2393,独立服务器,Windows ｜ Android ｜ Mac,Windows、Android、Mac,临时图文,Android,Mac,Mac,全部具备条件,经中转
+N2394,独立服务器,Windows ｜ Android ｜ Mac,Windows、Android、Mac,定向文件,Android,Windows,Windows,全部具备条件,跨网，评估中转传输
+N2395,独立服务器,Windows ｜ Android ｜ Mac,Windows、Android、Mac,定向文件,Android,Mac,Mac,全部具备条件,跨网，评估中转传输
+N2396,独立服务器,Windows ｜ Android ｜ Mac,Windows、Android、Mac,常驻剪贴板,Mac,Windows、Android,Windows、Android,全部具备条件,经中转
+N2397,独立服务器,Windows ｜ Android ｜ Mac,Windows、Android、Mac,临时图文,Mac,Windows,Windows,全部具备条件,经中转
+N2398,独立服务器,Windows ｜ Android ｜ Mac,Windows、Android、Mac,临时图文,Mac,Android,Android,全部具备条件,经中转
+N2399,独立服务器,Windows ｜ Android ｜ Mac,Windows、Android、Mac,定向文件,Mac,Windows,Windows,全部具备条件,跨网，评估中转传输
+N2400,独立服务器,Windows ｜ Android ｜ Mac,Windows、Android、Mac,定向文件,Mac,Android,Android,全部具备条件,跨网，评估中转传输

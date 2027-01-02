@@ -14,12 +14,13 @@ import WebSocket from "ws";
 import {
   bytesToBase64,
   bytesToBase64Url,
-  base64UrlToBytes,
   computeConfirmTag,
   computeTranscriptHash,
   deriveTempKeys,
   generateEphemeralKeyPair,
+  isValidLowerHex32,
   openTempMessage,
+  parseCanonicalBase64Url32,
   sealTempMessage,
   verifyConfirmTag,
   type ClipPayload,
@@ -125,6 +126,7 @@ async function runCase(
       mode: "wait",
       guest_pk: gPubUrl,
       preset,
+      duration_ms: durationMs,
       device_hint: "TsGuest",
     });
     assert.equal(p.status, 200);
@@ -144,9 +146,13 @@ async function runCase(
     assert.equal(j.status, 200);
     assert.ok(j.json.pair_expires_at, "join must expose pair_expires_at");
     assert.equal(j.json.preset, preset);
+    if (durationMs !== undefined) {
+      assert.equal(j.json.duration_ms, durationMs, "join must expose initial host slot duration_ms");
+    }
     pairId = String(j.json.pair_id);
     pairToken = String(j.json.pair_token);
   }
+  const tBeforeClaim = Date.now();
 
   // Poll strictly read-only GET /v3/temp/status until approved.
   for (let i = 0; i < 60; i++) {
@@ -166,13 +172,25 @@ async function runCase(
   assert.equal(claim1.json.guest_token, claim2.json.guest_token);
 
   const sessionId = String(claim1.json.session_id);
+  assert.equal(isValidLowerHex32(sessionId), true, "session_id must be 32-char lowercase hex");
   const guestToken = String(claim1.json.guest_token);
-  const hostPk = base64UrlToBytes(String(claim1.json.host_pk));
-  const hostConfirmTag = base64UrlToBytes(String(claim1.json.host_confirm));
+  const hostPk = parseCanonicalBase64Url32(claim1.json.host_pk, "host_pk");
+  const hostConfirmTag = parseCanonicalBase64Url32(claim1.json.host_confirm, "host_confirm");
   const finalPreset = String(claim1.json.preset) as TempPreset;
   const finalExp = Number(claim1.json.expires_at);
   if (approvePreset) {
     assert.equal(finalPreset, approvePreset, "guest must adopt host-overridden final preset");
+  }
+  // B0-4: Independently assert final expires_at reflects approved target duration,
+  // not merely that both clients agreed on the same number.
+  if (approveDurationMs !== undefined) {
+    const delta = Math.abs(finalExp - (tBeforeClaim + approveDurationMs));
+    assert.ok(
+      delta < 10_000,
+      `expected final expires_at ≈ +${approveDurationMs} ms, got drift ${delta} ms`,
+    );
+  } else if (expiresAt !== undefined) {
+    assert.equal(finalExp, expiresAt, "expected exact absolute expires_at");
   }
 
   const th = computeTranscriptHash({
@@ -219,7 +237,7 @@ async function runCase(
       const f = JSON.parse(raw.toString("utf8")) as Record<string, unknown>;
       if (f.type === "key_confirm" && f.from === "host") {
         assert.equal(
-          verifyConfirmTag(keys.kConfirm, "host", th, base64UrlToBytes(String(f.tag))),
+          verifyConfirmTag(keys.kConfirm, "host", th, parseCanonicalBase64Url32(f.tag, "key_confirm.tag")),
           true,
         );
         hostKcVerified = true;
@@ -308,11 +326,13 @@ try {
   await runCase("6-digit + default (custom 30m)", "host_code", "custom");
   await runCase("6-digit + relative (quick 3m)", "host_code", "quick", 180_000);
   await runCase("6-digit + absolute (class +50m)", "host_code", "class", undefined, now + 50 * 60_000);
-  // A8: Host overrides preset & duration at approval; guest computes strictly from claim response.
+  // A8 + B0-4: Host overrides preset & duration at approval on BOTH QR and 6-digit flows.
   await runCase("QR override 30m -> 90m", "wait", "custom", 30 * 60_000, undefined, "custom", 90 * 60_000);
   await runCase("QR override quick -> class", "wait", "quick", undefined, undefined, "class", 90 * 60_000);
+  await runCase("6-digit override 30m -> 90m", "host_code", "custom", 30 * 60_000, undefined, "custom", 90 * 60_000);
+  await runCase("6-digit override quick -> class", "host_code", "quick", undefined, undefined, "class", 90 * 60_000);
   assert.equal(fs.existsSync(path.join(tmp, "rooms.json")), false, "rooms.json must never be created");
-  console.log("ALL_8_INDEPENDENT_TS_RUST_INTEROP_CASES_PASSED");
+  console.log("ALL_10_INDEPENDENT_TS_RUST_INTEROP_CASES_PASSED");
 } finally {
   server.kill();
   fs.rmSync(tmp, { recursive: true, force: true });

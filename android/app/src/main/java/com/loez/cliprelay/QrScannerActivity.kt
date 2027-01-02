@@ -1,20 +1,20 @@
 package com.loez.cliprelay
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.SystemClock
 import android.util.Size
 import android.view.GestureDetector
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
-import android.view.ScaleGestureDetector
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -46,13 +46,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -61,8 +57,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -75,7 +71,6 @@ import androidx.compose.ui.geometry.Size as ComposeSize
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -89,15 +84,14 @@ import zxingcpp.BarcodeReader
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
 /**
- * High-sensitivity CameraX + zxing-cpp QR scanner:
- * - 1080p full-frame native C++ Y-plane decoding (including inverted dark-mode screens)
- * - Automatic zoom-in when a distant/small QR finder pattern is partially detected
- * - Pinch-to-zoom, double-tap 1x/2x zoom, tap-to-focus, 1x/2x quick buttons, torch, and gallery image decode
+ * Minimal CameraX + zxing-cpp QR scanner:
+ * - Clean scan-only UI (no torch, no zoom controls, no auto-zoom)
+ * - 1080p full-frame Y-plane decoding, tap-to-focus, and gallery image decode
+ * - Single atomic haptic feedback on successful scan
  */
 class QrScannerActivity : ComponentActivity() {
     private val delivered = AtomicBoolean(false)
@@ -119,6 +113,7 @@ class QrScannerActivity : ComponentActivity() {
 
     private fun deliverResult(text: String) {
         if (!delivered.compareAndSet(false, true)) return
+        window.decorView.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
         setResult(Activity.RESULT_OK, Intent().putExtra(EXTRA_QR_TEXT, text))
         finish()
     }
@@ -126,7 +121,7 @@ class QrScannerActivity : ComponentActivity() {
     companion object {
         const val EXTRA_QR_TEXT = "qr_text"
 
-        internal fun createQrReader(returnErrors: Boolean): BarcodeReader {
+        internal fun createQrReader(): BarcodeReader {
             return BarcodeReader().apply {
                 options.apply {
                     formats = setOf(BarcodeReader.Format.QR_CODE)
@@ -137,7 +132,7 @@ class QrScannerActivity : ComponentActivity() {
                     downscaleFactor = 3
                     downscaleThreshold = 600
                     maxNumberOfSymbols = 3
-                    this.returnErrors = returnErrors
+                    returnErrors = false
                 }
             }
         }
@@ -152,17 +147,33 @@ private fun QrScannerScreen(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val rootView = LocalView.current
     val scope = rememberCoroutineScope()
 
     var camera by remember { mutableStateOf<Camera?>(null) }
-    var hasFlash by remember { mutableStateOf(false) }
-    var torchOn by remember { mutableStateOf(false) }
-    var zoomRatio by remember { mutableFloatStateOf(1f) }
-    var maxZoomRatio by remember { mutableFloatStateOf(4f) }
+    var hasCameraPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+    var permissionDenied by remember { mutableStateOf(false) }
+    val scanDone = remember { AtomicBoolean(false) }
+
+    val permLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasCameraPermission = granted
+        permissionDenied = !granted
+    }
+
+    LaunchedEffect(Unit) {
+        if (!hasCameraPermission) {
+            permLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
 
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
-    val liveReader = remember { QrScannerActivity.createQrReader(returnErrors = true) }
+    val liveReader = remember { QrScannerActivity.createQrReader() }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -177,24 +188,47 @@ private fun QrScannerScreen(
                 decodeQrFromUri(context, uri)
             }
             if (decoded != null) {
-                rootView.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                onResult(decoded)
+                if (scanDone.compareAndSet(false, true)) {
+                    onResult(decoded)
+                }
             } else {
                 Toast.makeText(context, "未在所选图片中识别到二维码", Toast.LENGTH_SHORT).show()
             }
         }
     }
 
-    fun setZoom(target: Float) {
-        val cam = camera ?: return
-        val minZoom = cam.cameraInfo.zoomState.value?.minZoomRatio ?: 1f
-        val maxZoom = cam.cameraInfo.zoomState.value?.maxZoomRatio ?: 4f
-        val clamped = target.coerceIn(minZoom, min(maxZoom, 6f))
-        zoomRatio = clamped
-        cam.cameraControl.setZoomRatio(clamped)
-    }
-
     Box(Modifier.fillMaxSize().background(Color.Black)) {
+        if (!hasCameraPermission) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(32.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    if (permissionDenied) "需要相机权限才能扫码" else "正在请求相机权限…",
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                Spacer(Modifier.height(16.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    FilledTonalButton(onClick = { permLauncher.launch(Manifest.permission.CAMERA) }) {
+                        Text("授权相机")
+                    }
+                    FilledTonalButton(onClick = { pickImage.launch("image/*") }) {
+                        Text("相册")
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                TextButton(onClick = onCancel) {
+                    Text("取消", color = Color.White.copy(alpha = 0.8f))
+                }
+            }
+            return@Box
+        }
+
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
@@ -202,17 +236,6 @@ private fun QrScannerScreen(
                     scaleType = PreviewView.ScaleType.FILL_CENTER
                     implementationMode = PreviewView.ImplementationMode.COMPATIBLE
                 }
-
-                val scaleDetector = ScaleGestureDetector(
-                    ctx,
-                    object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
-                        override fun onScale(detector: ScaleGestureDetector): Boolean {
-                            val current = camera?.cameraInfo?.zoomState?.value?.zoomRatio ?: zoomRatio
-                            setZoom(current * detector.scaleFactor)
-                            return true
-                        }
-                    }
-                )
 
                 val tapDetector = GestureDetector(
                     ctx,
@@ -227,18 +250,10 @@ private fun QrScannerScreen(
                             cam.cameraControl.startFocusAndMetering(action)
                             return true
                         }
-
-                        override fun onDoubleTap(e: MotionEvent): Boolean {
-                            val current = camera?.cameraInfo?.zoomState?.value?.zoomRatio ?: zoomRatio
-                            val next = if (current < 1.75f) min(2.0f, maxZoomRatio) else 1.0f
-                            setZoom(next)
-                            return true
-                        }
                     }
                 )
 
                 previewView.setOnTouchListener { _, event ->
-                    scaleDetector.onTouchEvent(event)
                     tapDetector.onTouchEvent(event)
                     true
                 }
@@ -260,7 +275,6 @@ private fun QrScannerScreen(
                         .build()
                         .also { it.surfaceProvider = previewView.surfaceProvider }
 
-                    var lastAutoZoomAt = 0L
                     val analysis = ImageAnalysis.Builder()
                         .setResolutionSelector(resolutionSelector)
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
@@ -271,27 +285,10 @@ private fun QrScannerScreen(
                             imageProxy = imageProxy,
                             reader = liveReader,
                             onFound = { text ->
-                                previewView.post {
-                                    rootView.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                                    onResult(text)
+                                if (scanDone.compareAndSet(false, true)) {
+                                    previewView.post { onResult(text) }
                                 }
                             },
-                            onSmallPartialQr = { relativeSize ->
-                                val now = SystemClock.elapsedRealtime()
-                                if (now - lastAutoZoomAt >= 480L) {
-                                    lastAutoZoomAt = now
-                                    previewView.post {
-                                        val cam = camera ?: return@post
-                                        val zs = cam.cameraInfo.zoomState.value ?: return@post
-                                        val desired = (zs.zoomRatio * (0.30f / relativeSize.coerceAtLeast(0.06f)))
-                                            .coerceAtMost(min(zs.maxZoomRatio, 4.5f))
-                                        if (desired > zs.zoomRatio + 0.25f) {
-                                            zoomRatio = desired
-                                            cam.cameraControl.setZoomRatio(desired)
-                                        }
-                                    }
-                                }
-                            }
                         )
                     }
 
@@ -304,12 +301,8 @@ private fun QrScannerScreen(
                             analysis
                         )
                         camera = bound
-                        hasFlash = bound.cameraInfo.hasFlashUnit()
-                        val zs = bound.cameraInfo.zoomState.value
-                        zoomRatio = zs?.zoomRatio ?: 1f
-                        maxZoomRatio = min(zs?.maxZoomRatio ?: 4f, 6f)
 
-                        // Prime center continuous autofocus/autoexposure immediately.
+                        // Prime center continuous autofocus/autoexposure at native 1x zoom.
                         previewView.post {
                             if (previewView.width > 0 && previewView.height > 0) {
                                 val center = previewView.meteringPointFactory.createPoint(
@@ -334,7 +327,6 @@ private fun QrScannerScreen(
 
         ScannerReticleOverlay()
 
-        // Top bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -352,7 +344,7 @@ private fun QrScannerScreen(
                 }
             }
             Text(
-                "扫描邀请二维码",
+                "扫一扫",
                 color = Color.White,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.SemiBold
@@ -365,82 +357,6 @@ private fun QrScannerScreen(
                     Text("相册", color = Color.White, fontWeight = FontWeight.Medium)
                 }
             }
-        }
-
-        // Bottom controls (zoom pills + torch + hint)
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(bottom = 32.dp, start = 20.dp, end = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Text(
-                "全屏自动识别 · 支持双指缩放、双击放大或点按对焦",
-                color = Color.White.copy(alpha = 0.85f),
-                fontSize = 13.sp
-            )
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ZoomPill(
-                    label = "1x",
-                    selected = zoomRatio < 1.6f,
-                    onClick = { setZoom(1.0f) }
-                )
-                if (maxZoomRatio >= 1.8f) {
-                    ZoomPill(
-                        label = "2x",
-                        selected = zoomRatio in 1.6f..2.7f,
-                        onClick = { setZoom(min(2.0f, maxZoomRatio)) }
-                    )
-                }
-                if (maxZoomRatio >= 3.0f) {
-                    ZoomPill(
-                        label = "3x",
-                        selected = zoomRatio > 2.7f,
-                        onClick = { setZoom(min(3.0f, maxZoomRatio)) }
-                    )
-                }
-                if (hasFlash) {
-                    FilledTonalButton(
-                        onClick = {
-                            val next = !torchOn
-                            torchOn = next
-                            camera?.cameraControl?.enableTorch(next)
-                        },
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = if (torchOn) Color(0xFF81D8D6) else Color.Black.copy(alpha = 0.5f),
-                            contentColor = if (torchOn) Color(0xFF003638) else Color.White
-                        )
-                    ) {
-                        Text(if (torchOn) "关灯" else "手电筒")
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ZoomPill(label: String, selected: Boolean, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = if (selected) Color.White else Color.Black.copy(alpha = 0.5f),
-        modifier = Modifier.size(44.dp)
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                label,
-                color = if (selected) Color.Black else Color.White,
-                fontWeight = FontWeight.Bold,
-                fontSize = 13.sp
-            )
         }
     }
 }
@@ -461,11 +377,11 @@ private fun ScannerReticleOverlay() {
     Canvas(Modifier.fillMaxSize()) {
         val boxSize = min(size.width, size.height) * 0.66f
         val left = (size.width - boxSize) / 2f
-        val top = (size.height - boxSize) * 0.43f
+        val top = (size.height - boxSize) * 0.44f
         val accent = Color(0xFF81D8D6)
 
         drawRoundRect(
-            color = Color.White.copy(alpha = 0.32f),
+            color = Color.White.copy(alpha = 0.35f),
             topLeft = Offset(left, top),
             size = ComposeSize(boxSize, boxSize),
             cornerRadius = CornerRadius(24.dp.toPx()),
@@ -486,34 +402,17 @@ private fun analyzeFrame(
     imageProxy: ImageProxy,
     reader: BarcodeReader,
     onFound: (String) -> Unit,
-    onSmallPartialQr: (Float) -> Unit,
 ) {
     try {
-        val frameShort = min(imageProxy.width, imageProxy.height).toFloat().coerceAtLeast(1f)
         val results = imageProxy.use { proxy ->
             reader.read(proxy)
         }
-        if (results.isEmpty()) return
-
         val valid = results.filter { it.error == null && !it.text.isNullOrBlank() }
-        if (valid.isNotEmpty()) {
-            val preferred = valid.firstOrNull { it.text?.contains("cliprelay://") == true } ?: valid.first()
-            val text = preferred.text?.trim().orEmpty()
-            if (text.isNotEmpty()) {
-                onFound(text)
-                return
-            }
-        }
-
-        // Partial finder-pattern hit (e.g. QR code on laptop screen is too far/small): trigger WeChat-like auto-zoom.
-        val partial = results.firstOrNull { it.error != null } ?: return
-        val pos = partial.position
-        val w1 = hypot((pos.topRight.x - pos.topLeft.x).toDouble(), (pos.topRight.y - pos.topLeft.y).toDouble()).toFloat()
-        val h1 = hypot((pos.bottomLeft.x - pos.topLeft.x).toDouble(), (pos.bottomLeft.y - pos.topLeft.y).toDouble()).toFloat()
-        val span = max(w1, h1)
-        val relative = span / frameShort
-        if (span > 12f && relative < 0.25f) {
-            onSmallPartialQr(relative)
+        if (valid.isEmpty()) return
+        val preferred = valid.firstOrNull { it.text?.contains("cliprelay://") == true } ?: valid.first()
+        val text = preferred.text?.trim().orEmpty()
+        if (text.isNotEmpty()) {
+            onFound(text)
         }
     } catch (_: Throwable) {
         // Ignore single-frame decode exceptions
@@ -542,7 +441,7 @@ private fun decodeQrFromUri(context: android.content.Context, uri: Uri): String?
                 ?: return null
         }
         val soft = if (bitmap.config == Bitmap.Config.ARGB_8888) bitmap else bitmap.copy(Bitmap.Config.ARGB_8888, false)
-        val reader = QrScannerActivity.createQrReader(returnErrors = false)
+        val reader = QrScannerActivity.createQrReader()
         val results = reader.read(soft)
         val valid = results.filter { it.error == null && !it.text.isNullOrBlank() }
         val preferred = valid.firstOrNull { it.text?.contains("cliprelay://") == true } ?: valid.firstOrNull()

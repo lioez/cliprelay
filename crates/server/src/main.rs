@@ -11,6 +11,7 @@
 mod diagnostics;
 mod managed;
 mod temp;
+mod temp_web;
 mod transfers;
 
 use std::{collections::HashMap, net::SocketAddr, sync::Arc, time::Duration};
@@ -157,6 +158,7 @@ async fn main() {
         .route("/status", get(status))
         .route("/", get(root))
         .merge(temp::router())
+        .merge(temp_web::router())
         .merge(ws_routes)
         .with_state(Arc::clone(&app));
 

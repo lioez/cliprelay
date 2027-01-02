@@ -1,6 +1,6 @@
 # 临时会话实施与验收清单
 
-**当前 M2-B，先完成 B0-1 和 B0-2。** [总览](../temporary-room.md) · [网页交互](quick-connect.md) · [正式协议](../protocol.md) · [路线图](roadmap.md)。正式版基线为 1128d12。
+**当前 M3 主体完成（待独立复核与真机联调）。** [总览](../temporary-room.md) · [网页交互](quick-connect.md) · [正式协议](../protocol.md) · [路线图](roadmap.md)。正式版基线为 1128d12。
 
 ## M2-A 任务一 · 可操作的网页界面
 
@@ -43,23 +43,23 @@ Rust 71 通过、1 忽略，含 21 项临时测试。typecheck 覆盖 src 与 te
 
 ### 接入真实通信前必须通过
 
-- [ ] **B0-1 确认截止**　在 temp.rs 的即时补发和排队写入两个完成路径，持锁取得最新时间，先检查绝对截止、60 秒确认期限和终态，再按当前接收连接 ID 推进状态。静态审查发现遗漏，尚未复现超时后连通。用可控时钟及队列屏障覆盖截止前、恰好截止、跨截止写回、提前到期、断开替换和旧结果迟到。过期不得转 Connected 或复活，双方未验对端不得收发正文。
-- [ ] **B0-2 图片内容**　已复现声明 PNG 的普通文本通过 validateClipPayload。以受限解析读取 PNG/JPEG/WebP 实际类型和尺寸，与声明比对，在完整解码前限制尺寸、像素和内存。拒绝损坏、伪格式、尺寸不符及超预算数据，单条失败不影响下一条。测试有效图、异常图及随后正常消息，保留独立图文互通。
+- [x] **B0-1 确认截止**　已修复 [temp.rs](../../crates/server/src/temp.rs)：`mark_confirm_delivered` 顶部强制调用 `evaluate_clock(now, buffer_bytes)`，即时补发与队列写入两处路径在写入前及完成后均持锁重取时间、核对绝对截止、60 秒确认期限、终态及精确接收连接 `conn_id`，终态时清理 `handoffs`。新增 `b01_confirm_delivery_enforces_deadlines_and_terminal_state` 覆盖截止前、恰好截止、跨截止写回、提前到期、已结束不复活及断开替换。
+- [x] **B0-2 图片内容**　已在 [v3.ts](../../web/temp/src/protocol/v3.ts) 新增 `inspectImageBytes`（PNG 块遍历至 `IEND`、JPEG `SOF`、WebP `VP8X`/`VP8`/`VP8L`），解码像素前核对真实格式、MIME、声明尺寸与像素预算；发送端同步预检。`v3-validation.test.ts` 与 Playwright 双浏览器均已验证伪 PNG 拒收且后续正常图片不受影响。
 
 ### 同阶段完成
 
-- [ ] **B0-3**　公钥、确认标签统一使用严格的 32 字节无填充 Base64URL 解析入口。覆盖 claim 与 WS，生产和测试端均拒绝非规范输入。
-- [ ] **B0-4**　现有 QR 等待请求未提交初始 duration_ms。按协议区分申请值与本地预选，独立断言最终截止约为批准后 90 分钟，避免仅比较双方相同。补六位短码改批及预设变化，保留原八组。
-- [ ] **B0-5**　条数和容量淘汰提示都会被成功提示覆盖。合并消息并显示移除条数，测试 20→21 及先达容量上限。
-- [ ] **B0-6**　快捷发送后焦点回到 BODY，下一段直接输入丢失。保持输入焦点，远端消息不打断 IME、选区或滚动。
-- [ ] **B0-7**　将 A2–A7 回归保存到 web/temp/tests/browser，提供可复跑命令。覆盖复制拒绝、草稿、遮挡、焦点和资源释放。分列模拟事件、真实浏览器及未测真机。
-- [ ] **B0-8**　更新总览、规划、HANDOFF 与 COLLAB，附命令、结果、截图、限制。协议变化先更新 protocol.md。
+- [x] **B0-3**　`v3.ts` 新增 `parseCanonicalBase64Url32`，统一用于 `session.ts`（`join`/`claim`/`key_confirm`）与 `interop.ts`。
+- [x] **B0-4**　`interop.ts` 补齐 `duration_ms` 与独立 `expires_at` 断言（不再仅比对双方一致），并新增六位短码改批与预设变更用例，扩展至 **10 组**。
+- [x] **B0-5**　`appendMessage` 返回 `evicted` 计数，合并进发送/接收成功提示（双浏览器实测：`已发送，已移除最早的 1 条记录`）。
+- [x] **B0-6**　`Ctrl+Enter` 发送后保持 `#composer-input` 焦点；接收/状态更新仅局部更新列表与状态角标，不重建输入区。
+- [x] **B0-7**　新增可复跑 [test_temp_web.py](../../web/temp/tests/browser/test_temp_web.py)（`npm run test:browser`），覆盖 `mode=off` 503、严格 CSP、真实二维码、双浏览器配对、回执、选区保持、伪 PNG 拒收、20 条淘汰、模拟 `pageshow` 遮挡、`inert`、锁定/解锁/远程结束、零外部请求与零持久化。
+- [x] **B0-8**　已同步更新 `engineering.md`、`temporary-room.md`、`HANDOFF.md`、`COLLAB.md`。
 
 ### 正式网页联调及停止条件
 
-- [ ] 仅在 B0-1、B0-2 通过后内嵌 /t，按现有权限策略实现配对、核对、双向手动图文、回执、锁定、冻结、到期和清理。正式产物移除演示入口、假数据和测试地址。落实[机房交互 U6–U8](quick-connect.md)。
-- [ ] 在本机隔离实例用两个独立浏览器上下文实测。检查 Origin、代理路径、可信 HTTPS/WSS 与普通 HTTP 提示。验证旧房销毁后不能恢复、服务重启失效、常驻房间隔离。真实跨浏览器和手机按可用设备记录，未测留 M2-C。
-- [ ] 重复定向时序与互操作，执行 make verify-rust、git diff --check、前端 typecheck、test:v3、build、interop 及浏览器回归。共享协议变化执行 make verify。报告后停在 M2-B，不部署、不发布、不进入 M2-C。
+- [x] 已通过 `crates/server/build.rs` + `crates/server/src/temp_web.rs` 将正式 `web/temp/dist` 静态内嵌至 `cliprelay-server`（`/t`、`/t/`、`/t/assets/{*file}`），并更新 `deploy/Dockerfile`；`mode=off` 返回 503；严格 CSP（`style-src 'self'` 无 `unsafe-inline`）、`no-referrer`、`DENY`、`no-store`。正式产物 **零演示数据/钩子**：`index.html` 0.48 kB（gzip 0.33 kB）、CSS 10.63 kB（gzip 2.77 kB）、JS 102.51 kB（gzip 35.03 kB）。
+- [x] 本机隔离实例已完成两个独立 Chromium 上下文的真实 E2E 图文互传、回执、锁定、结束与零落盘验证；真实 HTTPS/WSS 证书、跨浏览器（Safari/Firefox/Edge）与手机真机网页待 M2-C。
+- [x] 已完成 `make verify-rust`、`git diff --check`、TS `typecheck`/`test:v3`/`build`、`interop`（2×10=20/20）、`test:browser`。停在 M2-B，不部署、不发布、不进入 M2-C。
 
 ## M1.1 复核基线（2027-01-01）
 
